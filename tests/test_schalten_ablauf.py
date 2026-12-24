@@ -42,6 +42,7 @@ def _bauen(cfg, antworten):
     cfg["lokal"]["url"] = api.url
     w = Werkzeuge(cfg, ansage=lambda t: None)
     w.ha_http = httpx.Client(transport=httpx.MockTransport(haus.http))
+    w._warten = lambda s: None
     return GehirnLokal(cfg, w), haus, api
 
 

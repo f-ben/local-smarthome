@@ -208,6 +208,9 @@ wirklich. Sperrt auch die Einkaufsliste in Home Assistant und die Schalter in de
 `homeassistant.rueckfrage_arten` (Standard `[climate]`): Gerätearten, bei denen immer nachgefragt wird. Mehr dazu in
 [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 
+`homeassistant.nachpruefen_s` (Standard 4): so viele Sekunden hat ein Gerät Zeit, den neuen Zustand zu melden, bevor der Assistent
+sagt, dass es nicht reagiert hat (Rollos und Heizung doppelt so lange). 0 = nicht nachprüfen.
+
 `homeassistant.bestaetigung` (Standard `ton`): nach erfolgreichem Schalten nur ein kurzer Ton, `sprache` = gesprochene
 Bestätigung. Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 

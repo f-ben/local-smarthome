@@ -10,6 +10,8 @@ import re
 
 import httpx
 
+from assistent import nachpruefen
+
 OG, EG = "Obergeschoss", "Erdgeschoss"
 ETAGEN = {"Badezimmer": OG, "Schlafzimmer": OG, "Kinderzimmer 1": OG, "Kinderzimmer 2": OG, "Flur oben": OG, "Büro": EG,
           "Essbereich": EG, "Esszimmer": EG, "Flur": EG, "Gäste WC": EG, "Hauswirtschaftsraum": EG, "Küche": EG,
@@ -82,9 +84,48 @@ class Haus:
             if e in self.stand and z not in ("off",) and not z.isdigit() and e.split(".")[0] in ("light", "switch", "fan", "media_player"):
                 self.stand[e] = "off"
         self.anfang, self.beruehrt, self.gesendet, self.gefragt = dict(self.stand), set(), [], []
+        self.merkmale: dict[str, dict] = {}     # Helligkeit, Farbe … wie Home Assistant sie danach meldet
+        self.taub: set[str] = set()             # nehmen Befehle an und tun nichts, wie der Fire TV (24.12.2026)
+        self.blicke = 0                         # so oft wurde nachgeprüft
 
     def geraete(self) -> list[dict]:
         return [dict(g, zustand="unavailable" if g["entity_id"] in self.WEG else self.stand.get(g["entity_id"], "on")) for g in self.GERAETE]
+
+    def zustaende(self, ids) -> list[dict]:
+        """Einzelne Geräte so, wie Home Assistant sie meldet (Template aus nachpruefen.vorlage)."""
+        aus = []
+        for g in self.geraete():
+            e, z = g["entity_id"], g["zustand"]
+            if e not in ids:
+                continue
+            art = e.split(".")[0]
+            m = {"brightness": 128, "color_mode": "color_temp", "color_temp_kelvin": 2732, "supported_color_modes": ["color_temp", "xy"]} \
+                if art == "light" and z not in ("off", "unavailable") else {}
+            if art == "cover":
+                m = {"current_position": {"open": 100, "closed": 0, "half": 50, "?": 50}.get(z, int(z) if z.isdigit() else 50)}
+                z = z if z in ("open", "closed", "unavailable") else "open"
+            elif art == "climate":
+                m, z = {"temperature": float(z) if z.replace(".", "").isdigit() else 18.0}, "off" if z == "off" else "heat"
+            elif z not in ("off", "unavailable"):
+                z = "on"
+            aus.append({"entity_id": e, "zustand": z, **m, **(self.merkmale.get(e, {}) if z not in ("off", "unavailable") else {})})
+        return aus
+
+    def _merken(self, e: str, daten: dict) -> None:
+        alt = self.merkmale.get(e, {})
+        m = {k: v for k, v in alt.items() if k == "brightness"}
+        if "brightness_pct" in daten:
+            m["brightness"] = round(daten["brightness_pct"] * 2.55)
+        if "brightness_step_pct" in daten:
+            m["brightness"] = max(0, min(255, round(alt.get("brightness", 128) + daten["brightness_step_pct"] * 2.55)))
+        if "color_temp_kelvin" in daten:
+            m.update(color_mode="color_temp", color_temp_kelvin=daten["color_temp_kelvin"])
+        if "color_name" in daten:
+            ton = {"white": [0, 0]}.get(daten["color_name"]) or [nachpruefen._FARBTON[daten["color_name"]], 90]
+            m.update(color_mode="xy", color_temp_kelvin=None, hs_color=ton)
+        if "percentage" in daten:
+            m["percentage"] = daten["percentage"]
+        self.merkmale[e] = {**alt, **m}
 
     def dienst(self, domain, dienst, daten):
         self.gesendet.append((f"{domain}.{dienst}", daten))
@@ -96,6 +137,9 @@ class Haus:
                 if x in self.WEG:
                     continue
                 self.beruehrt.add(x)
+                if x in self.taub:
+                    continue
+                self._merken(x, daten)
                 if x not in self.stand:     # Szene
                     continue
                 if dienst == "turn_on":
@@ -112,6 +156,9 @@ class Haus:
         if pfad.startswith("/api/states/"):
             z = {g["entity_id"]: g["zustand"] for g in self.geraete()}.get(pfad.rsplit("/", 1)[1])
             return httpx.Response(200, json={"state": z}) if z is not None else httpx.Response(404, json={})
+        if pfad == "/api/template" and "current_position" in body["template"]:
+            self.blicke += 1
+            return httpx.Response(200, text=json.dumps(self.zustaende(json.loads(re.search(r"for e in (\[.*?\])", body["template"])[1]))))
         if pfad == "/api/template":
             return httpx.Response(200, headers={"content-type": "text/plain"}, text=json.dumps(self.geraete()))
         if pfad == "/api/conversation/process":

@@ -183,6 +183,21 @@ def test_unbekannte_farbe_ist_eine_szene(farbe, satz, bereich, szene):
     assert [(s.domain, s.dienst, s.ids, s.werte) for s in plan.schritte] == [("scene", AN, [szene], {})]
 
 
+def test_nordlichter_ist_eine_szene_und_kein_raum():
+    """„Schalte Nordlichter im Wohnzimmer an“ → „finde ich nicht“, mit „Szene Nordlichter“ ging es (24.12.2026)."""
+    geraete = [*Haus().geraete(), *({"entity_id": f"scene.{r}_nordlichter", "name": f"{b} Nordlichter", "zustand": "", "bereich": b, "etage": "",
+                                     "klasse": "", "mitglieder": []} for r, b in (("wz", "Wohnzimmer"), ("bad", "Badezimmer"), ("flur", "Flur")))]
+    for aktion in (A("light", AN, ["Wohnzimmer"], ["Nordlichter"]), A("light", AN, ["Wohnzimmer"], alle=True, color_name="Nordlichter")):
+        plan = planen([aktion], geraete, ERLAUBT, "Schalte Nordlichter im Wohnzimmer an")
+        assert [s.ids for s in plan.schritte] == [["scene.wz_nordlichter"]]
+
+
+@pytest.mark.parametrize("name", ["Wohnzimmerlampen", "Wohnzimmerlicht", "Lampen"])
+def test_raum_mit_licht_ist_keine_szene(name):
+    plan = plane(Haus(), [A("light", AN, ["Wohnzimmer"], [name])], f"Mach die {name} im Wohnzimmer an")
+    assert {s.domain for s in plan.schritte} == {"light"}
+
+
 def test_szene_als_geraet_genannt_schaltet_keine_geratene_lampe():
     plan = plane(Haus(), [A("light", AN, ["Badezimmer"], ["Entspannung"])], "stell die Farben auf Entspannung im Bad ein",
                  lambda wunsch, kandidaten: [kandidaten[0]["entity_id"]])

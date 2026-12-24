@@ -332,6 +332,7 @@ class Schritt:
     dienst: str
     ids: list[str]
     werte: dict = field(default_factory=dict)
+    einzeln: list[str] = field(default_factory=list)        # dieselben Geräte ohne Gruppen, zum Nachprüfen
 
 
 @dataclass
@@ -1060,9 +1061,13 @@ def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt, satz: str) -> dict:
         return a
     werte = a.get("werte") if isinstance(a.get("werte"), dict) else {}
     geraete = _liste(a.get("geraete"))
+    raeume = _basen(set().union(*haus.raum_weit.values(), *haus.etage.values()))
+
+    def nur_raum(text: str) -> bool:        # „Wohnzimmerlampen“. „Nordlichter“ dagegen steckt nur in Szenennamen (24.12.2026)
+        return _basen(haus.w(text) - _ALLGEMEIN) <= raeume
     farbe = werte.get("color_name")
     if geraete:
-        if len(geraete) > 1 or haus.finden(geraete[0], haus.art(*AN_AUS)) or haus.kennt_raum(geraete[0]):
+        if len(geraete) > 1 or haus.finden(geraete[0], haus.art(*AN_AUS)) or nur_raum(geraete[0]):
             return a
         farbe = geraete[0]
     if not isinstance(farbe, str) or not farbe.strip():
@@ -1072,9 +1077,8 @@ def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt, satz: str) -> dict:
         return a
     bereiche = [b for b in _liste(a.get("bereiche")) if b.lower() not in GANZES_HAUS]
     pool = sorted(set().union(*(haus.im_raum(b, ("scene",)) for b in bereiche))) if bereiche else haus.art("scene")
-    raeume = _basen(set().union(*haus.raum_weit.values(), *haus.etage.values()))
     for wort in re.findall(r"[^\W\d_]{4,}", farbe):
-        if not _basen(haus.w(wort)) <= raeume and haus.finden(wort, pool):
+        if not nur_raum(wort) and haus.finden(wort, pool):
             log.info("%r ist keine Farbe und keine Lampe, aber eine Szene", farbe)
             return {"domain": "scene", "dienst": "turn_on", "bereiche": bereiche, "geraete": [wort]}
     return a
@@ -1121,7 +1125,7 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
             zusammen.setdefault((_art(e), a.dienst, tuple(sorted(a.werte.items()))), set()).add(e)
     if not zusammen:
         raise SchaltFehler("Da bleibt nichts zu schalten übrig.")
-    schritte = [Schritt(d, dienst, haus.knapp(ids), dict(w)) for (d, dienst, w), ids in zusammen.items()]
+    schritte = [Schritt(d, dienst, haus.knapp(ids), dict(w), sorted(haus.einzeln(haus.knapp(ids)))) for (d, dienst, w), ids in zusammen.items()]
     gegen: dict[str, tuple] = {}
     for s in schritte:
         for e in haus.einzeln(s.ids):

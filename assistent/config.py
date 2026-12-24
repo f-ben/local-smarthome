@@ -223,6 +223,7 @@ STANDARD: dict = {
         "rueckfrage_arten": ["climate"],   # diese Gerätearten immer erst nach einem Ja (Tore und „alle Schalter“ sowieso)
         # Schalter, an denen so etwas hängt, erst nach einem Ja ausschalten: Da ist sofort der Strom weg
         "rueckfrage_namen": ["pc", "computer", "server", "nas", "router", "fritzbox", "gefrier", "kühl"],
+        "nachpruefen_s": 4,                # so lange auf den neuen Zustand warten, bevor „hat nicht reagiert“ kommt (0 = nie prüfen)
         "bestaetigung": "ton",             # nach erfolgreicher Aktion: ton = nur kurzer Ton | sprache = Antwort sprechen
         "erlaubte_domains": [
             "light", "switch", "cover", "climate", "fan",

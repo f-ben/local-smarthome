@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import schalten, waehrung
+from . import nachpruefen, schalten, waehrung
 
 log = logging.getLogger(__name__)
 
@@ -128,6 +128,7 @@ class Werkzeuge:
         ha = cfg["homeassistant"]
         self.ha_aktiv = bool(ha.get("url") and ha.get("token"))
         self.ha_http = httpx.Client(timeout=15, verify=bool(ha.get("ssl_pruefen", True)))
+        self._warten = time.sleep        # zwischen zwei Blicken auf den Zustand (Tests warten nicht)
         self.aktion_ausgefuehrt = False  # wird vor jeder Frage zurückgesetzt
         self._einkauf = None
         self._musik = None
@@ -553,7 +554,7 @@ class Werkzeuge:
             log.info("  %s %s → %s", a["werkzeug"], a.get("eingabe"), ergebnis)
             if _fehlgeschlagen(ergebnis):
                 fehler.append(ergebnis)
-            elif '"typ": "trocken"' in ergebnis:
+            elif '"typ": "trocken"' in ergebnis or '"typ": "unbestaetigt"' in ergebnis:
                 nachricht = json.loads(ergebnis)["sagen"]
         if fehler:
             self.ansage(f"Die geplante Aktion {name} hat nicht geklappt.")
@@ -1506,7 +1507,7 @@ class Werkzeuge:
 
     def smarthome_schalten(self, aktionen, satz: str = "", auswahl=None, bestaetigt: bool = False,
                            fertig: set[str] = frozenset()) -> tuple[dict, schalten.Plan | None]:
-        """→ (Ergebnis, Plan). "typ": action_done · rueckfrage (Plan aufheben, nach „Ja“ schalt_ausfuehren) · trocken ·
+        """→ (Ergebnis, Plan). "typ": action_done (nachgeprüft) · unbestaetigt (gesendet, aber das Gerät meldet es nicht) · rueckfrage (Plan aufheben, nach „Ja“ schalt_ausfuehren) · trocken ·
         error. Steht "sagen" dabei, ist das die fertige Antwort; ohne "sagen" soll das Modell es neu versuchen.
         fertig: Lampen, deren Farben in dieser Antwort schon verteilt sind – die bleiben, wie sie sind."""
         try:
@@ -1539,6 +1540,9 @@ class Werkzeuge:
             return {"typ": "trocken", "id": plan.id, "sagen": f"Trockenmodus: Ich würde jetzt {plan.text()}. {plan.hinweis}".strip(),
                     "geraete": namen}
         fertig = 0
+        pruefen = float(self.cfg["homeassistant"].get("nachpruefen_s", 4) or 0)
+        # „heller“ und Rollos lassen sich nur mit dem Stand von vorher beurteilen
+        vorher = self._zustaende(plan) if pruefen and any(s.domain == "cover" or "brightness_step_pct" in s.werte for s in plan.schritte) else {}
         try:
             for pfad, daten in aufrufe:
                 self._ha("POST", pfad, json=daten)
@@ -1547,9 +1551,52 @@ class Werkzeuge:
             log.warning("Schalten %s: nach %d von %d Aufrufen fehlgeschlagen: %s", plan.id, fertig, len(plan.schritte), e)
             return {"typ": "error", "id": plan.id, "fehler": str(e),
                     "sagen": ("Das hat nur zum Teil geklappt" if fertig else "Das hat nicht geklappt") + ", Home Assistant meldet einen Fehler."}
-        log.info("Schalten %s: erledigt", plan.id)
+        offen = self._nachpruefen(plan, vorher or {}, pruefen) if pruefen else {}
+        if offen is None or offen:
+            sagen = "Der Befehl ist raus, aber ich konnte nicht prüfen, ob es geklappt hat." if offen is None else \
+                nachpruefen.bericht(offen, plan.namen, len({e for s in plan.schritte for e in self._zu_pruefen(s, plan)}))
+            log.warning("Schalten %s: nicht bestätigt: %s", plan.id, offen or "Zustand nicht lesbar")
+            return {"typ": "unbestaetigt", "id": plan.id, "sagen": f"{sagen} {plan.hinweis}".strip(),
+                    "ohne_bestaetigung": namen if offen is None else [plan.namen.get(e, e) for e in sorted(offen)]}
+        log.info("Schalten %s: erledigt%s", plan.id, " und nachgeprüft" if pruefen else "")
         return {"typ": "action_done", "id": plan.id, "erfolgreich": namen, "ausgefuehrt": plan.text(),
                 **({"sagen": f"Erledigt. {plan.hinweis}"} if plan.hinweis else {})}
+
+    @staticmethod
+    def _zu_pruefen(s: schalten.Schritt, plan: schalten.Plan) -> list[str]:
+        """Die einzelnen Geräte. Was schon vor dem Schalten nicht erreichbar war, zählt nur, wenn sonst nichts übrig bleibt."""
+        alle = s.einzeln or s.ids
+        return [e for e in alle if e in plan.betroffen] or alle
+
+    def _zustaende(self, plan: schalten.Plan) -> dict[str, dict] | None:
+        ids = [e for s in plan.schritte if s.domain not in nachpruefen.OHNE_NACHWEIS for e in self._zu_pruefen(s, plan)]
+        try:
+            return nachpruefen.lesen(self._ha("POST", "/api/template", json={"template": nachpruefen.vorlage(ids)})) if ids else {}
+        except Exception as e:  # noqa: BLE001
+            log.info("Zustand nicht lesbar: %s", e)
+            return None
+
+    def _nachpruefen(self, plan: schalten.Plan, vorher: dict, dauer: float) -> dict[str, str] | None:
+        """Wartet, bis jedes Gerät sein Ziel meldet. → {} oder was nach dauer Sekunden noch fehlt (Rollos und Heizung: doppelt so
+        lange). None: Der Zustand war nicht zu lesen."""
+        gewartet, pause, jetzt = 0.0, 0.2, None
+        while True:
+            jetzt = self._zustaende(plan) or jetzt
+            offen = {}
+            for s in plan.schritte:
+                for e in self._zu_pruefen(s, plan) if s.domain not in nachpruefen.OHNE_NACHWEIS else ():
+                    grund = nachpruefen.fehlt(e, s.dienst, s.werte, vorher.get(e), (jetzt or {}).get(e))
+                    if grund:
+                        offen[e] = grund
+            if not offen:
+                return {}
+            if set(offen.values()) == {"farbe"}:        # kann die Lampe nicht, da hilft kein Warten
+                return offen
+            langsam = any(e.split(".")[0] in nachpruefen.LANGSAM for e in offen)
+            if gewartet >= dauer * (2 if langsam else 1):
+                return offen if jetzt else None
+            self._warten(pause)
+            gewartet, pause = gewartet + pause, min(pause * 1.5, 0.8)
 
     def _w_smarthome_schalten(self, aktionen=None, satz: str = "") -> dict:
         """Ohne Gehirn, also für geplante Aktionen: Nachfragen kann dann niemand mehr beantworten."""

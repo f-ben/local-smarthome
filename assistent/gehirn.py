@@ -458,14 +458,15 @@ class GehirnBasis:
                 satz, gesagt = gesagt, ""
         if ergebnis["typ"] == "action_done":
             self.werkzeuge.aktion_ausgefuehrt = True
-        if ergebnis["typ"] in ("action_done", "trocken"):
+        if ergebnis["typ"] in ("action_done", "trocken", "unbestaetigt"):
             self._schaltsaetze.append(satz)
             if plan and plan.hinweis:
                 self._farben_fertig.update(plan.betroffen)
-        if ergebnis["typ"] == "trocken":
+        if ergebnis["typ"] in ("trocken", "unbestaetigt"):
             offen = schalten.noch_offen(self._frage_jetzt, self._schaltsaetze)
             if offen:
-                ergebnis["hinweis"] = ("Es wurde nichts geschaltet, und das wurde dem Nutzer schon gesagt. Schreib kein Wort mehr über das "
+                ergebnis["hinweis"] = (("Es wurde nichts geschaltet" if ergebnis["typ"] == "trocken" else
+                                        "Es ist nicht nachgewiesen, dass es geklappt hat") + ", und das wurde dem Nutzer schon gesagt. Schreib kein Wort mehr über das "
                                        f"Schalten und ruf smarthome_schalten dafür nicht noch einmal auf. Offen ist nur noch: „{offen}“")
         if ergebnis["typ"] == "rueckfrage":
             self._offen = (time.monotonic(), plan)
@@ -525,7 +526,7 @@ class GehirnBasis:
         saetze, frage, fest = [], False, True
         for _, ergebnis in aufrufe:
             d = json.loads(ergebnis)
-            fest = fest and d.get("typ") in ("trocken", "action_done")
+            fest = fest and d.get("typ") in ("trocken", "action_done", "unbestaetigt")
             if d.get("typ") != "action_done" or d.get("sagen"):
                 if not d.get("sagen"):
                     return ""
@@ -561,10 +562,10 @@ class GehirnBasis:
             runde.append({"role": "assistant", "content": NICHTS_GESCHALTET})
 
     def _trocken_ansagen(self, aufrufe: list[tuple[str, str]], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
-        """Es war noch etwas anderes gefragt, das Modell antwortet also weiter. Was der Trockenmodus zu sagen hat, sagt trotzdem das
-        Programm, wörtlich und vorweg."""
+        """Es war noch etwas anderes gefragt, das Modell antwortet also weiter. Was der Trockenmodus zu sagen hat oder welches
+        Gerät nicht reagiert hat, sagt trotzdem das Programm, wörtlich und vorweg."""
         for name, ergebnis in aufrufe:
-            if name == "smarthome_schalten" and '"typ": "trocken"' in ergebnis:
+            if name == "smarthome_schalten" and ('"typ": "trocken"' in ergebnis or '"typ": "unbestaetigt"' in ergebnis):
                 satz = json.loads(ergebnis)["sagen"] + " "
                 if satz not in gesamt:
                     gesamt.append(satz)

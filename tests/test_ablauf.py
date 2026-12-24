@@ -305,8 +305,14 @@ def test_werkzeuge_merken_aktion():
                                           "speech": {"plain": {"speech": "21 Grad"}}}}
     w.ausfuehren("smarthome_frage", {"satz": "Wie warm ist es?"})
     assert not w.aktion_ausgefuehrt
-    w._ha = lambda *a, **k: [{"entity_id": "light.a", "name": "Decke", "zustand": "off", "bereich": "Büro"}]
-    w.ausfuehren("smarthome_schalten", {"satz": "Licht an", "aktionen": [{"domain": "light", "dienst": "turn_on", "alle": True}]})
+    lampe = {"entity_id": "light.a", "name": "Decke", "zustand": "off", "bereich": "Büro"}
+    w._warten = lambda s: None
+    w._ha = lambda *a, **k: [lampe]
+    an = {"satz": "Licht an", "aktionen": [{"domain": "light", "dienst": "turn_on", "alle": True}]}
+    w.ausfuehren("smarthome_schalten", an)
+    assert not w.aktion_ausgefuehrt         # Befehl angenommen, aber die Lampe meldet weiter „aus“
+    w._ha = lambda methode, pfad, **k: lampe.update(zustand="on") if "/services/" in pfad else [lampe]
+    w.ausfuehren("smarthome_schalten", an)
     assert w.aktion_ausgefuehrt
 
 
