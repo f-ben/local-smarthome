@@ -23,5 +23,12 @@ def _echt_schalten(monkeypatch):
     monkeypatch.setitem(STANDARD["homeassistant"], "trockenmodus", False)
 
 
+@pytest.fixture(autouse=True)
+def _keine_aliase_aus_dem_netz(monkeypatch):
+    from assistent.werkzeuge import Werkzeuge
+
+    monkeypatch.setattr(Werkzeuge, "_registrierung", lambda self, ids: {})
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "werkzeuge_pruefen: echte Prüfung, ob der Server Werkzeuge versteht")

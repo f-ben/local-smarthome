@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
 import threading
 import urllib.error
@@ -182,10 +183,49 @@ def test_seite_und_anmeldung(web):
     assert c("/api/status")[0] == 401
 
 
+def test_status_ohne_lastanzeige(web, monkeypatch):
+    """Unter Windows gibt es os.getloadavg nicht – die Statusseite brach dort mit einem Fehler ab (24.12.2026)."""
+    monkeypatch.delattr("os.getloadavg", raising=False)
+    c, *_ = web
+    c.anmelden()
+    code, j = c("/api/status")
+    assert code == 200 and j["system"]["last"] == []
+
+
 def test_post_ohne_schutzheader_verboten(web):
     c, *_ = web
     c.anmelden()
     assert c("/api/dienst", {"aktion": "restart"}, kopf=False)[0] == 403
+
+
+@pytest.mark.parametrize("groesse, bleibt_offen", [(30, True), (60_000, True), (100_000, False)])
+def test_abgelehnte_anfrage_bekommt_eine_antwort_und_stoert_die_naechste_nicht(web, groesse, bleibt_offen):
+    """Der Server antwortete mit 403, ohne den Rest der Anfrage zu lesen (24.12.2026): Unter Windows brach die Verbindung ab,
+    bevor die Antwort ankam, und auf einer offenen Verbindung galten die Daten als nächste Anfrage."""
+    import socket
+
+    adresse = web[0].basis.removeprefix("http://").split(":")
+    kopf = f"POST /api/dienst HTTP/1.1\r\nHost: x\r\nContent-Length: {groesse}\r\n\r\n".encode()
+    with socket.create_connection((adresse[0], int(adresse[1])), timeout=10) as s, s.makefile("rb") as antwort:
+        s.sendall(kopf + (b"a" * groesse if bleibt_offen else b""))
+        assert b" 403 " in antwort.readline()
+        laenge = 0
+        while (zeile := antwort.readline().strip()):
+            laenge = int(zeile.split(b":")[1]) if zeile.lower().startswith(b"content-length") else laenge
+        antwort.read(laenge)
+        if bleibt_offen:
+            s.sendall(b"GET /api/status HTTP/1.1\r\nHost: x\r\n\r\n")
+            assert b" 401 " in antwort.readline()
+        else:
+            assert antwort.read() == b""        # Verbindung beendet
+
+
+@pytest.fixture
+def rechte(monkeypatch):
+    """Gesetzte Dateirechte mitschreiben. Windows kennt sie nicht, dort zeigt nur der Aufruf, dass sie gesetzt würden."""
+    gesetzt, chmod = {}, Path.chmod
+    monkeypatch.setattr(Path, "chmod", lambda self, modus, **k: (gesetzt.__setitem__(self.name, modus), chmod(self, modus, **k))[1])
+    return gesetzt
 
 
 def test_config_speichern_prueft_und_sichert(web):
@@ -202,7 +242,7 @@ def test_config_speichern_prueft_und_sichert(web):
     assert (basis / "config.yaml.vorher").read_text().startswith("assistent:\n  name: Alexa")
 
 
-def test_env_maskiert_und_setzen(web):
+def test_env_maskiert_und_setzen(web, rechte):
     c, _, _, basis = web
     c.anmelden()
     liste = {s["name"]: s for s in c("/api/env")[1]["schluessel"]}
@@ -213,7 +253,9 @@ def test_env_maskiert_und_setzen(web):
     assert c("/api/env", {"name": "ha token", "wert": "x"})[0] == 400
     assert c("/api/env", {"name": "HA_TOKEN", "wert": "neu-token"})[1]["ok"]
     assert env_lesen(basis / ".env") == {"GROQ_API_KEY": "gsk_abcdefghijkl1234", "HA_TOKEN": "neu-token"}
-    assert oct((basis / ".env").stat().st_mode & 0o777) == "0o600"
+    assert rechte == {".env.neu": 0o600}            # vor dem Umbenennen, die .env ist nie für andere lesbar
+    if os.name == "posix":
+        assert oct((basis / ".env").stat().st_mode & 0o777) == "0o600"
 
 
 def test_env_entfernen(web):
@@ -423,7 +465,7 @@ def _zip(dateien: dict[str, bytes]) -> bytes:
     return puffer.getvalue()
 
 
-def test_update_schuetzt_eigene_dateien(tmp_path):
+def test_update_schuetzt_eigene_dateien(tmp_path, rechte):
     (tmp_path / "config.yaml").write_text("meins")
     (tmp_path / "daten").mkdir()
     (tmp_path / "daten" / "notizen.json").write_text("[1]")
@@ -444,7 +486,9 @@ def test_update_schuetzt_eigene_dateien(tmp_path):
     assert (tmp_path / "config.yaml").read_text() == "meins"
     assert (tmp_path / "daten" / "notizen.json").read_text() == "[1]"
     assert not (tmp_path.parent / "ausserhalb.txt").exists()
-    assert (tmp_path / "install.sh").stat().st_mode & 0o100
+    assert rechte == {"install.sh.neu": 0o755}
+    if os.name == "posix":
+        assert (tmp_path / "install.sh").stat().st_mode & 0o100
     assert e["pip"]["ok"] and pip and pip[0][-1].endswith("requirements.txt")
     assert {"config.yaml", "daten/notizen.json"} <= set(e["uebersprungen"])
 

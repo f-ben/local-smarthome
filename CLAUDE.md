@@ -17,7 +17,8 @@ daneben in `../wohnzimmer-assistent`, läuft auf dem Pi und funktioniert gut.
 - **Sprachdienste:** eigene Namen, Pfade und Ports (`local-smarthome-spracherkennung` 8190, `local-smarthome-sprachausgabe`
   8191, SearXNG 8988). Bens heutiger Sprachserver (192.168.1.186, Ports 8090/8091) gehört zum heutigen Assistenten:
   mitbenutzen ja, nichts daran ändern.
-- **Am echten Home Assistant nur lesen**, bis Ben das Schalten ausdrücklich freigibt: `homeassistant.trockenmodus` bleibt `true`.
+- **Echtes Schalten:** Ben hat am 24.12.2026 in seiner `config.yaml` den Trockenmodus ausgeschaltet, um selbst zu testen. Claude schaltet
+  am echten Home Assistant nur, wenn Ben es für den jeweiligen Versuch sagt. Der ausgelieferte Standard bleibt `trockenmodus: true`.
 - Kopiert vom Stand `6df5682` des heutigen Assistenten (24.12.2026). Plan: `docs/PLAN_SCHALTEN.md`; nach jedem Schritt
   anhalten und Ben entscheiden lassen.
 

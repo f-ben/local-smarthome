@@ -44,6 +44,9 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
     ohne brauchbare Tags ein akustischer Fingerabdruck (AcoustID/MusicBrainz, wie bei MusicBrainz Picard) –
     beides ist verlässlicher als eine KI. Die KI nur für den Rest einsetzen, einmalig (auf Basalt statt dem Pi)
     und mit gespeichertem Ergebnis.
+- **35.** Ein-Klick-Installation (`oneclickinstall.sh`) nochmal sauber überarbeiten (Ben, 24.12.2026): Texte manuell
+  kontrollieren usw. Für Ben funktioniert sie, aber nicht für jemanden, der es nicht selbst gebaut hat.
+
 ## Als Nächstes
 
 - **Schalten über Home Assistant neu aufbauen (Version 2)**: Plan mit Messwerten in [PLAN_SCHALTEN.md](PLAN_SCHALTEN.md).
@@ -98,6 +101,12 @@ Umgesetzt am 24.12.2026:
 - **28.** Installation und Doku überarbeitet: Übersicht der Dienste ([INSTALLATION.md](INSTALLATION.md)), `oneclickinstall.sh`
   installiert auch Parakeet, Phonon und SearXNG und bietet je Dienst das Auslagern an; eigene Namen und Ports für die
   Sprachdienste. **Noch auf keinem echten Gerät gelaufen**, nur mit nachgebauten Systembefehlen getestet.
+
+Laut Ben, Stand 24.12.2026:
+
+- **34.** Passwort bei der Erstinstallation selbst festlegen – **nicht nötig**, es bleibt, wie es ist:
+  `oneclickinstall.sh` würfelt ein Web-Passwort aus und zeigt es am Ende einmal an; wer ein eigenes will, setzt
+  `WEB_PASSWORT` oder ändert es danach mit `.venv/bin/python -m assistent.web --passwort`.
 
 Laut Ben, Stand 20.12.2026:
 

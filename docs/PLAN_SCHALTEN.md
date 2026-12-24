@@ -1,7 +1,9 @@
 # Plan: Schalten über Home Assistant in Version 2
 
-Stand: 24.12.2026. **Schritte 1 bis 6 sind umgesetzt**, der Trockenmodus ist an. Schritt 7 (echt schalten) ist vorbereitet: Mit
-`trockenmodus_ausser: [Büro]` schaltet nur das Büro, das hat Ben als ersten Raum gewählt. Schritt 8 (Pi) ist offen. Wie es jetzt funktioniert, steht in [HOME_ASSISTANT.md](HOME_ASSISTANT.md). „Heute“ meint den Vorgänger,
+Stand: 24.12.2026. **Schritte 1 bis 6 sind umgesetzt**, ausgeliefert ist der Trockenmodus an. Schritt 7 (echt schalten) läuft: Mit
+`trockenmodus_ausser: [Büro]` schaltet nur das Büro, das hat Ben als ersten Raum gewählt. Erster echter Versuch am 24.12.2026 vom PC aus: „Bürolicht aus“ und „Bürolicht an“ (eine Lampe)
+haben geklappt, sonst hat sich nichts geändert. Danach hat Ben entschieden, den
+Trockenmodus bei sich im ganzen Haus auszuschalten. Die Probe über einige Tage steht noch aus. Schritt 8 (Pi) ist offen. Wie es jetzt funktioniert, steht in [HOME_ASSISTANT.md](HOME_ASSISTANT.md). „Heute“ meint den Vorgänger,
 der auf dem Pi läuft und an dem sich nichts ändert. Grundlage ist der Vorschlag in
 [GEPLANTER_ABLAUF_FUER_VERSION2.md](../GEPLANTER_ABLAUF_FUER_VERSION2.md), verglichen mit dem heutigen Code und mit
 echten Modellen gemessen (Home Assistant war dabei nachgebaut).
@@ -79,6 +81,16 @@ der **erste** Lauf, „sauber“ wie oben:
   Raum (27/36). Mit Prüfung und einem zweiten Versuch waren es 34/36; die übrigen beiden schalten nichts, statt falsch zu schalten.
 - Ohne den kurzen Weg: 77/81 statt 80/81 und doppelt so lang.
 - Mit der echten Geräteliste (nur gelesen, Trockenmodus) wurden 9 Beispiele durchgespielt.
+
+**Zweites Haus** (`tests/haus_zwei.py`), damit nichts auf ein einziges Haus zugeschnitten ist: Wohnung ohne Gruppen und Etagen, andere
+Abkürzungen und Hersteller, Aliase. Die 30 Sätze standen fest, bevor feste Wörter aus dem Code flogen und Aliase dazukamen. Nemotron,
+erster Lauf: 24/30 vorher (davon ein Fehler des Nachbaus, die übrigen betrafen Aliase), **30/30** nachher, in der Wiederholung 29/30. Das erste Haus blieb bei 80/81.
+Auch dieses Haus ist erfunden; wie gut es bei fremden Leuten klappt, zeigt erst deren Haus.
+
+**Nachprüfung am 24.12.2026** (Nemotron, beide Häuser, alle 111 Sätze): erst 108/111. Bei „Kaffeemaschine und Küchenlicht aus“ ließ das
+Modell das Licht weg, geschaltet wurde nur die Hälfte, und es klang nach „erledigt“. Seitdem prüft das Programm auch, ob jeder
+genannte Raum und jede genannte Geräteart vorkommt (`_nichts_vergessen`). Danach zwei Läufe: 220/222; die zwei übrigen sind
+„Mach es im Flur hell“ mit einer anderen Helligkeit als erwartet. Nicht erkannt wird, wenn von „beiden Kinderzimmern“ eines fehlt.
 
 Nachmessen: `python tests/messen_schalten.py` (schaltet nichts Echtes).
 

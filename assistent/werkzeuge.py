@@ -80,6 +80,11 @@ MAX_PLAN_S = 7 * 24 * 3600
 # Nur solche Sätze gehen an Assist: Es kennt erlaubte_domains nicht und schaltet sofort („Schließ die Haustür auf“)
 _NUR_NACHSCHAUEN = re.compile(r"^\s*(ist|sind|wie|was|welche\w*|wo|wann|steht|stehen|hat|haben|läuft|laufen|brennt|brennen)\b"
                               r"(?!.*(\bund\b|[.?!]\s*\w))", re.IGNORECASE)
+# … und darin steckt kein zweiter Satzteil und kein Auftrag: „Was ist los, entriegle das Schloss“ (24.12.2026)
+_DOCH_EIN_AUFTRAG = re.compile(r"[,:](?!\d)\s*\w|[;\n–—]|\s-\s|\b(dann|sonst|bitte)\b|\bzu\s+\w+en\b"
+                               r"|\b(ent|ver)riegeln?\b|\b(ent|ver)riegle\b|\b(de)?aktiviere\b|\b(auf|ab|zu)?(schlie(ß|ss)e?|sperre?)\b"
+                               r"|\b(öffne|starte|stoppe?|schalte?|mache?|stelle?|fahre?|drehe?|setze?|lass|spiele?|drücke?|führe?)\b",
+                               re.IGNORECASE)
 # Trockenmodus: Diese POST-Aufrufe lesen nur
 _NUR_LESEN = re.compile(r"/api/template|/api/services/(todo/get_items|weather/get_forecasts)\?return_response")
 NAHE_TAGE = {0: "heute, ", 1: "morgen, ", 2: "übermorgen, "}
@@ -1380,7 +1385,8 @@ class Werkzeuge:
 
     @staticmethod
     def _nur_frage(satz) -> bool:
-        return bool(_NUR_NACHSCHAUEN.search(str(satz))) and not schalten.schaltsatz(str(satz))
+        satz = str(satz).strip()
+        return bool(_NUR_NACHSCHAUEN.search(satz)) and not _DOCH_EIN_AUFTRAG.search(satz) and not schalten.schaltsatz(satz)
 
     # ------------------------------------------------ Schalten: Absicht der KI → prüfen → ausführen (schalten.py)
 
@@ -1405,9 +1411,32 @@ class Werkzeuge:
             "template": self._SCHALT_TEMPLATE.replace("DOMAINS", json.dumps(self.schalt_arten()))})
         daten = json.loads(daten) if isinstance(daten, str) else daten
         geraete = [g for g in daten if isinstance(g, dict) and g.get("entity_id")] if isinstance(daten, list) else []
+        self._aliase_eintragen(geraete)
         self._raeume = (time.monotonic(), schalten.raumliste(geraete))
         self._geraetestand = (time.monotonic(), geraete)
         return geraete
+
+    def _registrierung(self, ids: list[str]) -> dict:
+        from .ha_aliase import aliase_lesen
+
+        ha = self.cfg["homeassistant"]
+        return aliase_lesen(ha["url"], ha["token"], ids, ha.get("ssl_pruefen", True))
+
+    def _aliase_eintragen(self, geraete: list[dict]) -> None:
+        """Ergänzt die Zweitnamen aus Home Assistant (10 Minuten gemerkt). Ohne sie geht es auch."""
+        stand, aliase = getattr(self, "_aliase", (None, {}))
+        if stand is None or time.monotonic() - stand > 600:
+            try:
+                aliase = self._registrierung([g["entity_id"] for g in geraete])
+            except Exception as e:  # noqa: BLE001
+                log.warning("Aliase aus Home Assistant nicht lesbar: %s", e)
+            self._aliase = (time.monotonic(), aliase)
+        for g in geraete:
+            for feld, art, name in (("aliase", "geraete", "entity_id"), ("bereich_aliase", "bereiche", "bereich"),
+                                    ("etage_aliase", "etagen", "etage")):
+                gefunden = aliase.get(art, {}).get(g.get(name) or "")
+                if gefunden:
+                    g[feld] = gefunden
 
     def raeume(self) -> list[str]:
         """Räume mit schaltbaren Geräten, für den Prompt (10 Minuten gemerkt). Ohne Home Assistant: leer."""
@@ -1475,8 +1504,8 @@ class Werkzeuge:
     def _w_smarthome_frage(self, satz: str) -> dict:
         ha = self.cfg["homeassistant"]
         if not self._nur_frage(satz):
-            return {"typ": "error", "fehler": "smarthome_frage nimmt nur Fragen wie „Wie warm ist es im Bad?“. Zum Schalten nimm "
-                                              "smarthome_schalten mit demselben Satz."}
+            return {"typ": "error", "fehler": "smarthome_frage nimmt nur eine einzelne, einfache Frage wie „Wie warm ist es im "
+                                              "Bad?“. Zum Schalten nimm smarthome_schalten mit demselben Satz."}
         antwort = self._ha("POST", "/api/conversation/process", json={
             "text": satz, "language": ha.get("sprache", "de"), "agent_id": ha.get("assist_agent"),
         })

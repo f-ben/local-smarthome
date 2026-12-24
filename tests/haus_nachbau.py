@@ -70,18 +70,20 @@ MITGLIEDER = {g["entity_id"]: g["mitglieder"] for g in GERAETE if g["mitglieder"
 class Haus:
     """Nachbau von Home Assistant. stand: nur Einzelgeräte; Gruppen schalten ihre Mitglieder."""
 
+    GERAETE, NAMEN, RAUM, MITGLIEDER, WEG = GERAETE, NAMEN, RAUM, MITGLIEDER, WEG      # ein anderes Haus: haus_zwei.py
+
     def __init__(self, erwartet=None):
         self.stand = {}
-        for e in NAMEN:
-            if e not in MITGLIEDER and not e.startswith("scene."):
+        for e in self.NAMEN:
+            if e not in self.MITGLIEDER and not e.startswith("scene."):
                 self.stand[e] = {"climate": "18", "cover": "half"}.get(e.split(".")[0], "on")
         for e, z in (erwartet or {}).items():
-            if e in self.stand and z not in ("off",) and not z.isdigit() and e.split(".")[0] in ("light", "switch"):
+            if e in self.stand and z not in ("off",) and not z.isdigit() and e.split(".")[0] in ("light", "switch", "fan", "media_player"):
                 self.stand[e] = "off"
         self.anfang, self.beruehrt, self.gesendet, self.gefragt = dict(self.stand), set(), [], []
 
     def geraete(self) -> list[dict]:
-        return [dict(g, zustand="unavailable" if g["entity_id"] in WEG else self.stand.get(g["entity_id"], "on")) for g in GERAETE]
+        return [dict(g, zustand="unavailable" if g["entity_id"] in self.WEG else self.stand.get(g["entity_id"], "on")) for g in self.GERAETE]
 
     def dienst(self, domain, dienst, daten):
         self.gesendet.append((f"{domain}.{dienst}", daten))
@@ -89,8 +91,8 @@ class Haus:
         for e in [ids] if isinstance(ids, str) else ids:
             if e.split(".")[0] != domain:
                 continue
-            for x in MITGLIEDER.get(e) or [e]:
-                if x in WEG:
+            for x in self.MITGLIEDER.get(e) or [e]:
+                if x in self.WEG:
                     continue
                 self.beruehrt.add(x)
                 if x not in self.stand:     # Szene
@@ -129,22 +131,22 @@ class Haus:
         nein = antwort("error", "Das habe ich leider nicht verstanden.", {"code": "no_valid_targets"})
         if re.search(r"\b(außer|ausser|aber|ohne|bis auf|nicht)\b", t):
             return nein
-        ziele = [e for e in sorted(NAMEN, key=lambda x: -len(NAMEN[x])) if re.search(rf"\b{re.escape(NAMEN[e].strip().lower())}\b", t)
-                 and NAMEN[e] not in RAUM.values()][:1]
+        ziele = [e for e in sorted(self.NAMEN, key=lambda x: -len(self.NAMEN[x])) if re.search(rf"\b{re.escape(self.NAMEN[e].strip().lower())}\b", t)
+                 and self.NAMEN[e] not in self.RAUM.values()][:1]
         if not ziele:
             t = re.sub(r"\bbad\b", "badezimmer", t)
-            raeume = sorted({b for b in RAUM.values() if b and re.search(rf"\b{re.escape(b.lower())}\b", t)}, key=len, reverse=True)
+            raeume = sorted({b for b in self.RAUM.values() if b and re.search(rf"\b{re.escape(b.lower())}\b", t)}, key=len, reverse=True)
             art = ("light" if re.search(r"licht|lampe|beleuchtung", t) else "cover" if re.search(r"rollo|rollladen|rollläden", t) else
                    "climate" if "heizung" in t else None)
             if not art or not (raeume or re.search(r"\balle\b", t)):
                 return nein
-            ziele = [e for e in NAMEN if e.startswith(art + ".") and (not raeume or RAUM[e] == raeume[0])]
+            ziele = [e for e in self.NAMEN if e.startswith(art + ".") and (not raeume or self.RAUM[e] == raeume[0])]
         if not ziele:
             return nein
         art = ziele[0].split(".")[0]
         zahl = re.search(r"(\d+)\s*(%|prozent|grad)", t)
         if re.match(r"\s*(welche|ist|sind|wie)\b", t):
-            return antwort("query_answer", ", ".join(NAMEN[e] for e in ziele if self.stand.get(e) == "on") or "Keine")
+            return antwort("query_answer", ", ".join(self.NAMEN[e] for e in ziele if self.stand.get(e) == "on") or "Keine")
         if art == "climate" and zahl:
             self.dienst(art, "set_temperature", {"entity_id": ziele, "temperature": int(zahl[1])})
         elif art == "cover":
@@ -157,7 +159,7 @@ class Haus:
             self.dienst(art, "turn_on", {"entity_id": ziele})
         else:
             return nein
-        return antwort("action_done", "Erledigt", {"success": [{"name": NAMEN[e], "type": "entity", "id": e} for e in ziele]})
+        return antwort("action_done", "Erledigt", {"success": [{"name": self.NAMEN[e], "type": "entity", "id": e} for e in ziele]})
 
     def ergebnis(self, erwartet) -> tuple[bool, bool]:
         """(Endstand richtig, dabei auch nichts anderes angefasst)"""

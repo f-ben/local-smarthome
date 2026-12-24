@@ -5,7 +5,8 @@
     python tests/messen_schalten.py --projekt ../wohnzimmer-assistent      dieselben Sätze mit dem heutigen Assistenten
 
 „richtig“: am Ende genau der gewünschte Zustand. „sauber“: dabei auch kein anderes Gerät kurz geschaltet. Bei heiklen Sätzen
-muss Version 2 vorher nachfragen, die Messung antwortet dann mit „Ja“. Teil „frisch“ nie zum Verbessern des Prompts benutzen."""
+muss Version 2 vorher nachfragen, die Messung antwortet dann mit „Ja“. Die Teile „frisch“ und „zwei“ (ein ganz
+anderes Haus, haus_zwei.py) nie zum Verbessern des Prompts benutzen."""
 import argparse
 import json
 import logging
@@ -20,7 +21,7 @@ p.add_argument("--projekt", default=str(Path(__file__).resolve().parent.parent))
 p.add_argument("--modell")
 p.add_argument("--url")
 p.add_argument("--laeufe", type=int, default=1)
-p.add_argument("--teil", choices=("ueben", "neu", "frisch", "alle"), default="alle")
+p.add_argument("--teil", choices=("ueben", "neu", "frisch", "zwei", "alle"), default="alle")
 p.add_argument("--ohne_direkt", action="store_true", help="kurzen Weg abschalten: Das Modell wählt mit allen Werkzeugen selbst")
 p.add_argument("--prompt", help="Datei mit einer anderen Fassung von SCHALT_PROMPT")
 p.add_argument("--json", help="Ergebnisse in diese Datei schreiben")
@@ -32,6 +33,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 import httpx  # noqa: E402
 from haus_nachbau import FRISCH, NEU, UEBEN, Haus  # noqa: E402
+from haus_zwei import ZWEI, HausZwei  # noqa: E402
 
 from assistent import config  # noqa: E402
 from assistent.gehirn import GehirnLokal  # noqa: E402
@@ -50,6 +52,7 @@ werkzeuge.ha_http = httpx.Client(transport=httpx.MockTransport(lambda req: haus.
 _echt = werkzeuge.ausfuehren
 # Alles außer dem Haus nur so tun als ob: keine Suche im Netz, keine Musik, keine Timer
 werkzeuge.ausfuehren = lambda name, eingabe: _echt(name, eingabe) if name.startswith("smarthome") else "Das geht gerade nicht."
+werkzeuge._registrierung = lambda ids: {}      # Aliase stehen schon in der Geräteliste
 gehirn = GehirnLokal(cfg, werkzeuge)
 V2 = hasattr(gehirn, "schalt_absicht")
 absichten = []
@@ -67,9 +70,12 @@ gehirn.aufwaermen()
 gehirn.fragen("Licht im Büro aus", lambda s: None)     # ohne Wertung, damit alle Prompts im Zwischenspeicher liegen
 daten = []
 for lauf in range(a.laeufe):
-    for teil, saetze in (("ueben", UEBEN), ("neu", NEU), ("frisch", FRISCH)):
+    for teil, saetze in (("ueben", UEBEN), ("neu", NEU), ("frisch", FRISCH), ("zwei", ZWEI)):
+        if a.teil in (teil, "alle"):
+            werkzeuge._raeume = (None, [])      # anderes Haus, andere Räume
+            haus = (HausZwei if teil == "zwei" else Haus)()
         for gruppe, satz, erwartet in saetze if a.teil in (teil, "alle") else []:
-            haus = Haus(erwartet)
+            haus = (HausZwei if teil == "zwei" else Haus)(erwartet)
             gehirn.vergessen()
             absichten.clear()
             t = time.monotonic()
@@ -93,7 +99,7 @@ for lauf in range(a.laeufe):
 if a.json:
     Path(a.json).write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
 print(f"\n{cfg['lokal']['modell']} · {'Version 2' if V2 else 'heutiger Assistent'}{' · ohne kurzen Weg' if a.ohne_direkt else ''}")
-for teil in ("ueben", "neu", "frisch"):
+for teil in ("ueben", "neu", "frisch", "zwei"):
     d = [x for x in daten if x["teil"] == teil]
     if d:
         gruppen = ", ".join(f"{g} {sum(x['sauber'] for x in d if x['gruppe'] == g)}/{sum(x['gruppe'] == g for x in d)}"

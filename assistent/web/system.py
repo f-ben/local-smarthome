@@ -66,7 +66,7 @@ class System:
         uptime = _lesen(f"{self.proc}/uptime").split()
         try:
             last = [round(x, 2) for x in os.getloadavg()]
-        except OSError:
+        except (OSError, AttributeError):      # Windows kennt getloadavg nicht
             last = []
         platte = shutil.disk_usage(self.basis)
         _, dienst = self._run(["systemctl", "is-active", DIENST], 5)

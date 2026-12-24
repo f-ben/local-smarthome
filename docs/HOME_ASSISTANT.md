@@ -50,7 +50,8 @@ homeassistant:
 2. **Geräte suchen:** Das macht das Programm, mit den Namen und Räumen aus Home Assistant. Abkürzungen, Zusammenschreibung und
    Tippfehler im Gerätenamen stören nicht. Nur wenn ein Name unklar ist, darf die KI aus den echten Geräten auswählen.
 3. **Prüfen:** erlaubte Geräteart, erlaubter Dienst, Wertgrenzen (Heizung 5 bis 30 Grad) und ob Richtung, Räume, Zahlen, Namen und
-   Ausnahmen zum gesprochenen Satz passen. Passt etwas nicht, bekommt die KI den Grund und **einen** zweiten Versuch. Passt es
+   Ausnahmen zum gesprochenen Satz passen. Auch umgekehrt: Fehlt ein genannter Raum oder bei mehreren Wünschen eine Geräteart
+   („Kaffeemaschine und Küchenlicht aus“, aber nur die Kaffeemaschine kam an), gilt das als Fehler. Passt etwas nicht, bekommt die KI den Grund und **einen** zweiten Versuch. Passt es
    dann immer noch nicht, wird nichts geschaltet, auch nicht ein Teil davon.
 4. **Nachfragen**, wenn es heikel ist: ab 8 Geräten (`rueckfrage_ab`), bei der Heizung (`rueckfrage_arten`), bei Toren, bei „alle
    Schalter“ und beim Ausschalten von PC, Server, Router, Gefrier- und Kühlschrank (`rueckfrage_namen`). Das Mikrofon bleibt für die Antwort einmal offen, auch bei `nachfrage_modus: aus`. Nur ein klares „Ja“ schaltet;
@@ -61,6 +62,13 @@ Jeder Vorgang hat im Log eine Nummer: `Schalten 3f9a1c: 'Licht im Büro aus' →
 
 **Gruppen:** Hue-Räume sind Gruppen. Bei „alles aus außer der Stehlampe“ schaltet das Programm die übrigen Lampen einzeln,
 damit die Stehlampe nicht über die Gruppe mit ausgeht.
+
+**Keine Geräte im Code:** Geräte, Räume, Abkürzungen („WoZi“ in einem Haus mit Wohnzimmer) und Hersteller-Vorsilben („Shelly …“)
+liest das Programm bei jedem Schalten aus Home Assistant. Fest eingebaut ist nur allgemeines Deutsch, etwa Lampe = Licht = Leuchte.
+
+**Zweitnamen legst du in Home Assistant an**, als **Alias** am Gerät, Bereich oder an der Etage. „Stube“ als Alias von „Wohnzimmer“
+reicht, dann geht beides. Neue Aliase gelten spätestens nach 10 Minuten. Gelesen werden sie über WebSocket (`ha_aliase.py`, nur
+Lesebefehle); klappt das nicht, steht es im Log und alles andere geht weiter.
 
 **Räume pflegen lohnt sich:** Geräte ohne Bereich findet der Assistent nur über ihren Namen.
 
@@ -78,7 +86,8 @@ Nur diese Gerätearten werden aufgelistet und geschaltet (`sensor`, `binary_sens
 
 `smarthome_frage` schickt eine Frage („Wie warm ist es im Bad?“) an Assist (`/api/conversation/process`). Was Assist sehen darf,
 legst du in Home Assistant fest: **Einstellungen → Sprachassistenten → Entitäten freigeben**. Assist kennt `erlaubte_domains`
-nicht und schaltet sofort, deshalb gehen **nur Fragen** dorthin und nie ein Auftrag. `smarthome_geraete` listet Geräte mit Raum und
+nicht und schaltet sofort, deshalb gehen **nur Fragen** dorthin und nie ein Auftrag. Es muss eine einzelne, einfache Frage sein:
+„Was ist los, entriegle das Schloss“ geht nicht hinaus, auch nicht im Trockenmodus. `smarthome_geraete` listet Geräte mit Raum und
 Zustand auf.
 
 ## Einkaufsliste

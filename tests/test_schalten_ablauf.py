@@ -87,6 +87,14 @@ def test_falsche_absicht_bekommt_genau_einen_zweiten_versuch_mit_grund(cfg):
     assert "Ausnahme" in api.anfragen[1]["messages"][-1]["content"]
 
 
+def test_vergessener_teil_wird_im_zweiten_versuch_nachgeholt(cfg):
+    kaffee = {"domain": "switch", "dienst": "turn_off", "geraete": ["Kaffeemaschine"]}
+    g, haus, api = _bauen(cfg, [_ki(kaffee), _ki(kaffee, L("turn_off", "Küche"))])
+    assert _sag(g, "Kaffeemaschine und Küchenlicht aus") == "" and g.quittung
+    assert "Küchenlicht" in api.anfragen[1]["messages"][-1]["content"]
+    assert sorted(d for d, _ in haus.gesendet) == ["light.turn_off", "switch.turn_off"]
+
+
 def test_zweimal_falsch_schaltet_nichts_und_sagt_es(cfg):
     falsch = _ki(L("turn_off", "Wohnzimmer"))
     g, haus, api = _bauen(cfg, [falsch, falsch])

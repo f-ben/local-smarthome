@@ -536,7 +536,19 @@ def handler_fuer(app: App):
 
         # ---------------------------------------------------- Hilfen
 
+        _ungelesen = 0         # so viele Bytes der Anfrage hat noch niemand gelesen
+
+        def _rest_verwerfen(self):
+            """Abgelehnt, bevor die mitgeschickten Daten gelesen waren: Blieben sie liegen, bräche die Verbindung ab, bevor die
+            Antwort ankommt, oder sie gälten als nächste Anfrage. Viel oder unklar viel: lieber die Verbindung beenden."""
+            rest, self._ungelesen = self._ungelesen, 0
+            if 0 < rest <= 64_000:
+                self.rfile.read(rest)
+            elif rest:
+                self.close_connection = True
+
         def _senden(self, code: int, roh: bytes, art: str, extra: dict | None = None):
+            self._rest_verwerfen()
             self.send_response(code)
             self.send_header("Content-Type", art)
             self.send_header("Content-Length", str(len(roh)))
@@ -568,6 +580,7 @@ def handler_fuer(app: App):
             if laenge > maximal:
                 self._json(413, {"fehler": "zu groß"})
                 return None
+            self._ungelesen = 0
             return self.rfile.read(laenge) if laenge else b""
 
         def _json_koerper(self, maximal: int = 300_000) -> dict | None:
@@ -868,6 +881,8 @@ def handler_fuer(app: App):
 
         def do_POST(self):
             self._letzte_aktion = ""
+            laenge = self.headers.get("Content-Length") or "0"
+            self._ungelesen = int(laenge) if laenge.isdecimal() else -1
             p = urlparse(self.path).path
             # Schutz gegen fremde Seiten (CSRF): nur unser eigenes JavaScript setzt diesen Header
             if self.headers.get("X-Assistent") != "1":

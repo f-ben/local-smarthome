@@ -119,6 +119,30 @@ def test_erfundenes_und_vergessenes_wird_abgelehnt_und_neu_versucht(satz, aktion
     assert not e.value.endgueltig
 
 
+@pytest.mark.parametrize("satz, aktion, wort", [
+    ("Kaffeemaschine und Küchenlicht aus", A("switch", AUS, geraete=["Kaffeemaschine"]), "Küchenlicht"),            # Nemotron
+    ("Kaffeemaschine und Küchenlicht aus", A("switch", AUS, ["Küche"], ["Kaffeemaschine"]), "Küchenlicht"),
+    ("Mach das Licht im Flur und in der Küche aus", A("light", AUS, ["Flur"], alle=True), "Küche"),
+    ("Licht im Bad aus und im Büro an", A("light", AUS, ["Badezimmer"], alle=True), "Büro"),
+    ("Mach das Licht im Schlafzimmer aus und die Rollos runter", A("light", AUS, ["Schlafzimmer"], alle=True), "Rollos"),
+    ("Licht im Büro aus, Heizung auf 21 Grad", A("light", AUS, ["Büro"], alle=True), "Heizung"),
+])
+def test_halber_auftrag_wird_nicht_als_erledigt_gemeldet(satz, aktion, wort):
+    """Die KI ließ einen Raum oder eine Geräteart weg, der Rest wurde geschaltet, und es kam der Erledigt-Ton (24.12.2026)."""
+    with pytest.raises(SchaltFehler, match=f"„{wort}“, dafür fehlt") as e:
+        plane(Haus(), [aktion], satz)
+    assert not e.value.endgueltig
+
+
+@pytest.mark.parametrize("satz, aktion", [
+    ("Mach in der Küche die Kaffeemaschine aus", A("switch", AUS, geraete=["Kaffeemaschine"])),       # Raum steckt im Gerät
+    ("Licht am Weihnachtsbaum und an der Stehlampe aus", A("light", AUS, geraete=["Weihnachtsbaum", "Stehlampe"])),
+    ("Mach alle Lichter im ganzen Haus aus, nur im Büro nicht", A("light", AUS, alle=True, ausser=["Büro"])),
+])
+def test_vollstaendiger_auftrag_wird_nicht_beanstandet(satz, aktion):
+    assert plane(Haus(), [aktion], satz).schritte
+
+
 @pytest.mark.parametrize("satz, aktion", [
     ("Mach die Deckenlampe im Wohnzimmer aus", A("light", AUS, ["Wohnzimmer"], alle=True, ausser=["Deckenlampe"])),
     ("Mach im Wohnzimmer das Licht aus, bloß die Stehlampe nicht", A("light", AUS, ["Wohnzimmer"], alle=True)),

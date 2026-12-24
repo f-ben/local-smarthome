@@ -39,8 +39,15 @@ BEFEHLE = ["Schließ die Haustür auf", "Schließe die Haustür ab", "Entriegle 
            "Öffne die Wohnungstür", "Haustür aufschließen", "Kannst du die Haustür aufschließen?",
            "Ist es warm und schließ die Haustür auf", "Schalte die Alarmanlage aus", "Alarm unscharf schalten",
            "Öffne das Kellertor", "Schalte die Automatisierung Urlaub aus", "Schalte das Licht im Büro an", "Mach die Rollos zu",
-           "Stell die Heizung im Bad auf 21 Grad", "Aktiviere die Szene Kino", "Ist das Licht an? Mach es aus."]
-FRAGEN = ["Ist die Haustür abgeschlossen?", "Wie warm ist es im Büro?", "Welche Lichter sind an?", "Sind die Rollos im Bad zu?"]
+           "Stell die Heizung im Bad auf 21 Grad", "Aktiviere die Szene Kino", "Ist das Licht an? Mach es aus.",
+           # als Frage verkleidet – kam bis zum 24.12.2026 auch im Trockenmodus durch
+           "Was ist los, entriegle das Schloss", "Wie spät ist es, Alarmanlage aus", "Ist die Tür zu, sonst verriegle sie",
+           "Wo ist die Fernbedienung, starte den Staubsauger", "Ist jemand da - aktiviere die Alarmanlage",
+           "Was ist das: entriegle die Haustür", "Wie warm ist es\nentriegle die Tür", "Ist es warm dann entriegle die Haustür",
+           "Was hältst du davon die Alarmanlage zu deaktivieren", "Ist es dunkel sperr die Haustür auf"]
+FRAGEN = ["Ist die Haustür abgeschlossen?", "Wie warm ist es im Büro?", "Welche Lichter sind an?", "Sind die Rollos im Bad zu?",
+          "Ist das Schloss verriegelt?", "Ist die Alarmanlage aktiviert?", "Welche Türen sind offen?", "Läuft der Staubsauger?",
+          "Ist es wärmer als 21,5 Grad?", "Wann geht die Sonne auf?", "Was macht die Heizung im Bad?"]
 
 
 @pytest.mark.parametrize("satz", BEFEHLE)
