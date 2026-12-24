@@ -92,6 +92,28 @@ Modell das Licht weg, geschaltet wurde nur die Hälfte, und es klang nach „erl
 genannte Raum und jede genannte Geräteart vorkommt (`_nichts_vergessen`). Danach zwei Läufe: 220/222; die zwei übrigen sind
 „Mach es im Flur hell“ mit einer anderen Helligkeit als erwartet. Nicht erkannt wird, wenn von „beiden Kinderzimmern“ eines fehlt.
 
+### Alle Modelle, 24.12.2026 abends
+
+Nach allen Korrekturen dieses Tages, beide Häuser, 113 Sätze je zweimal, „sauber“ wie oben:
+
+| Modell | gesamt | Übung und „neu“ | „frisch“ und zweites Haus | falsch geschaltet | ohne kurzen Weg (ein Lauf) |
+|---|---|---|---|---|---|
+| Nemotron-3.5-Bolt-E4B | **224/226** · 0,2 s | 102/102 | 122/124 | 2 | 111/113 · 0,6 s |
+| gemma-4-E4B | 219/226 · 0,2 s | 101/102 | 118/124 | 2 | 106/113 · 0,4 s |
+| Ornith-1.5-9B | 218/226 · 0,3 s | 101/102 | 117/124 | **0** | 100/113 · 1,0 s |
+| Qwen3.5-4B | 207/226 · 0,3 s | 93/102 | 114/124 | 9 | 101/113 · 0,6 s |
+| Qwen3.5-2B | 123/226 · 0,4 s | 54/102 | 69/124 | 17 | 47/113 · 0,6 s |
+
+- **Die Zahlen sind eher zu gut:** Die Fehler aus „frisch“ und dem zweiten Haus wurden inzwischen behoben, das Programm kennt also
+  auch diese Sätze. Verbessert wurde vor allem mit Nemotron, das kann ihm einen Vorsprung geben.
+- **Falsch geschaltet** heißt: etwas anderes als gewünscht. Bei Nemotron und Gemma ist es nur „Mach es im Flur hell“ (andere
+  Helligkeit als erwartet). Qwen3.5-4B löschte statt des hinteren Lichts oben das Licht im falschen Flur, überhörte einmal „bloß die
+  Sofalampen nicht“ und schaltete bei „Alle Lichter in der Wohnung aus“ nur einen Teil.
+- **Ornith** scheiterte achtmal und schaltete dabei nie etwas, z. B. bei „Computer aus“ und „Schalte Fernseher, Stehlampe und
+  Ventilator aus“ (beide in beiden Läufen).
+- **Qwen3.5-2B** bleibt zum Schalten ungeeignet: Ausnahmen 3 von 36.
+- Der kurze Weg ist bei allen schneller und bei allen treffsicherer, am deutlichsten bei Qwen3.5-2B und Ornith.
+
 Nachmessen: `python tests/messen_schalten.py` (schaltet nichts Echtes).
 
 ## Das neue Werkzeug `smarthome_schalten`
@@ -149,4 +171,4 @@ Schritt wird angehalten; Ben entscheidet, ob es weitergeht.
 | 7. Echt schalten | vom PC aus, zuerst nur ein Raum, erst nach Bens Freigabe | es einige Tage fehlerfrei lief |
 | 8. Pi | ob und wann, entscheidet Ben; am besten zweite SD-Karte oder zweiter Pi | – |
 
-Ornith taugt mit den Prüfungen zum Schalten, Nemotron und gemma sind aber besser.
+Ornith taugt mit den Prüfungen zum Schalten. Nemotron liegt knapp davor, gemma gleichauf; dafür schaltet Ornith im Zweifel nichts Falsches.

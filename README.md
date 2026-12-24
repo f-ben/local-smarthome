@@ -56,22 +56,23 @@ wenn man sie wirklich verwendet.
 
 Das Gehirn des Assistenten ist für **lokale KI** gebaut: ein Sprachmodell, das im eigenen Heimnetz läuft, z. B. auf
 einem PC oder kleinen Server. Vorzugsweise sind das **kleine lokale Modelle** wie **NVIDIA Nemotron** oder
-**Qwen3.5** – sie brauchen wenig Hardware und antworten schnell. Damit auch kleine Modelle die Werkzeuge (Licht,
+**Ornith** – sie brauchen wenig Hardware und antworten schnell. Damit auch kleine Modelle die Werkzeuge (Licht,
 Timer, Einkaufsliste, Musik …) bedienen, gibt es einen Kompaktmodus, einen Ersatzweg „Werkzeuge als Text“ und eine
 allgemeine Werkzeugwahl, die erfundene Aufrufe abfängt. Der Assistent erkennt beim Start selbst,
 wie das Modell Werkzeuge bekommen muss (z. B. über die eigene Modellvorlage), und schaltet bei kleinen Modellen
 die Denkphase aus (siehe [Gehirn](docs/GEHIRN_UND_WEBSUCHE.md#andere-und-kleine-modelle)).
 
-Vergleich kleiner Modelle auf einem eigenen Server (Dezember 2026, 14 Fragen: Licht, Websuche, Rezept mit
-Einkaufsliste und Link, Gespräch mit Einwand, Bilder; Details in [Gehirn](docs/GEHIRN_UND_WEBSUCHE.md#modellvergleich-kleiner-modelle-20122026)):
+Vergleich kleiner Modelle auf einem eigenen Server (24.12.2026, je zwei Läufe: 113 Schaltsätze in nachgebauten Häusern, 50 Fragen zur
+Werkzeugwahl, 16 Rezepte für die Einkaufsliste, 14 Fragen wie in der App; Details in
+[Gehirn](docs/GEHIRN_UND_WEBSUCHE.md#modellvergleich-kleiner-modelle-24122026)):
 
-| Platz | Modell | Quantisierung | Größe | Vision | Kurzurteil | Nachteil |
-|---|---|---|---|---|---|---|
-| 1 | `Ornith-1.5-9B-GGUF` | Q4_K_M | 6,4 GB | ✅ | Beste Ergebnisse: Löst alle Aufgaben, liest und versteht Webseiten, löst verkettete Aufgaben zuverlässig | Größe des Modells |
-| 2 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` | Q3_K_XL | 5,6 GB | ✅ | Sehr gute Ergebnisse, löst alle Aufgaben, auch verkettete Aufträge, zuverlässig | Größe des Modells |
-| 3 | `Qwen3.5-4B-GGUF` | Q4_K_XL | 3,6 GB | ✅ | Bestes Speicher/Leistung Verhältnis, fast gleichauf zu Nemotron aber viel kleiner | Unsicher bei Korrekturen |
-| 4 | `gemma-4-E4B-it-GGUF` | Q4_K_XL | 6,2 GB | ✅ | Hohe Geschwindigkeit, kann bei Verkettungen einzelne Schritte vergessen | Stellt gerne Rückfragen |
-| 5 | `Qwen3.5-2B-GGUF` | Q4_K_XL | 2,0 GB | ✅ | Gut für einfache Befehle, Licht und Wetter, nennt Links zuverlässig - kleinstes Modell | Wissen und Websuche ggf. fehlerhaft |
+| Platz | Modell | Quantisierung | Größe | Vision | Schalten | Werkzeugwahl | Rezepte | Kurzurteil | Nachteil |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` | Q3_K_XL | 5,6 GB | ✅ | 99 % | 93 % | 97 % | Schaltet am zuverlässigsten und schnell – erste Wahl für den Alltag | Nachrichten nur oberflächlich, zeigt bei Rezeptsuchen gern nur Bilder oder Videos |
+| 2 | `Ornith-1.5-9B-GGUF` | Q4_K_M | 6,4 GB | ✅ | 96 % | 98 % | 69 % | Beste Gespräche und Websuche, schaltet im Zweifel lieber nichts | Am langsamsten, ändert bei Rezepten Mengen |
+| 3 | `gemma-4-E4B-it-GGUF` | Q4_K_XL | 6,2 GB | ✅ | 97 % | 90 % | 100 % | Am schnellsten, Rezepte fehlerfrei | Verspricht Korrekturen, ohne sie zu machen |
+| 4 | `Qwen3.5-4B-GGUF` | Q4_K_XL | 3,6 GB | ✅ | 92 % | 93 % | 97 % | Bestes Verhältnis von Speicher zu Leistung | Schaltet gelegentlich das Falsche |
+| 5 | `Qwen3.5-2B-GGUF` | Q4_K_XL | 2,0 GB | ✅ | 54 % | 75 % | 81 % | Kleinstes Modell, höchstens für ganz einfache Befehle | Zu ungenau für den Alltag, erfindet Fakten |
 
 Eingestellt wird nur die Serveradresse, das Modell und ggf. ein Schlüssel, im Webinterface unter
 Einstellungen → KI-Agent. Wer lieber einen Cloud-Dienst nutzt, wählt dort stattdessen Claude, OpenAI oder einen

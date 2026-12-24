@@ -6,7 +6,7 @@
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt -r requirements-dev.txt
 .venv/bin/pip install --no-deps openwakeword==0.6.0
-.venv/bin/python -m pytest -q          # ~145 Tests, ca. 1 Minute, keine Hardware nötig
+.venv/bin/python -m pytest -q          # rund 1250 Tests, einige Minuten, keine Hardware nötig
 ```
 
 Unter Linux braucht `sounddevice` die Bibliothek PortAudio (`libportaudio2`) – nur zum Import; die Tests

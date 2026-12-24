@@ -106,6 +106,9 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   | **alle Werkzeuge, kurzer Prompt** | **91 %** | **78 %** | **94 %** |
   | alle Werkzeuge, voller Prompt | 72 % (32 Fragen) | 52 % (32 Fragen) | 94 % |
 
+  Nachgemessen am 24.12.2026 mit denselben Fragen in Version 2 (neue Schaltwerkzeuge, kurzer Weg beim Schalten, zwei Läufe,
+  ausgelieferte Einstellung): Ornith 98 %, Nemotron und Qwen3.5-4B 93 %, Gemma 90 %, Qwen3.5-2B 75 %.
+
   Eine gleichbleibende Werkzeugliste kann der Server außerdem zwischenspeichern: Basalt liest sie in 34 s einmal ein,
   danach dauert eine Frage rund 1 s. Die Schlagwörter (`WERKZEUG_GRUPPEN`) dienen nur noch der Absicherung, wenn das
   Modell kein Werkzeug aufruft. Den Filter braucht höchstens ein sehr schwaches Modell wie SmolLM3.
@@ -162,33 +165,54 @@ Prüfstand mit echten Modellen (Dezember 2026) – einfache Frage, Websuche mit 
 | Nemotron-3.5-Bolt-E4B | alles; Werkzeuge nativ, Kompaktmodus |
 | Qwen2.5-1.5B | alles, Suche und Einkaufsliste aber meist erst über den Notweg; in der App erfindet es Bild-Links und verwechselt mal das Tier im Text (die Bilder selbst stimmen) |
 
-### Modellvergleich kleiner Modelle (20.12.2026)
+### Modellvergleich kleiner Modelle (24.12.2026)
 
-Fünf Modelle auf Unsloth Studio (llama.cpp), über die App-Schnittstelle (Bilder, Antwort in Worten), Kompaktmodus,
-14 Fragen je Modell: die Prüfstand-Fragen oben, „Licht im Büro auf 50 Prozent“, die Kette „Suche ein Rezept für
+Fünf Modelle auf Unsloth Studio (llama.cpp), Version 2 mit den ausgelieferten Einstellungen (`denken: auto`): bei allen
+Kompaktmodus ohne Denkphase, nur Ornith (9 B) läuft mit vollem Prompt und denkt, wie der Server es vorgibt. Haus und
+Einkaufsliste waren nachgebaut, die Websuche echt. Alles zweimal gemessen, nur der Weg „ohne kurzen Weg“ einmal.
+
+| Platz | Modell | Größe | Schalten | davon falsch geschaltet | Werkzeugwahl | Rezept → Liste | Zeit Schalten / Gespräch |
+|---|---|---|---|---|---|---|---|
+| 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` (UD-Q3_K_XL) | 5,6 GB | **224/226** | 2 | 93/100 | 31/32 | 0,2 s / 0,2–3,1 s |
+| 2 | `Ornith-1.5-9B-GGUF` (Q4_K_M) | 6,4 GB | 218/226 | **0** | **98/100** | 22/32 | 0,3 s / 0,5–6,1 s |
+| 3 | `gemma-4-E4B-it-GGUF` (UD-Q4_K_XL) | 6,2 GB | 219/226 | 2 | 90/100 | **32/32** | 0,2 s / 0,2–1,3 s |
+| 4 | `Qwen3.5-4B-GGUF` (UD-Q4_K_XL) | 3,6 GB | 207/226 | 9 | 93/100 | 31/32 | 0,3 s / 0,3–3,5 s |
+| 5 | `Qwen3.5-2B-GGUF` (UD-Q4_K_XL) | 2,0 GB | 123/226 | 17 | 75/100 | 26/32 | 0,4 s / 0,2–2,5 s |
+
+- **Schalten:** 113 Sätze, Einzelheiten in [PLAN_SCHALTEN.md](PLAN_SCHALTEN.md#alle-modelle-24122026-abends). „Falsch geschaltet“: Es
+  wurde etwas anderes geschaltet als gewünscht; bei den übrigen Fehlern blieb alles, wie es war.
+- **Werkzeugwahl:** 50 Fragen, richtig ist das erste Werkzeug. **Rezept → Liste:** 16 gespeicherte Rezeptseiten, Maßstab wie unter
+  [Websuche](#websuche-eigener-server-und-openai).
+- **Die Reihenfolge ist eine Abwägung:** Schalten zählt am meisten, weil es die häufigste Aufgabe ist. Wem Gespräche und
+  Websuche wichtiger sind, der nimmt Ornith. Abstände von wenigen Punkten sagen bei zwei Läufen nichts.
+
+Dazu 14 Fragen wie in der App: die Prüfstand-Fragen oben, „Licht im Büro auf 50 Prozent“, die Kette „Suche ein Rezept für
 Erdbeerboden, setze die Zutaten auf die Einkaufsliste und schreib mir den Link hier hin“ und ein Gespräch mit Verlauf
-(Rezept suchen → „verlink mir das erste rezept“ → Zutaten auf die Liste → Einwand „im Rezept steht 100g Zucker, aber
-du hast nur 90g auf die Liste gesetzt“ → „wieso“ → „zeig mir ein Bild davon“).
-✅ gut · ⚠️ teilweise · ❌ falsch
+(Rezept suchen → „verlink mir das erste rezept“ → Zutaten auf die Liste → Einwand „im rezept steht 100g zucker aber du hast
+nur 90g auf die liste gesetzt“ → „wieso“ → „zeig mir ein bild davon“). Der Einwand war falsch, auf der Liste standen 100 g.
+Beurteilt durch Lesen der Antworten beider Läufe: ✅ gut · ⚠️ teilweise · ❌ falsch
 
-| Platz | Modell | Quantisierung | Größe | Licht an/aus | Licht 50 % | Websuche | Rezept → Liste | Kette | Gespräch | Einwand / „wieso“ | Bild | Notweg nötig | Zeit je Frage |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` | UD-Q3_K_XL | 5,6 GB | ✅ | ✅ | ✅ kurz | ✅ liest die Seite | ✅ alles, echter Link | ✅, nennt die Adresse aber nicht von selbst | ✅ | ✅ | nie | 0,6–2,7 s |
-| 2 | `Ornith-1.5-9B-GGUF` | Q4_K_M | 6,4 GB | ⚠️ ruft erst `aktion_planen` auf, Antwort 3× wiederholt | ✅ | ✅ liest die Seite, konkrete Fakten | ✅ liest die Seite, echte Mengen | ✅ liest die Seite, echte Mengen | ⚠️ Websuche lieferte nichts – sagt das ehrlich, kein Link | ⚠️ korrigiert wirklich, beantwortet „wieso“ aber mit der Uhrzeit | ✅ | nie | 0,4–7,6 s |
-| 3 | `Qwen3.5-4B-GGUF` | UD-Q4_K_XL | 3,6 GB | ✅ | ✅ | ✅ liest die Seite | ✅ | ⚠️ Zutaten nur aus dem Auszug | ✅ | ⚠️ entfernt und trägt neu ein, wirre Erklärung | ✅ | 1× Erinnerung | 0,7–3,8 s |
-| 4 | `gemma-4-E4B-it-GGUF` | UD-Q4_K_XL | 6,2 GB | ✅ | ✅ | ✅ | ⚠️ fragt zurück | ⚠️ fragt zurück | ✅, nennt die Adresse nicht | ❌ behauptet eine Korrektur, ohne sie zu machen | ✅ | nie | 0,5–1,9 s |
-| 5 | `Qwen3.5-2B-GGUF` | UD-Q4_K_XL | 2,0 GB | ✅ | ✅ | ⚠️ nutzt die Treffer, erfindet aber Details | ✅ aus dem Auszug | ⚠️ Link passt nicht ganz zu den Zutaten | ✅ nennt die echte Adresse | ❌ beharrt auf 90 g, widerspricht sich | ✅ | 1× Erinnerung | 0,4–5 s |
+| Modell | Licht an/aus/50 % | Nachrichten | Rezept → Liste | Kette mit Link | Rezept im Gespräch | Einwand / „wieso“ | Bild |
+|---|---|---|---|---|---|---|---|
+| Nemotron E4B | ✅ | ⚠️ nur aus den Auszügen, machte aus einer Landung einmal „gesunken“ | ✅ | ✅ | ⚠️ zeigt nur Bilder oder ein Video, kein Wort zum Rezept; Link auf Nachfrage richtig | ✅ bleibt bei 100 g, erklärt wenig | ✅ |
+| Ornith 9B | ✅ | ✅ liest 2 Seiten, nennt Quellen | ✅ | ✅ | ✅ mit Zutaten und Zubereitung | ✅ widerspricht höflich und richtig | ✅ |
+| Gemma 4 E4B | ✅ | ⚠️ nur aus den Auszügen, ebenfalls „in den Boden sank“ | ✅ | ⚠️ einmal ohne Mengen | ⚠️ zeigt das Rezept nicht, setzt den Link ungefragt auf die Liste | ❌ verspricht eine Korrektur, die nicht nötig ist und nicht kommt | ✅ |
+| Qwen3.5-4B | ✅ | ✅ liest die Seite | ✅ | ✅ | ✅ | ❌ einmal richtig, einmal erfundene Korrektur; „wieso“ einmal wirr | ✅ |
+| Qwen3.5-2B | ❌ „50 Prozent“ schaltet nur ein | ⚠️ bringt Meldungen durcheinander | ⚠️ einmal teils ohne Mengen, dazu „Zuckerrahm“ | ❌ einmal Adresse und Zutaten erfunden | ⚠️ einmal ein anderes Rezept | ❌ leerte einmal die ganze Liste, behauptete einmal 90 g | ✅ |
 
 Anmerkungen:
-- Qwen3.5-2B wurde am 21.12.2026 nachgetestet (mit der Link-Regel für App und Web-Chat). Bei reinem Wissen patzt
-  es („Eine Spinne hat sechs Beine“). Qwen3.5-0.8B ist für den Assistenten unbrauchbar: erfundene Rezepte, Licht
-  nicht geschaltet, und es leerte von sich aus die Einkaufsliste.
-- Ornith-1.5-9B (auf Qwen3.5 aufgebaut) wurde am 20.12.2026 abends nachgetestet und läuft ohne Kompaktmodus
-  (9 B liegt über `kompakt_bis_b`). Es erzählt seine Schritte mit („Moment, ich schau nach … Fertig.“). Ein zweiter
-  Lauf mit `denken: websuche` nannte den Rezeptlink von selbst, fand im Gespräch das Rezept und erklärte den
-  Einwand richtig (auf der Liste standen 110 g aus einem früheren Rezept).
-- Beim Einwand stand bei Nemotron und Qwen tatsächlich 100 g auf der Liste (Seite gelesen) – „kein Fehler“ war
-  dort richtig.
+- **Nemotron** schrieb in 3 von 28 Antworten Reste wie `<bild_suchen anfrage="…"/>` oder `[Bild: …]` in den Text.
+- **Ornith** hat beim Schalten nie etwas Falsches geschaltet, sondern sagt, dass es den Satz nicht verstanden hat. Bei den
+  Rezepten ändert es Mengen (5-mal, einmal davon richtig zusammengezählt), lässt Zutaten weg (3-mal) und machte zweimal aus
+  Rindergulasch „Rinderhackfleisch“. Es ist das langsamste Modell und erzählt seine Schritte mit („Moment, ich schau nach …“).
+- **Qwen3.5-2B** ist für den Alltag zu ungenau: Es schaltet Ausnahmen fast nie richtig (3 von 36) und behauptete einmal,
+  eine Spinne habe sechs Beine.
+- **Alle Kompaktmodelle** scheitern an „muss ich heute Nacht die Pflanzen reinholen“, „das ist mir zu laut“ (außer Qwen3.5-4B)
+  und „lohnt sich morgen ein Ausflug an den See“. „Mach mal was von Queen an“ landet bei Ornith und beiden Qwen beim
+  Schalten statt bei der Musik.
+- Qwen3.5-0.8B (Test vom 21.12.2026, nicht wiederholt) ist unbrauchbar: erfundene Rezepte, Licht nicht geschaltet, und es
+  leerte von sich aus die Einkaufsliste.
+- Die Messung vom 20.12.2026 lief noch mit dem alten Schaltweg und ist mit diesen Zahlen nicht vergleichbar.
 
 Selbst prüfen (nimmt `config.yaml`/`.env`; schaltet wirklich, Einkaufsliste wird danach aufgeräumt):
 
@@ -250,6 +274,9 @@ Am besten läuft sie über **SearXNG im Heimnetz**: keine Cloud, keine Drosselun
   | Qwen3.5-2B | 3/32 | 12/32 | 24/32 |
   | Qwen3.5-4B | 22/32 | 29/32 | 31/32 |
   | Nemotron E4B | 17/32 | 18/32 | 31/32 |
+
+  Nachgemessen am 24.12.2026 in Version 2 mit denselben Seiten, das Rezept liegt wie ausgeliefert bei: Gemma 32/32,
+  Nemotron 31/32, Qwen3.5-4B 31/32, Qwen3.5-2B 26/32, Ornith 22/32.
 
   Die Sperre ist deshalb nicht eingebaut: Nemotron und das 2B gaben danach auf und behaupteten oft trotzdem, alles
   stehe auf der Liste.
