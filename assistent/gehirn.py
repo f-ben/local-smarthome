@@ -7,13 +7,15 @@ import os
 import re
 import threading
 import time
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
-import anthropic
 import httpx
 
 from . import schalten, waehrung
 from .werkzeuge import AKTIONEN, HANDELN, NACHSEHEN, SMARTHOME_WERKZEUGE, Werkzeuge, ha_erledigt
+
+if TYPE_CHECKING:
+    import anthropic   # sonst erst in Gehirn.__init__: das Laden dauert Sekunden und kostet RAM
 
 log = logging.getLogger(__name__)
 
@@ -127,6 +129,12 @@ _KEINE_BEDINGUNG = re.compile(r"\b(was|wie|warum|wieso|weshalb)\b[^.]*\bwenn\b(?
 
 
 ZUSTAND_WERKZEUGE = ("smarthome_frage", "smarthome_geraete")
+
+
+# Behauptet eine Antwort, es sei etwas geschaltet? Und gibt sie zu, dass es nicht ging?
+_BEHAUPTET = re.compile(r"\b(erledigt|fertig|\w*geschaltet|\w*gestellt|\w*gemacht|ich (stell|schalt|setz|mach|dimm)e?)\b", re.IGNORECASE)
+_ZUGEGEBEN = re.compile(r"\b(nichts|nicht|kein\w*)\b", re.IGNORECASE)
+NICHTS_GESCHALTET = "Das Schalten hat nicht geklappt, es wurde nichts geschaltet."
 
 
 def rueckfrage(text: str) -> bool:
@@ -267,6 +275,10 @@ class GehirnBasis:
         self._schaltsaetze: list[str] = []      # was in dieser Frage nur im Trockenmodus „geschaltet“ wurde
         self._farben_fertig: set[str] = set()   # Lampen, auf die in dieser Antwort schon mehrere Farben verteilt wurden
         self._bild_nachrichten: list[dict] = []   # lokal: Nachrichten mit gefundenem Bild, kommen nicht in den Verlauf
+        self._schalt_fehler = 0                 # so viele Schaltaufträge sind in dieser Antwort gescheitert
+        self._gesperrt = 0                      # davon, weil der Satz wie eine Frage klang
+        self._schalt_gesagt = False             # Das Programm hat das Ergebnis schon selbst gesagt
+        self._anderes_getan = False             # etwas anderes wurde ausgeführt (Musik, Timer …)
         self._nachgesehen = False               # Bild angehängt oder in dieser Antwort schon etwas nachgesehen
         self._zustand_unbekannt = False         # „wenn das Licht an ist …“, aber der Zustand ließ sich nicht abfragen
         self._blind = False                     # lokal: Der Server nimmt keine Bilder an
@@ -357,7 +369,10 @@ class GehirnBasis:
                 self._videos_aus_suche = self._videos_aus_suche or '"gezeigt"' in ausgabe
                 return ausgabe
         if name == "smarthome_schalten":
-            return self._schalten(eingabe or {})
+            ausgabe = self._schalten(eingabe or {})
+            self._schalt_fehler += json.loads(ausgabe)["typ"] == "error"
+            return ausgabe
+        self._anderes_getan = self._anderes_getan or name in HANDELN
         if name == "aktion_planen":
             eingabe = self._plan_vorbereiten(eingabe or {})
         ausgabe = self.werkzeuge.ausfuehren(name, eingabe)
@@ -405,6 +420,10 @@ class GehirnBasis:
         satz = str(eingabe.get("satz") or "").strip()
         aktionen = eingabe.get("aktionen")
         if schalten.nur_nachgefragt(self._frage_jetzt):
+            self._gesperrt += 1
+            if self._gesperrt > 1:      # „haben im Bad auf weiß“ (verhört): Ornith versuchte es siebenmal (24.12.2026)
+                return json.dumps({"typ": "error", "fehler": "Das war nur eine Frage, es wird nichts geschaltet.", "schluss": True,
+                                   "sagen": "Das klang für mich wie eine Frage, deshalb habe ich nichts geschaltet."}, ensure_ascii=False)
             return json.dumps({"typ": "error", "fehler": "Das war nur eine Frage, es wird nichts geschaltet. Nimm smarthome_frage."},
                               ensure_ascii=False)
         if not aktionen:
@@ -499,6 +518,10 @@ class GehirnBasis:
         (kleine Modelle machten aus Fehlern gern ein „Erledigt“). Leer: das Modell antwortet selbst."""
         if not aufrufe or any(name != "smarthome_schalten" for name, _ in aufrufe):
             return ""
+        schluss = next((d["sagen"] for d in (json.loads(e) for _, e in aufrufe) if d.get("schluss")), "")
+        if schluss:
+            self._schalt_gesagt = True
+            return schluss
         saetze, frage, fest = [], False, True
         for _, ergebnis in aufrufe:
             d = json.loads(ergebnis)
@@ -512,7 +535,30 @@ class GehirnBasis:
         if not saetze or not (frage or schalten.nur_schalten(self._frage_jetzt)
                               or (fest and not schalten.noch_offen(self._frage_jetzt, self._schaltsaetze))):
             return ""
+        self._schalt_gesagt = True
         return " ".join(saetze)
+
+    def _nichts_geschaltet_ansagen(self, runde: list[dict], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
+        """Ging kein Schaltauftrag durch, muss die Antwort das sagen. Ornith endete nach sieben Fehlern mit „Ich setze sie alle auf
+        weiß“ (24.12.2026). Gibt das Modell es selbst zu oder fragt es nach, bleibt seine Antwort, wie sie ist."""
+        if not self._schalt_fehler or self._schaltsaetze or self._schalt_gesagt or self._offen:
+            return
+        letzte = runde[-1]
+        inhalt = letzte.get("content") if letzte["role"] == "assistant" else ""
+        text = inhalt if isinstance(inhalt, str) else "".join(getattr(b, "text", None) or "" for b in inhalt or [])
+        if _ZUGEGEBEN.search(text) or rueckfrage(text):
+            return
+        # Eine Antwort auf eine echte Frage („Ja, es ist an.“) oder ein anderer erledigter Auftrag („Musik ist leiser.“)
+        if text.strip() and not _BEHAUPTET.search(text) and (
+                self._gesperrt or self._anderes_getan and not schalten.schaltsatz(self._frage_jetzt)):
+            return
+        log.warning("Nichts geschaltet, die Antwort sagt es nicht (%r) – sage es selbst", text)
+        gesamt.append((" " if "".join(gesamt).strip() else "") + NICHTS_GESCHALTET)
+        bei_text(gesamt[-1])
+        if letzte["role"] == "assistant":
+            letzte["content"] = f"{text} {NICHTS_GESCHALTET}".strip()
+        else:
+            runde.append({"role": "assistant", "content": NICHTS_GESCHALTET})
 
     def _trocken_ansagen(self, aufrufe: list[tuple[str, str]], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
         """Es war noch etwas anderes gefragt, das Modell antwortet also weiter. Was der Trockenmodus zu sagen hat, sagt trotzdem das
@@ -724,6 +770,8 @@ class GehirnBasis:
         self._frage = text
         self._geschaltet = 0
         self._schaltsaetze = []
+        self._schalt_fehler = self._gesperrt = 0
+        self._schalt_gesagt = self._anderes_getan = False
         self._farben_fertig = set()
         self._nachgesehen = mit_anhang
         self._zustand_unbekannt = False
@@ -828,7 +876,11 @@ class Gehirn(GehirnBasis):
     def __init__(self, cfg: dict, werkzeuge: Werkzeuge, client: anthropic.Anthropic | None = None):
         super().__init__(cfg, werkzeuge, cfg["claude"],
                          bool(cfg["claude"].get("websuche")) or getattr(werkzeuge, "web_aktiv", False))
-        self.client = client or anthropic.Anthropic(max_retries=2, timeout=60)
+        if client is None:
+            import anthropic   # lazy: nur laden, wenn Claude auch das Gehirn ist
+
+            client = anthropic.Anthropic(max_retries=2, timeout=60)
+        self.client = client
         from .protokoll import ziel
 
         self.beschreibung = f"Claude (Anthropic Cloud) → {ziel('https://api.anthropic.com')}, Modell {self.c['modell']}"
@@ -966,6 +1018,7 @@ class Gehirn(GehirnBasis):
                     continue
                 break
 
+            self._nichts_geschaltet_ansagen(runde, gesamt, bei_text)
             for m, ausgabe in mit_bild:
                 m["content"] = ausgabe
             # Nur vollständige Runden in den Verlauf übernehmen
@@ -2655,6 +2708,7 @@ class GehirnLokal(GehirnBasis):
                     runde.append({"role": "assistant", "content": self._bilder_satz()})
                     break
 
+            self._nichts_geschaltet_ansagen(runde, gesamt, bei_text)
             runde = [m for m in runde if not any(m is b for b in self._bild_nachrichten)]   # Bilddaten nicht mitschleppen
             antwort = "".join(gesamt)
             gefuellt = platzhalter_fuellen(antwort, runde)   # die App zeigt am Ende diese Fassung statt der Stücke

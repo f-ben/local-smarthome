@@ -57,6 +57,7 @@ _LISTE = [  # entity_id, Name, Bereich, Mitglieder
     ("climate.bad", "Heizung Bad", "Badezimmer", ()), ("climate.wohnen", "Thermostat Wohnzimmer", "Wohnzimmer", ()),
     ("climate.buro", "Thermostat Büro", "Büro", ()),
     ("scene.wz_entspannen", "Wohnzimmer Entspannen", "Wohnzimmer", ()), ("scene.wz_hell", "Wohnzimmer Hell", "Wohnzimmer", ()),
+    ("scene.bad_entspannen", "Badezimmer Entspannen", "Badezimmer", ()), ("scene.flur_entspannen", "Flur Entspannen", "Flur", ()),
     ("scene.bad_nachtlicht", "Badezimmer Nachtlicht", "Badezimmer", ()), ("scene.flur_nachtlicht", "Flur Nachtlicht", "Flur", ()),
 ]
 WEG = {"cover.00111be99559ce", "light.terrasse_1", "switch.echo_shuffle"}      # nicht erreichbar
@@ -255,6 +256,8 @@ FRISCH = [  # festgelegt, bevor die Fehler aus NEU behoben wurden; nur für die 
     ("einfach", "Zieh die Rollos im Büro hoch", auf("open", "cover.eg_buro_tur", "cover.eg_buro_fenster")),
     ("einfach", "Mach es im Flur hell", auf("on", "light.flur_eg")),
     ("einfach", "Mach die Szene Nachtlicht im Flur an", auf("on", "scene.flur_nachtlicht")),
+    ("einfach", "Stell die Farben auf Entspannung im Bad ein", auf("on", "scene.bad_entspannen")),
+    ("einfach", "Stell die Farben im Bad auf etwas Entspanntes ein", auf("on", "scene.bad_entspannen")),
     ("einfach", "Rollo im Esszimmer auf 30 Prozent", auf("30", "cover.eg_esszimmer")),
     ("einfach", "Alle Lampen im Badezimmer an", auf("on", *alle("light", "Badezimmer"))),
     ("name", "Mach das Bürofenster-Rollo zu", auf("closed", "cover.eg_buro_fenster")),

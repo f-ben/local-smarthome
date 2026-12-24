@@ -1,6 +1,12 @@
 """Reiter „Werkzeuge“ im Webinterface: Übersicht aller Werkzeuge der KI."""
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 from assistent.config import STANDARD, _mischen
 from assistent.werkzeuge import BEREICHE, Werkzeuge, werkzeug_uebersicht
 
@@ -52,3 +58,56 @@ def test_home_assistant_schaltet_strom_und_smarthome_frei(tmp_path):
 def test_web_search_nur_bei_claude_mit_websuche(tmp_path):
     w = _nach_name(werkzeug_uebersicht(_cfg(tmp_path, gehirn="lokal")))
     assert not w["web_search"]["aktiv"] and w["web_search"]["bedingung"]
+
+
+# Eigener Prozess: Hier im Testlauf haben andere Tests anthropic womöglich schon geladen
+OHNE_ANTHROPIC = """
+import sys
+from pathlib import Path
+import assistent.__main__ as m
+from assistent.config import STANDARD, _mischen
+cfg = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"url": "http://127.0.0.1:9/v1"}})
+cfg["daten_ordner"], cfg["basis_ordner"] = Path(sys.argv[1]) / "daten", Path(sys.argv[1])
+m.laden = lambda *a, **k: cfg
+sys.argv = ["assistent", "--werkzeuge"]
+m.main()
+from assistent.gehirn import gehirn_erstellen
+from assistent.werkzeuge import Werkzeuge
+print(type(gehirn_erstellen(cfg, Werkzeuge(cfg, ansage=print))).__name__)
+print(m.Assistent._fehlertext(ValueError("x")))
+print("anthropic" in sys.modules)
+"""
+
+
+def test_uebersicht_und_lokales_gehirn_laden_anthropic_nicht(tmp_path):
+    """Der Reiter brauchte Sekunden, weil gehirn.py immer anthropic lud (24.12.2026)."""
+    r = subprocess.run([sys.executable, "-c", OHNE_ANTHROPIC, str(tmp_path)], capture_output=True, text=True,
+                       encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=60,
+                       cwd=Path(__file__).resolve().parent.parent)
+    assert r.returncode == 0, r.stderr
+    uebersicht, gehirn, fehlertext, geladen = r.stdout.strip().splitlines()[-4:]
+    assert "video_zeigen" in _nach_name(json.loads(uebersicht))
+    assert gehirn == "GehirnLokal" and "schiefgegangen" in fehlertext
+    assert geladen == "False"
+
+
+def test_claude_fehler_werden_weiter_erkannt():
+    import anthropic
+    import httpx
+
+    from assistent.__main__ import Assistent
+
+    anfrage = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    schluessel = anthropic.AuthenticationError("x", response=httpx.Response(401, request=anfrage), body=None)
+    assert "Schlüssel für Claude" in Assistent._fehlertext(schluessel)
+    assert "Internet" in Assistent._fehlertext(anthropic.APIConnectionError(request=anfrage))
+
+
+def test_claude_gehirn_erstellt_seinen_client_selbst(tmp_path, monkeypatch):
+    import anthropic
+
+    from assistent.gehirn import Gehirn
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    c = _cfg(tmp_path, gehirn="claude")
+    assert isinstance(Gehirn(c, Werkzeuge(c, ansage=print)).client, anthropic.Anthropic)

@@ -1052,6 +1052,34 @@ def zustand(satz: str, geraete: list[dict]) -> dict | None:
     return {"typ": "query_answer", "zustand": gesamt, "geraete": staende}
 
 
+def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt, satz: str) -> dict:
+    """„Stell die Farben im Bad auf Entspannung“: Die KI hielt „entspannt“ für eine Farbe, gemeint ist die Szene „Badezimmer
+    Entspannen“ (24.12.2026). Oder sie nannte es ein Gerät und wählte dann irgendeine Lampe. Nur für unbekannte Farben und
+    Geräte, und nur, wenn es dort eine Szene mit diesem Namen gibt."""
+    if a.get("domain") != "light" or str(a.get("dienst")).split(".")[-1] != "turn_on" or "scene" not in erlaubt:
+        return a
+    werte = a.get("werte") if isinstance(a.get("werte"), dict) else {}
+    geraete = _liste(a.get("geraete"))
+    farbe = werte.get("color_name")
+    if geraete:
+        if len(geraete) > 1 or haus.finden(geraete[0], haus.art(*AN_AUS)) or haus.kennt_raum(geraete[0]):
+            return a
+        farbe = geraete[0]
+    if not isinstance(farbe, str) or not farbe.strip():
+        return a
+    klein = farbe.strip().lower().replace("weiss", "weiß")
+    if klein in WEISS or klein in FARBEN.values() or re.search(_FARBWORT, klein):
+        return a
+    bereiche = [b for b in _liste(a.get("bereiche")) if b.lower() not in GANZES_HAUS]
+    pool = sorted(set().union(*(haus.im_raum(b, ("scene",)) for b in bereiche))) if bereiche else haus.art("scene")
+    raeume = _basen(set().union(*haus.raum_weit.values(), *haus.etage.values()))
+    for wort in re.findall(r"[^\W\d_]{4,}", farbe):
+        if not _basen(haus.w(wort)) <= raeume and haus.finden(wort, pool):
+            log.info("%r ist keine Farbe und keine Lampe, aber eine Szene", farbe)
+            return {"domain": "scene", "dienst": "turn_on", "bereiche": bereiche, "geraete": [wort]}
+    return a
+
+
 def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Auswahl | None = None,
            rueckfrage_ab: int = 8, rueckfrage_arten=("climate",), rueckfrage_namen=()) -> Plan:
     """Absicht der KI → geprüfter Plan. geraete: [{"entity_id", "name", "zustand", "bereich", "etage", "klasse", "mitglieder"}].
@@ -1064,6 +1092,7 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
     satz = haus.trennen(satz)
     aktionen = [{k: [haus.trennen(x) if isinstance(x, str) else x for x in v] if k in ("geraete", "ausser") and isinstance(v, list)
                  else v for k, v in a.items()} if isinstance(a, dict) else a for a in aktionen]
+    aktionen = [_szene_statt_farbe(a, haus, erlaubt, satz) if isinstance(a, dict) else a for a in aktionen]
     if satz and all(isinstance(a, dict) for a in aktionen):
         _namen_pruefen(satz, aktionen, haus)
     fertig = [_aktion_lesen(a, haus, erlaubt, satz, auswahl) for a in aktionen]

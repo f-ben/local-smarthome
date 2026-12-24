@@ -41,7 +41,8 @@ Prinzip: Alles, was Hardware oder Systemprogramme braucht, bekommt eine austausc
 - **Deutsch**: Bezeichner, Kommentare, Log-Meldungen, Oberfläche. Werkzeugnamen in `snake_case` ohne Umlaute.
 - Python ≥ 3.11, `from __future__ import annotations`, Typen mit `|`.
 - **Speicher sparen** (CM4 1 GB): schwere Pakete nur lazy importieren; das Webinterface nutzt nur die
-  Standardbibliothek und importiert weder openWakeWord noch Piper.
+  Standardbibliothek und importiert weder openWakeWord noch Piper. `anthropic` lädt erst, wenn Claude das Gehirn
+  ist (dauert Sekunden; bremste sonst auch den Reiter „Werkzeuge“).
 - Neue Einstellung: Standardwert in `config.py` (`STANDARD`) **und** kommentiert in `config.example.yaml`
   **und** in `docs/KONFIGURATION.md`.
 - Texte, die vorgelesen werden, sind kurz und ohne Anglizismen; Zahlen als Ziffern.

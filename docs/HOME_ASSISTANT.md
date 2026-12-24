@@ -84,6 +84,12 @@ für Sprachassistenten freigegeben sind.
 ein Auftrag, bekommt die KI das erste Bild zu sehen. Das braucht ein Modell mit Bildverständnis und `app.anhaenge_bilder: true`; der
 Kompaktmodus kleiner Modelle bekommt keine Bilder. Lehnt der Server das Bild ab, geht es ohne weiter.
 
+**Szenen und Stimmungen:** „Stell das Bad auf Entspannung“ schaltet die Szene „Badezimmer Entspannen“. Hält die KI so ein Wort für
+eine Farbe oder eine Lampe, sucht das Programm unter den Szenen des Raums. Ohne Raum fragt es nach, welche Szene gemeint ist.
+
+**Nichts geschaltet:** Klappt ein Schaltauftrag nicht, sagt die Antwort das, notfalls ergänzt es das Programm. Klang der Satz wie
+eine Frage (auch durch einen Hörfehler), ist nach dem zweiten Versuch Schluss.
+
 **Gruppen:** Hue-Räume sind Gruppen. Bei „alles aus außer der Stehlampe“ schaltet das Programm die übrigen Lampen einzeln,
 damit die Stehlampe nicht über die Gruppe mit ausgeht.
 

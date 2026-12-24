@@ -405,7 +405,6 @@ class Assistent:
 
     @staticmethod
     def _fehlertext(e: Exception) -> str:
-        import anthropic
         import httpx
 
         from .gehirn import ServerFehler
@@ -428,6 +427,11 @@ class Assistent:
         if isinstance(e, httpx.ReadTimeout):
             return "Mein KI-Server antwortet gerade nicht rechtzeitig."
 
+        # Nicht importieren: Ist anthropic nicht geladen, kommt der Fehler nicht daher, und das Laden würde die Ansage
+        # um Sekunden verzögern
+        anthropic = sys.modules.get("anthropic")
+        if anthropic is None:
+            return "Da ist etwas schiefgegangen. Versuch es bitte nochmal."
         if isinstance(e, anthropic.AuthenticationError):
             return "Mein API-Schlüssel für Claude funktioniert nicht. Bitte prüfe die Datei punkt e n v."
         if isinstance(e, anthropic.RateLimitError):

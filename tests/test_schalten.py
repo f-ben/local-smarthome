@@ -171,6 +171,35 @@ def test_farben_mit_eigenem_platz_bleiben(satz, aktionen):
     assert [s.werte for s in plan.schritte] == [schalten._werte("light", AN, a["werte"]) for a in aktionen] and not plan.hinweis
 
 
+@pytest.mark.parametrize("farbe, satz, bereich, szene", [
+    ("entspannt", "stell die Farben im Bad auf etwas entspanntes ein", "Badezimmer", "scene.bad_entspannen"),       # Ornith
+    ("Entspannung", "stell die Farben auf Entspannung im Bad ein", "Badezimmer", "scene.bad_entspannen"),
+    ("etwas Entspanntes", "Licht im Wohnzimmer auf etwas Entspanntes", "Wohnzimmer", "scene.wz_entspannen"),
+    ("Nachtlicht", "Farben im Flur auf Nachtlicht", "Flur", "scene.flur_nachtlicht"),
+])
+def test_unbekannte_farbe_ist_eine_szene(farbe, satz, bereich, szene):
+    """In Home Assistant heißt sie „Badezimmer Entspannen“; das Programm suchte nur nach einer Farbe (24.12.2026)."""
+    plan = plane(Haus(), [{"domain": "light", "dienst": AN, "bereiche": [bereich], "werte": {"color_name": farbe}}], satz)
+    assert [(s.domain, s.dienst, s.ids, s.werte) for s in plan.schritte] == [("scene", AN, [szene], {})]
+
+
+def test_szene_als_geraet_genannt_schaltet_keine_geratene_lampe():
+    plan = plane(Haus(), [A("light", AN, ["Badezimmer"], ["Entspannung"])], "stell die Farben auf Entspannung im Bad ein",
+                 lambda wunsch, kandidaten: [kandidaten[0]["entity_id"]])
+    assert [s.ids for s in plan.schritte] == [["scene.bad_entspannen"]]
+
+
+@pytest.mark.parametrize("farbe", ["Papageifarben", "Badezimmer", "Tropendämmerung"])
+def test_keine_passende_szene_bleibt_ein_fehler(farbe):
+    with pytest.raises(SchaltFehler):
+        plane(Haus(), [A("light", AN, ["Badezimmer"], alle=True, color_name=farbe)], f"Licht im Bad auf {farbe}")
+
+
+def test_szene_ohne_raum_fragt_welche():
+    with pytest.raises(SchaltFehler, match="Meinst du"):
+        plane(Haus(), [A("light", AN, alle=True, color_name="Entspannung")], "Stell das Licht auf Entspannung")
+
+
 @pytest.mark.parametrize("satz, ja", [
     ("Badstrip1 gelb und Badstrip2 grün", True), ("Licht im Bad gelb", True), ("Stehlampe warmweiß", True),
     ("Mein Auto ist rot", False), ("Ich mag blau", False), ("Ist die Lampe rot?", False), ("Soweit ich weiß", False),

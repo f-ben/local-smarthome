@@ -118,6 +118,40 @@ def test_auf_eine_frage_wird_nie_geschaltet(cfg):
     assert not haus.gesendet
 
 
+NICHTS = "Das Schalten hat nicht geklappt, es wurde nichts geschaltet."
+
+
+def test_verhoerter_auftrag_endet_mit_nichts_geschaltet(cfg):
+    """„haben im Bad auf weiß“: sieben gesperrte Versuche, am Ende „Ich setze sie alle auf weiß.“ (24.12.2026)"""
+    versuch = _aufrufe(("smarthome_schalten", {"satz": "Stelle die Lichter im Bad auf weiß"}))
+    g, haus, api = _bauen(cfg, [versuch, versuch, _text("Ich setze sie alle auf weiß.")])
+    assert _sag(g, "haben im Bad auf weiß") == "Das klang für mich wie eine Frage, deshalb habe ich nichts geschaltet."
+    assert not haus.gesendet and len(api.anfragen) == 2 and not g.quittung
+
+
+@pytest.mark.parametrize("antwort, erwartet", [
+    ("Erledigt, das Licht ist blau.", "Erledigt, das Licht ist blau. " + NICHTS),
+    ("Das Licht konnte ich nicht einschalten.", "Das Licht konnte ich nicht einschalten."),
+    ("Welche Farbe möchtest du?", "Welche Farbe möchtest du?"),
+])
+def test_gescheitertes_schalten_wird_zugegeben(cfg, antwort, erwartet):
+    g, haus, _ = _bauen(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Mach es schön"})), _ki(), _text(antwort)])
+    assert _sag(g, "Mach es mir hier mal schön") == erwartet and not haus.gesendet
+    assert g.runden[-1][-1]["content"].strip() == erwartet
+
+
+def test_nach_zu_vielen_versuchen_wird_es_auch_gesagt(cfg):
+    g, haus, _ = _bauen(cfg, [x for i in range(8) for x in (_aufrufe(("smarthome_schalten", {"satz": f"Mach es schön {i}"})), _ki())])
+    assert _sag(g, "Mach es mir hier mal schön") == NICHTS and not haus.gesendet
+    assert g.runden[-1][-1] == {"role": "assistant", "content": NICHTS}
+
+
+def test_entspannung_schaltet_die_szene(cfg):
+    g, haus, _ = _bauen(cfg, [_ki({"domain": "light", "dienst": "turn_on", "bereiche": ["Badezimmer"], "werte": {"color_name": "entspannt"}})])
+    assert _sag(g, "stell die Farben im Bad auf etwas entspanntes ein") == "" and g.quittung
+    assert haus.gesendet == [("scene.turn_on", {"entity_id": ["scene.bad_entspannen"]})]
+
+
 def test_unbekannter_name_ki_waehlt_aus_echten_geraeten(cfg):
     g, haus, api = _bauen(cfg, [_ki(L("turn_on", "Küche", geraete=["Funzel"])), _antwort('{"nummern": [1]}')])
     _sag(g, "Mach die Funzel in der Küche an")
