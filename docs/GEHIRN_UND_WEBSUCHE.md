@@ -174,10 +174,13 @@ Einkaufsliste waren nachgebaut, die Websuche echt. Alles zweimal gemessen, nur d
 | Platz | Modell | Größe | Schalten | davon falsch geschaltet | Werkzeugwahl | Rezept → Liste | Zeit Schalten / Gespräch |
 |---|---|---|---|---|---|---|---|
 | 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` (UD-Q3_K_XL) | 5,6 GB | **224/226** | 2 | 93/100 | 31/32 | 0,2 s / 0,2–3,1 s |
-| 2 | `Ornith-1.5-9B-GGUF` (Q4_K_M) | 6,4 GB | 218/226 | **0** | **98/100** | 22/32 | 0,3 s / 0,5–6,1 s |
+| 2 | `Ornith-1.5-9B-GGUF` (Q4_K_M) | 6,4 GB | 218/226 | **0** ¹ | **97/100** ² | 29/32 ² | 0,3 s / 0,5–6,1 s |
 | 3 | `gemma-4-E4B-it-GGUF` (UD-Q4_K_XL) | 6,2 GB | 219/226 | 2 | 90/100 | **32/32** | 0,2 s / 0,2–1,3 s |
 | 4 | `Qwen3.5-4B-GGUF` (UD-Q4_K_XL) | 3,6 GB | 207/226 | 9 | 93/100 | 31/32 | 0,3 s / 0,3–3,5 s |
 | 5 | `Qwen3.5-2B-GGUF` (UD-Q4_K_XL) | 2,0 GB | 123/226 | 17 | 75/100 | 26/32 | 0,4 s / 0,2–2,5 s |
+
+¹ In weiteren Läufen kam es vor, siehe Anmerkungen. ² Mit der [Zutaten-Regel](#websuche-eigener-server-und-openai), Lauf 1 und 2;
+vorher 98/100 und 22/32.
 
 - **Schalten:** 113 Sätze, Einzelheiten in [PLAN_SCHALTEN.md](PLAN_SCHALTEN.md#alle-modelle-24122026-abends). „Falsch geschaltet“: Es
   wurde etwas anderes geschaltet als gewünscht; bei den übrigen Fehlern blieb alles, wie es war.
@@ -202,9 +205,10 @@ Beurteilt durch Lesen der Antworten beider Läufe: ✅ gut · ⚠️ teilweise �
 
 Anmerkungen:
 - **Nemotron** schrieb in 3 von 28 Antworten Reste wie `<bild_suchen anfrage="…"/>` oder `[Bild: …]` in den Text.
-- **Ornith** hat beim Schalten nie etwas Falsches geschaltet, sondern sagt, dass es den Satz nicht verstanden hat. Bei den
-  Rezepten ändert es Mengen (5-mal, einmal davon richtig zusammengezählt), lässt Zutaten weg (3-mal) und machte zweimal aus
-  Rindergulasch „Rinderhackfleisch“. Es ist das langsamste Modell und erzählt seine Schritte mit („Moment, ich schau nach …“).
+- **Ornith** sagt beim Schalten meist, dass es den Satz nicht verstanden hat, statt etwas Falsches zu tun. Ganz sicher ist das nicht:
+  In vier späteren Läufen schaltete es 3 von 452 Sätzen falsch, und „Mach die westliche Jalousie in der Stube zu“ schloss bei 100
+  Wiederholungen 23-mal eine zweite mit. Bei den Rezepten änderte es Mengen, ließ Zutaten weg und machte aus Rindergulasch
+  „Rinderhackfleisch“, bis die Zutaten-Regel dazukam. Es ist das langsamste Modell und erzählt seine Schritte mit („Moment, ich schau nach …“).
 - **Qwen3.5-2B** ist für den Alltag zu ungenau: Es schaltet Ausnahmen fast nie richtig (3 von 36) und behauptete einmal,
   eine Spinne habe sechs Beine.
 - **Alle Kompaktmodelle** scheitern an „muss ich heute Nacht die Pflanzen reinholen“, „das ist mir zu laut“ (außer Qwen3.5-4B)
@@ -276,7 +280,28 @@ Am besten läuft sie über **SearXNG im Heimnetz**: keine Cloud, keine Drosselun
   | Nemotron E4B | 17/32 | 18/32 | 31/32 |
 
   Nachgemessen am 24.12.2026 in Version 2 mit denselben Seiten, das Rezept liegt wie ausgeliefert bei: Gemma 32/32,
-  Nemotron 31/32, Qwen3.5-4B 31/32, Qwen3.5-2B 26/32, Ornith 22/32.
+  Nemotron 31/32, Qwen3.5-4B 31/32, Qwen3.5-2B 26/32, Ornith 22/32 (mit der Zutaten-Regel unten 29/32).
+
+  **Zutaten-Regel** (`ZUTATEN_REGEL`, nur ohne Kompaktmodus): Ornith bekam das Rezept immer mit, schrieb die Zutaten aber nicht ab,
+  sondern formulierte sie um. Bei Modellen mit vollem Systemprompt steht deshalb in der Beschreibung von
+  `einkaufsliste_hinzufuegen`, dass Zutaten wörtlich abgeschrieben werden. Messung mit Ornith am 24.12.2026, dieselben 16 Seiten,
+  jede Variante viermal:
+
+  | Variante | richtig |
+  |---|---|
+  | ohne Regel, Temperatur 0,7 (Vorgabe des Servers) | 45/64 |
+  | nur Temperatur 0 | 49/64 |
+  | Regel nur im Systemprompt | 52/64 |
+  | Regel nur am Werkzeug | 58/64 |
+  | Regel am Werkzeug, Temperatur 0 | 58/64 |
+  | Regel im Systemprompt, am Werkzeug und beim Rezept | 59/64 |
+  | wie zuvor, Temperatur 0 | 59/64 |
+  | **eingebaut** (nur am Werkzeug) | **58/64** |
+
+  Von den 6 übrigen Fehlern sind 4 derselbe: „2 Lorbeerblatt“ wird zu „1 Lorbeerblatt“. Eine niedrigere Temperatur bringt nichts
+  zusätzlich; mit 0 scheiterte „Mach das Garagentor auf“ sogar jedes Mal (sonst 1 von 4). Nemotron gewinnt durch die Regel nichts
+  (29/32 mit Regel am Werkzeug und beim Rezept, 31/32 ohne), deshalb bleibt sie im Kompaktmodus weg. Die Werkzeugwahl blieb gleich
+  (ohne 193/200, mit 194/200), das Schalten auch (441/452 und 440/452; auf dem kurzen Weg kommt die Regel nicht vor).
 
   Die Sperre ist deshalb nicht eingebaut: Nemotron und das 2B gaben danach auf und behaupteten oft trotzdem, alles
   stehe auf der Liste.

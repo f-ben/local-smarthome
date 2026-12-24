@@ -496,6 +496,26 @@ def test_grosses_modell_bleibt_wie_bisher(cfg):
     assert "Etwa 55 Euro" in a["messages"][0]["content"]
 
 
+@pytest.mark.parametrize("modell, mit_regel", [("ornith-ai/Ornith-1.5-9B-GGUF", True),
+                                               ("unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF", False)])
+def test_zutaten_woertlich_nur_bei_vollem_prompt(cfg, modell, mit_regel):
+    """Ornith machte aus Rindergulasch „Rinderhackfleisch“ und ließ Zutaten weg; Nemotron braucht die Regel nicht (24.12.2026)."""
+    from assistent.gehirn import ZUTATEN_FELD, ZUTATEN_REGEL
+
+    g, api, _, _ = _gehirn(cfg, [_text("Gut.")], modell=modell, ha=True)
+    vorher = json.dumps(g.werkzeuge.definitionen(), ensure_ascii=False)
+    g.fragen("Wie geht es dir?", lambda t: None)
+    a = api.anfragen[0]
+    funktionen = {t["function"]["name"]: t["function"] for t in a["tools"]}
+    liste = funktionen.pop("einkaufsliste_hinzufuegen")
+    assert (ZUTATEN_REGEL in liste["description"]) is mit_regel
+    assert liste["parameters"]["properties"]["artikel"]["description"].endswith(ZUTATEN_FELD) is mit_regel
+    assert "Setzt Artikel auf die Einkaufsliste" in liste["description"] and liste["parameters"]["required"] == ["artikel"]
+    # sonst nirgends: nicht im Systemprompt, nicht an anderen Werkzeugen, und das Original bleibt, wie es ist
+    assert ZUTATEN_REGEL not in json.dumps([a["messages"], funktionen], ensure_ascii=False)
+    assert json.dumps(g.werkzeuge.definitionen(), ensure_ascii=False) == vorher
+
+
 @pytest.mark.parametrize("wert, erwartet", [(True, True), ("nein", False), (False, False)])
 def test_kompakt_einstellbar(cfg, wert, erwartet):
     cfg["lokal"]["kompakt"] = wert

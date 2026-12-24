@@ -110,7 +110,10 @@ Nach allen Korrekturen dieses Tages, beide Häuser, 113 Sätze je zweimal, „sa
   Helligkeit als erwartet). Qwen3.5-4B löschte statt des hinteren Lichts oben das Licht im falschen Flur, überhörte einmal „bloß die
   Sofalampen nicht“ und schaltete bei „Alle Lichter in der Wohnung aus“ nur einen Teil.
 - **Ornith** scheiterte achtmal und schaltete dabei nie etwas, z. B. bei „Computer aus“ und „Schalte Fernseher, Stehlampe und
-  Ventilator aus“ (beide in beiden Läufen).
+  Ventilator aus“ (beide in beiden Läufen). Zwei weitere Läufe: 223/226, wieder nichts Falsches. Vier Läufe nach der
+  [Zutaten-Regel](GEHIRN_UND_WEBSUCHE.md#websuche-eigener-server-und-openai): 440/452, davon 3 falsch geschaltet. An der Regel liegt es nicht:
+  „Mach die westliche Jalousie in der Stube zu“ schloss je 50-mal wiederholt 10-mal mit und 13-mal ohne Regel beide Jalousien, die
+  Anfrage ans Modell ist dabei dieselbe.
 - **Qwen3.5-2B** bleibt zum Schalten ungeeignet: Ausnahmen 3 von 36.
 - Der kurze Weg ist bei allen schneller und bei allen treffsicherer, am deutlichsten bei Qwen3.5-2B und Ornith.
 
@@ -171,4 +174,4 @@ Schritt wird angehalten; Ben entscheidet, ob es weitergeht.
 | 7. Echt schalten | vom PC aus, zuerst nur ein Raum, erst nach Bens Freigabe | es einige Tage fehlerfrei lief |
 | 8. Pi | ob und wann, entscheidet Ben; am besten zweite SD-Karte oder zweiter Pi | – |
 
-Ornith taugt mit den Prüfungen zum Schalten. Nemotron liegt knapp davor, gemma gleichauf; dafür schaltet Ornith im Zweifel nichts Falsches.
+Ornith taugt mit den Prüfungen zum Schalten. Nemotron liegt knapp davor, gemma gleichauf; dafür schaltet Ornith im Zweifel meist gar nichts.

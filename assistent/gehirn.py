@@ -1977,6 +1977,28 @@ def modell_groesse(name: str) -> float | None:
     return float(m.group(1)) if m else None
 
 
+# Nur für Modelle mit vollem Systemprompt: Ornith 9B formulierte Zutaten um („Rindergulasch“ → „Rinderhackfleisch“, „2 Lorbeerblatt“
+# → „1 Lorbeerblatt“). Messung am 24.12.2026, 16 Rezepte je viermal, richtig: ohne die Regel 45, mit ihr 58 von 64. Im Systemprompt
+# half sie weniger (52), Temperatur 0 kaum (49). Nemotron (Kompaktmodus) schreibt schon so richtig ab und gewann nichts (31 → 29 von 32).
+ZUTATEN_REGEL = ("Zutaten aus einem Rezept schreibst du Zeile für Zeile wörtlich aus der Zutatenliste ab, mit Menge und Name: "
+                 "keine weglassen, ersetzen, umrechnen, zusammenfassen oder dazuerfinden.")
+ZUTATEN_FELD = "; bei einem Rezept jede Zeile der Zutatenliste wörtlich"
+
+
+def mit_zutaten_regel(definitionen: list[dict]) -> list[dict]:
+    """Werkzeuge mit ZUTATEN_REGEL an einkaufsliste_hinzufuegen; die übergebenen Definitionen bleiben unverändert."""
+    neu = []
+    for d in definitionen:
+        if d["name"] == "einkaufsliste_hinzufuegen":
+            schema = d["input_schema"]
+            artikel = schema["properties"]["artikel"]
+            artikel = {**artikel, "description": artikel["description"] + ZUTATEN_FELD}
+            d = {**d, "description": f"{d['description']} {ZUTATEN_REGEL}",
+                 "input_schema": {**schema, "properties": {**schema["properties"], "artikel": artikel}}}
+        neu.append(d)
+    return neu
+
+
 def kompakt_fuer(c: dict) -> bool:
     """Kompaktmodus laut Abschnitt lokal/openai der Einstellungen (kompakt: auto | true | false, kompakt_bis_b)."""
     wahl = c.get("kompakt", "auto")
@@ -2159,11 +2181,13 @@ class GehirnLokal(GehirnBasis):
 
     def _definitionen(self) -> list[dict]:
         alle = super()._definitionen()
+        if not self.kompakt():
+            return mit_zutaten_regel(alle)
         # Auch kleine Modelle bekommen alle Werkzeuge und wählen selbst. Vorher bekamen sie nur die, deren Schlagwort
         # in der Frage stand – fehlte eins („wird es heute regnen“), war das richtige Werkzeug nicht im Angebot.
         # Messung am 21.12.2026, 50 Fragen, richtiges Werkzeug mit Filter → mit allen: Nemotron E4B 78 → 91 %,
         # Qwen3.5-2B 74 → 78 %, Qwen4-35B 72 → 94 %. Die Schlagwörter sichern nur noch ab (_kandidaten).
-        if not self.c.get("werkzeug_filter", False) or not self.kompakt() or not self._frage_jetzt:
+        if not self.c.get("werkzeug_filter", False) or not self._frage_jetzt:
             return alle
         benutzt = {a["function"]["name"] for runde in self.runden for m in runde for a in (m.get("tool_calls") or [])}
         return werkzeuge_fuer(self._frage_jetzt, alle, benutzt)

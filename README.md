@@ -69,7 +69,7 @@ Werkzeugwahl, 16 Rezepte für die Einkaufsliste, 14 Fragen wie in der App; Detai
 | Platz | Modell | Quantisierung | Größe | Vision | Schalten | Werkzeugwahl | Rezepte | Kurzurteil | Nachteil |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` | Q3_K_XL | 5,6 GB | ✅ | 99 % | 93 % | 97 % | Schaltet am zuverlässigsten und schnell – erste Wahl für den Alltag | Nachrichten nur oberflächlich, zeigt bei Rezeptsuchen gern nur Bilder oder Videos |
-| 2 | `Ornith-1.5-9B-GGUF` | Q4_K_M | 6,4 GB | ✅ | 96 % | 98 % | 69 % | Beste Gespräche und Websuche, schaltet im Zweifel lieber nichts | Am langsamsten, ändert bei Rezepten Mengen |
+| 2 | `Ornith-1.5-9B-GGUF` | Q4_K_M | 6,4 GB | ✅ | 96 % | 97 % | 91 % | Beste Gespräche und Websuche, schaltet im Zweifel meist lieber nichts | Am langsamsten, ändert bei Rezepten ab und zu eine Menge |
 | 3 | `gemma-4-E4B-it-GGUF` | Q4_K_XL | 6,2 GB | ✅ | 97 % | 90 % | 100 % | Am schnellsten, Rezepte fehlerfrei | Verspricht Korrekturen, ohne sie zu machen |
 | 4 | `Qwen3.5-4B-GGUF` | Q4_K_XL | 3,6 GB | ✅ | 92 % | 93 % | 97 % | Bestes Verhältnis von Speicher zu Leistung | Schaltet gelegentlich das Falsche |
 | 5 | `Qwen3.5-2B-GGUF` | Q4_K_XL | 2,0 GB | ✅ | 54 % | 75 % | 81 % | Kleinstes Modell, höchstens für ganz einfache Befehle | Zu ungenau für den Alltag, erfindet Fakten |
