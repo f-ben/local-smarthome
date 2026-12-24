@@ -162,9 +162,9 @@ private fun Statuskarte(status: de.wohnzimmer.assistent.daten.Status?, fehler: S
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (aus) Color(0xFFD7D2CA) else Color(0xFF8FE0A8)))
             Text(
                 when {
-                    offline || (status == null && fehler != null) -> "Wohnzimmer · nicht erreichbar"
-                    status == null -> "Wohnzimmer · lädt …"
-                    else -> "Wohnzimmer · ${BefehleLogik.zustandText(a)}"
+                    offline || (status == null && fehler != null) -> "Local Smarthome · nicht erreichbar"
+                    status == null -> "Local Smarthome · lädt …"
+                    else -> "Local Smarthome · ${BefehleLogik.zustandText(a)}"
                 },
                 color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp,
             )

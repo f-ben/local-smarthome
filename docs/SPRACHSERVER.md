@@ -56,7 +56,7 @@ Beim ersten Start lädt jeder Dienst sein Modell: `journalctl -u local-smarthome
 Das Skript lässt sich mehrfach ausführen, z. B. nach einem Update. `/etc/local-smarthome-sprachserver.env` bleibt dabei,
 wie sie ist (Ports, Kerne, Token, Schlüssel). Nur die Wahl zwischen Parakeet und Vosk folgt dem Aufruf.
 
-Dienste, Pfade und Ports sind andere als beim Sprachserver des heutigen Wohnzimmer-Assistenten (`sprachausgabe`,
+Dienste, Pfade und Ports sind andere als beim Sprachserver des Vorgängers (`sprachausgabe`,
 `spracherkennung`, Ports 8090/8091). Beide können auf demselben Server laufen, brauchen dann aber doppelt Speicher. Der
 Assistent kann stattdessen auch den vorhandenen Server mitbenutzen: einfach dessen Adresse eintragen.
 

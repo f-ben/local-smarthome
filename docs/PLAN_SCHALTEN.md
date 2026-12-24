@@ -1,7 +1,7 @@
 # Plan: Schalten über Home Assistant in Version 2
 
 Stand: 24.12.2026. Schritt 1 (eigenes Projekt) ist angelegt, vom neuen Schalten ist noch nichts umgesetzt. „Heute“ meint den
-heutigen Assistenten im Projekt `wohnzimmer-assistent`, an dem sich nichts ändert. Grundlage ist der Vorschlag in
+Vorgänger, der jetzt auf dem Pi läuft und an dem sich nichts ändert. Grundlage ist der Vorschlag in
 [GEPLANTER_ABLAUF_FUER_VERSION2.md](../GEPLANTER_ABLAUF_FUER_VERSION2.md), verglichen mit dem heutigen Code und mit
 echten Modellen gemessen (Home Assistant war dabei nachgebaut).
 

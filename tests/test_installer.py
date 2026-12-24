@@ -305,3 +305,14 @@ def test_doku_nennt_jeden_dienst_und_jedes_skript():
                     "local-smarthome-sprachausgabe", "local-smarthome-searxng", "bt-agent", "8180", "8190", "8191", "8988",
                     "--nur spracherkennung"):
         assert begriff in doku, begriff
+
+
+def test_alter_projektname_kommt_nicht_mehr_vor():
+    """Regression: „Wohnzimmer-Assistent“ blieb beim Umbenennen in Doku, Diensten und Bluetooth-Namen stehen."""
+    dateien = [p for p in WURZEL.glob("*") if p.suffix in (".md", ".sh", ".service") or p.name == "config.example.yaml"]
+    dateien += [*WURZEL.glob("docs/*.md"), *WURZEL.glob("hardware/**/*.md"), *WURZEL.glob("assistent/**/*.py"),
+                WURZEL / "assistent/web/seite.html", *WURZEL.glob("stt_server/*.*")]
+    alt = re.compile(r"wohnzimmer[-_ ]assistent", re.I)
+    # CLAUDE.md nennt den Ordner des Vorgängers, weil dort nichts geändert werden darf
+    treffer = [p.name for p in dateien if p.name != "CLAUDE.md" and alt.search(p.read_text(encoding="utf-8"))]
+    assert len(dateien) > 40 and not treffer

@@ -23,5 +23,5 @@ object LokalesNetz {
 
     // Android fasst die Erlaubnis unter „Geräte in der Nähe“ zusammen
     const val HINWEIS = "Die App darf das Heimnetz nicht erreichen. Bitte in den Android-Einstellungen unter " +
-        "Apps → Wohnzimmer → Berechtigungen „Geräte in der Nähe“ erlauben."
+        "Apps → Local Smarthome → Berechtigungen „Geräte in der Nähe“ erlauben."
 }

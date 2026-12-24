@@ -1,6 +1,6 @@
 # local-smarthome (in Entwicklung)
 
-> Version 2 als eigenes Projekt, vollkommen getrennt vom heutigen Assistenten (`wohnzimmer-assistent`). Neu wird das Schalten über Home
+> Eigenes Projekt, vollkommen getrennt vom Vorgänger. Neu wird das Schalten über Home
 > Assistant, siehe [docs/PLAN_SCHALTEN.md](docs/PLAN_SCHALTEN.md); der übrige Code ist der Stand vom 24.12.2026. Noch nicht
 > für den Pi gedacht.
 
@@ -18,7 +18,7 @@ SearXNG als Suchmaschine). Cloud-Dienste wie Groq oder Claude sind nur die *Alte
 
 Dieses Projekt ist entstanden, weil Sprachassistenten fürs Smarthome fast immer bedeuten: Jedes Wort wandert
 zu Amazon, Google oder Apple, ohne Internet und Konto geht nichts, und was morgen noch funktioniert, entscheidet
-ein Konzern. Der Wohnzimmer-Assistent dreht das um: **Das Zuhause wird zu Hause gesteuert – unabhängig von
+ein Konzern. local-smarthome dreht das um: **Das Zuhause wird zu Hause gesteuert – unabhängig von
 Cloud-Diensten.**
 
 - **Alles im eigenen Netzwerk:** Wake Word, Spracherkennung, das KI-Gehirn, die Sprachausgabe und die Websuche

@@ -56,7 +56,7 @@
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- „Teilen → Wohnzimmer“: Text (z. B. Zutaten eines Rezepts) landet im Eingabefeld der Einkaufsliste -->
+            <!-- „Teilen → Local Smarthome“: Text (z. B. Zutaten eines Rezepts) landet im Eingabefeld der Einkaufsliste -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

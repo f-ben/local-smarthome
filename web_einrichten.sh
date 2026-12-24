@@ -12,7 +12,7 @@ sudo apt-get install -y -qq network-manager iw >/dev/null
 echo "== 2/4 Rechte: nur genau diese Befehle ohne Passwort"
 REGEL=$(mktemp)
 cat > "$REGEL" <<RULES
-# Wohnzimmer-Assistent Webinterface (web_einrichten.sh)
+# local-smarthome Webinterface (web_einrichten.sh)
 $NUTZER ALL=(root) NOPASSWD: /usr/bin/systemctl start local-smarthome, /usr/bin/systemctl stop local-smarthome, /usr/bin/systemctl restart local-smarthome
 $NUTZER ALL=(root) NOPASSWD: /usr/bin/systemctl restart local-smarthome-web, /usr/bin/systemctl reboot
 $NUTZER ALL=(root) NOPASSWD: /usr/bin/nmcli, /usr/sbin/iw dev wlan0 station dump

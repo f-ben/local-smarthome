@@ -58,7 +58,7 @@ journalctl --user -u wireplumber -f
 ## Handy als Musikquelle
 
 „Alexa, Bluetooth koppeln“ (oder Webinterface → Kopplung starten) macht das Gerät `bluetooth.kopplung_s`
-Sekunden lang als „Wohnzimmer-Assistent“ sichtbar. Neue Geräte werden automatisch vertraut, danach schließt das
+Sekunden lang als „local-smarthome“ sichtbar. Neue Geräte werden automatisch vertraut, danach schließt das
 Fenster. Die Musik läuft über die gewählte Ausgabe. Solange der Assistent zuhört oder spricht, wird die
 Handy-Musik per AVRCP pausiert und danach fortgesetzt (`bluetooth.musik_pausieren`).
 

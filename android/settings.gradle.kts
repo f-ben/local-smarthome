@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Wohnzimmer"
+rootProject.name = "LocalSmarthome"
 include(":app")

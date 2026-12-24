@@ -98,7 +98,7 @@ class EinkaufWidget : GlanceAppWidget() {
             }
             Spacer(GlanceModifier.height(8.dp))
             when {
-                !gekoppelt -> Text("Erst in der App mit dem Wohnzimmer koppeln.", GlanceModifier.clickable(oeffnen),
+                !gekoppelt -> Text("Erst in der App mit dem Assistenten koppeln.", GlanceModifier.clickable(oeffnen),
                     style = TextStyle(color = TINTE2, fontSize = 13.sp))
                 artikel == null -> Text("Die Liste kommt, sobald die App sie einmal geladen hat.", GlanceModifier.clickable(oeffnen),
                     style = TextStyle(color = TINTE2, fontSize = 13.sp))

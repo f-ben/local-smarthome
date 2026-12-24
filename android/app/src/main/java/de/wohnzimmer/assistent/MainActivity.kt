@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * QR-Code mit der Kamera-App gescannt → localsmarthome://koppeln?… koppelt gleich.
-     * „Teilen → Wohnzimmer“ → Text ins Eingabefeld der Einkaufsliste. Widget-Kopf → Einkaufsliste nach vorne.
+     * „Teilen → Local Smarthome“ → Text ins Eingabefeld der Einkaufsliste. Widget-Kopf → Einkaufsliste nach vorne.
      */
     private fun linkVerarbeiten(intent: Intent?) {
         when {

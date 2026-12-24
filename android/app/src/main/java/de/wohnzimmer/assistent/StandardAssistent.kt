@@ -20,7 +20,7 @@ object StandardAssistent {
         return rollen.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && rollen.isRoleHeld(RoleManager.ROLE_ASSISTANT)
     }
 
-    /** Einstellungen für Standard-Apps öffnen (dort „Digitaler Assistent“ → Wohnzimmer wählen). */
+    /** Einstellungen für Standard-Apps öffnen (dort „Digitaler Assistent“ → Local Smarthome wählen). */
     fun einrichten(context: Context) {
         val ziele = listOf(
             Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),

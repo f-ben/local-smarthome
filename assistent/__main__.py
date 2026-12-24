@@ -1,4 +1,4 @@
-"""Wohnzimmer-Assistent – Hauptprogramm.
+"""local-smarthome – Hauptprogramm.
 
     python -m assistent                 normaler Betrieb (Wake Word → Frage → Antwort)
     python -m assistent --text          Chat im Terminal (ohne Mikrofon), gut zum Testen
@@ -681,7 +681,7 @@ def systemprompt_vorlage_json(cfg: dict):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Wohnzimmer-Assistent mit Claude als Gehirn")
+    p = argparse.ArgumentParser(description="local-smarthome mit Claude als Gehirn")
     p.add_argument("--config", help="Pfad zur config.yaml")
     p.add_argument("--text", action="store_true", help="Chat im Terminal")
     p.add_argument("--laut", action="store_true", help="im Textmodus Antworten sprechen")

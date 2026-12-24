@@ -1,4 +1,4 @@
-"""Kompaktes Gehäuse für den Wohnzimmer-Assistenten (CM4 auf Waveshare CM4-NANO + reSpeaker XVF3800 + Visaton FRS 7 A).
+"""Kompaktes Gehäuse für local-smarthome (CM4 auf Waveshare CM4-NANO + reSpeaker XVF3800 + Visaton FRS 7 A).
 Parametrisch: Maße oben anpassen, dann  python gehaeuse.py  → STL-Dateien in ./stl/ 
 Benötigt: pip install manifold3d trimesh numpy 
 Aufbau von unten nach oben: 

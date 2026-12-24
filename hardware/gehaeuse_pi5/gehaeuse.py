@@ -1,4 +1,4 @@
-"""Gehäuse für den Wohnzimmer-Assistenten (Raspberry Pi 5 + reSpeaker XVF3800 + Visaton FRS 5 X).
+"""Gehäuse für local-smarthome (Raspberry Pi 5 + reSpeaker XVF3800 + Visaton FRS 5 X).
 
 Parametrisch: Maße oben anpassen, dann  python gehaeuse.py  → STL-Dateien in ./stl/
 Benötigt: pip install manifold3d trimesh numpy

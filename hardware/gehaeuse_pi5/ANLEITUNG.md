@@ -1,4 +1,4 @@
-# Gehäuse Wohnzimmer-Assistent – Druck und Montage
+# Gehäuse local-smarthome – Druck und Montage
 
 Zylinder Ø 140 × 138 mm für **Raspberry Pi 5 + reSpeaker XVF3800 + Visaton FRS 5 X (5 cm)**.
 Der Lautsprecher sitzt in einer geschlossenen Kammer unten und strahlt nach unten auf einen

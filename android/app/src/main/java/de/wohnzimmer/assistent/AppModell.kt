@@ -106,7 +106,7 @@ data class NetzZustand(
     val offline: Boolean get() = netz == Netz.OFFLINE || netz == Netz.VERBINDET
 }
 
-/** Kopfzeile: „Wohnzimmer · bereit“; [erreichbar] null = noch unbekannt. */
+/** Kopfzeile: „Local Smarthome · bereit“; [erreichbar] null = noch unbekannt. */
 data class Kopfzeile(val text: String = "", val erreichbar: Boolean? = null)
 
 class AppModell(app: Application) : AndroidViewModel(app) {
@@ -292,7 +292,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
     fun kopplungslink(text: String) {
         val k = Kopplungslink.lesen(text)
         if (k == null) {
-            _koppeln.update { it.copy(fehler = "Das ist kein Kopplungscode vom Wohnzimmer-Webinterface.") }
+            _koppeln.update { it.copy(fehler = "Das ist kein Kopplungscode vom Webinterface.") }
             return
         }
         _koppeln.update { it.copy(adresse = k.adresse, code = k.code, fehler = null) }
@@ -390,7 +390,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         _einkaufZeigen.value = _einkaufZeigen.value + 1
     }
 
-    /** „Teilen → Wohnzimmer“: Einträge ins Eingabefeld (nicht gleich auf die Liste), Einkaufsliste nach vorne. */
+    /** „Teilen → Local Smarthome“: Einträge ins Eingabefeld (nicht gleich auf die Liste), Einkaufsliste nach vorne. */
     fun geteilt(text: String) {
         val neu = EinkaufLogik.ausGeteiltemText(text)
         if (neu.isEmpty()) return
@@ -544,10 +544,10 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _kopfzeile.value = try {
                 val s = api.status()
-                Kopfzeile(s.assistent?.let { "Wohnzimmer · ${zustandText(it.zustand, it.spricht)}" } ?: "Assistent läuft nicht",
+                Kopfzeile(s.assistent?.let { "Local Smarthome · ${zustandText(it.zustand, it.spricht)}" } ?: "Assistent läuft nicht",
                     erreichbar = s.assistent != null)
             } catch (e: ApiFehler) {
-                Kopfzeile(if (e is ApiFehler.NichtErreichbar) "Wohnzimmer · nicht erreichbar" else text(e), erreichbar = false)
+                Kopfzeile(if (e is ApiFehler.NichtErreichbar) "Local Smarthome · nicht erreichbar" else text(e), erreichbar = false)
             }
         }
     }

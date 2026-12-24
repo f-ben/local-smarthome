@@ -138,7 +138,7 @@ fun UnterhaltungBildschirm(modell: AppModell) {
 
     Column(Modifier.fillMaxSize()) {
         Kopf(
-            "Unterhaltung", if (offline) "Wohnzimmer · nicht erreichbar" else kopf.text.ifEmpty { "Wohnzimmer" },
+            "Unterhaltung", if (offline) "Local Smarthome · nicht erreichbar" else kopf.text.ifEmpty { "Local Smarthome" },
             punkt = when {
                 offline -> Color(0xFFA9A39A)
                 kopf.erreichbar == true -> Color(0xFF3F8A5A)

@@ -76,7 +76,7 @@ unzip -o local-smarthome.zip && cd ~/local-smarthome
 `systemprompt.txt`, `systemprompt_klein.txt`, `daten/`, `stimmen/` oder `modelle/` – deine Einstellungen bleiben. Später geht ein Update
 bequemer über das Webinterface (System → Update einspielen).
 
-> Nicht auf ein Gerät, auf dem schon der heutige Wohnzimmer-Assistent läuft: Beide bräuchten dasselbe Mikrofon und
+> Nicht auf ein Gerät, auf dem schon der Vorgänger (Dienst `assistent`) läuft: Beide bräuchten dasselbe Mikrofon und
 > denselben Lautsprecher. Der Installer bricht dort ab. Nimm ein anderes Gerät oder eine zweite SD-Karte.
 
 ## 3. Installieren

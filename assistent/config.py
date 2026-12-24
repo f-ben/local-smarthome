@@ -137,7 +137,7 @@ STANDARD: dict = {
     "bluetooth": {
         # Das Gerät als Bluetooth-Lautsprecher fürs Handy (bt_empfaenger.sh richtet es ein)
         "empfaenger": False,
-        "name": "Wohnzimmer-Assistent",    # so erscheint es am Handy
+        "name": "local-smarthome",    # so erscheint es am Handy
         "kopplung_s": 120,                 # so lange ist es nach "Bluetooth koppeln" sichtbar
         "musik_pausieren": True,           # Musik vom Handy pausieren, solange der Assistent dran ist
     },

@@ -97,6 +97,6 @@ def test_werkzeuge_bluetooth(tmp_path):
     assert {"bluetooth_koppeln", "bluetooth_geraete", "bluetooth_trennen"} <= {d["name"] for d in w.definitionen()}
     w._bt = Bluetooth(cfg, FakeBluez())
     e = json.loads(w.ausfuehren("bluetooth_koppeln", {}))
-    assert e["sichtbar_als"] == "Wohnzimmer-Assistent" and "Handy" in e["hinweis"] and w.aktion_ausgefuehrt
+    assert e["sichtbar_als"] == "local-smarthome" and "Handy" in e["hinweis"] and w.aktion_ausgefuehrt
     w._bt.kopplung_beenden()
     assert json.loads(w.ausfuehren("bluetooth_geraete", {}))["geraete"] == [{"name": "Bens iPhone", "verbunden": True}]

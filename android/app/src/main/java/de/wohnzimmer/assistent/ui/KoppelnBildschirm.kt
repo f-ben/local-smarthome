@@ -56,7 +56,7 @@ fun KoppelnBildschirm(modell: AppModell) {
             Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Mit dem Wohnzimmer koppeln", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Mit dem Assistenten koppeln", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
                 "1. Im Webinterface des Pi: System → Handy-App → „Handy koppeln“.\n" +
                     "2. Hier den QR-Code scannen – oder Adresse und Code eintippen.\n\n" +

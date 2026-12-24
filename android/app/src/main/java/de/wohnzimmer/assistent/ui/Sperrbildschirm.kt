@@ -42,7 +42,7 @@ fun Sperrbildschirm(modell: AppModell, onEntsperren: () -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text("Wohnzimmer", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+            Text("Local Smarthome", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rollen).padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -909,7 +909,7 @@ class Werkzeuge:
             if teile.scheme not in ("http", "https") or not teile.hostname or not self._oeffentlich(teile.hostname):
                 return ""
             with self.http.stream("GET", url, follow_redirects=False, headers={
-                    "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) Wohnzimmer-Assistent",
+                    "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) local-smarthome",
                     "Accept-Language": "de-DE,de;q=0.9,en;q=0.5"}) as r:
                 if r.is_redirect and r.headers.get("location"):
                     url = urljoin(url, r.headers["location"])
@@ -966,7 +966,7 @@ class Werkzeuge:
             if not self._oeffentlich(teile.hostname):
                 return {"fehler": "Adressen im Heimnetz werden nicht geladen."}
             r = self.http.get(url, follow_redirects=False, headers={
-                "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) Wohnzimmer-Assistent",
+                "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) local-smarthome",
                 "Accept-Language": "de-DE,de;q=0.9,en;q=0.5"})
             if r.is_redirect and r.headers.get("location"):
                 url = urljoin(url, r.headers["location"])

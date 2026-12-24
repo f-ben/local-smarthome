@@ -31,7 +31,7 @@ class Bluetooth:
     def __init__(self, cfg: dict | None = None, ausfuehren: Callable | None = None):
         c = (cfg or {}).get("bluetooth", {})
         self.kopplung_s = int(c.get("kopplung_s", 120))
-        self.name = c.get("name", "Wohnzimmer-Assistent")
+        self.name = c.get("name", "local-smarthome")
         self._run = ausfuehren or _ausfuehren
         self._fenster_bis = 0.0
         self._lock = threading.Lock()

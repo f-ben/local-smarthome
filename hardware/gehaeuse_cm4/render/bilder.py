@@ -108,7 +108,7 @@ def main():
 
     # 1) Zusammengebaut
     rendern([(bg[k], farben[k]) for k in bg], (270, -370, 240), (0, 0, 44), AUS / "1_zusammengebaut.png", fov=26,
-            titel="Wohnzimmer-Assistent flach  ·  Ø 131 × 87 mm")
+            titel="local-smarthome flach  ·  Ø 131 × 87 mm")
 
     # 2) Schnitt: vordere Hälfte entfernt
     def halb(m):

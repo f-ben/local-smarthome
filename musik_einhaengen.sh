@@ -71,7 +71,7 @@ case "${1:-}" in
     systemctl stop "$UNIT.automount" "$UNIT.mount" 2>/dev/null || true
     install -d -m 755 "$ZIEL"
     cat > "/etc/systemd/system/$UNIT.mount" <<UNIT
-# Wohnzimmer-Assistent: Musik vom NAS (musik_einhaengen.sh)
+# local-smarthome: Musik vom NAS (musik_einhaengen.sh)
 [Unit]
 Description=Musik vom NAS
 After=network-online.target
@@ -85,7 +85,7 @@ Options=$OPTIONEN
 TimeoutSec=20
 UNIT
     cat > "/etc/systemd/system/$UNIT.automount" <<UNIT
-# Wohnzimmer-Assistent: Musik vom NAS (musik_einhaengen.sh)
+# local-smarthome: Musik vom NAS (musik_einhaengen.sh)
 [Unit]
 Description=Musik vom NAS (bei Bedarf einhängen)
 

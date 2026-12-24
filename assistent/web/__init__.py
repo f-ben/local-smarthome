@@ -1,1 +1,1 @@
-"""Webinterface für den Wohnzimmer-Assistenten (eigener Dienst: local-smarthome-web)."""
+"""Webinterface für local-smarthome (eigener Dienst: local-smarthome-web)."""

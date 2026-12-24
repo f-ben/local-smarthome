@@ -309,7 +309,7 @@ private fun AssistentKarte() {
             )
             if (standard != true) {
                 Text(
-                    "In den Einstellungen unter „Standard-Apps“ → „Digitaler Assistent“ die App „Wohnzimmer“ wählen. " +
+                    "In den Einstellungen unter „Standard-Apps“ → „Digitaler Assistent“ die App „Local Smarthome“ wählen. " +
                         "Je nach Handy zusätzlich unter „System“ → „Gesten“ (bzw. „Seitentaste“) „Ein/Aus-Taste gedrückt " +
                         "halten“ auf den digitalen Assistenten stellen.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

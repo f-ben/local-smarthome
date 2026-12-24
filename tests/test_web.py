@@ -83,7 +83,7 @@ class FakeSystem:
 
 
 class FakeBt:
-    name = "Wohnzimmer-Assistent"
+    name = "local-smarthome"
 
     def __init__(self):
         self.aktionen = []

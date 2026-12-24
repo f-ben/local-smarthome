@@ -1,5 +1,5 @@
 [Unit]
-Description=Wohnzimmer-Assistent (Claude Smart Speaker)
+Description=local-smarthome (Claude Smart Speaker)
 Wants=network-online.target
 After=network-online.target sound.target
 

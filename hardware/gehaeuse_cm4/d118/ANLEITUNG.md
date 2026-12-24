@@ -1,4 +1,4 @@
-# Gehäuse Wohnzimmer-Assistent flach – Druck und Montage
+# Gehäuse local-smarthome flach – Druck und Montage
 
 Zylinder Ø 118 × 87 mm für **CM4 auf Waveshare CM4-NANO + reSpeaker XVF3800 + Visaton FRS 5 X**.
 Gegenüber der Pi-5-Version (Ø 140 × 138 mm) gut halb so viel Volumen. Aufbau wie gehabt:

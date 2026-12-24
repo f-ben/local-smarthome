@@ -73,7 +73,7 @@ object EinkaufLogik {
     )
 
     /**
-     * „Teilen → Wohnzimmer“: Text aus einer anderen App (Rezept, Nachricht) → Einträge.
+     * „Teilen → Local Smarthome“: Text aus einer anderen App (Rezept, Nachricht) → Einträge.
      * Eine Zeile oder ein Komma-Stück je Eintrag; Aufzählungszeichen und Überschriften („Zutaten:“) fallen weg.
      */
     fun ausGeteiltemText(text: String): List<String> =

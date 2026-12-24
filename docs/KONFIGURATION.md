@@ -142,7 +142,7 @@ Pi selbst um. Das Modell soll Zahlen deshalb als **Ziffern** schreiben (steht so
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
 | `bluetooth.empfaenger` | false | Gerät als BT-Lautsprecher fürs Handy (setzt `pipewire_einrichten.sh`) |
-| `bluetooth.name` | Wohnzimmer-Assistent | so erscheint es am Handy |
+| `bluetooth.name` | local-smarthome | so erscheint es am Handy |
 | `bluetooth.kopplung_s` | 120 | so lange sichtbar nach „Bluetooth koppeln“ |
 | `bluetooth.musik_pausieren` | true | Handy-Musik pausiert, solange er zuhört/spricht |
 | `web.port` | 8180 | Webinterface |

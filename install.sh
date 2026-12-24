@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installiert den Wohnzimmer-Assistenten auf Raspberry Pi OS (64-bit, Lite empfohlen).
+# Installiert local-smarthome auf Raspberry Pi OS (64-bit, Lite empfohlen).
 # Aufruf im Projektordner:  ./install.sh
 set -euo pipefail
 

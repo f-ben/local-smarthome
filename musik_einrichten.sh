@@ -16,7 +16,7 @@ sudo install -o root -g root -m 755 "$DIR/musik_einhaengen.sh" /usr/local/sbin/l
 echo "== 3/3 Rechte: nur der Helfer ohne Passwort"
 REGEL=$(mktemp)
 cat > "$REGEL" <<RULES
-# Wohnzimmer-Assistent Musik (musik_einrichten.sh)
+# local-smarthome Musik (musik_einrichten.sh)
 $NUTZER ALL=(root) NOPASSWD: /usr/local/sbin/local-smarthome-musik-einhaengen
 RULES
 sudo visudo -cf "$REGEL" >/dev/null
