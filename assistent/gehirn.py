@@ -239,6 +239,7 @@ class GehirnBasis:
         self._video_adressen: set[str] = set()   # in dieser Antwort schon gezeigt – keine Karte doppelt
         self._videos_aus_suche = False   # Videos aus der Websuche gezeigt (Video-Auftrag gilt dann als erledigt)
         self._frage_jetzt = ""     # die laufende Frage (Kontext je nach Frage, Werkzeugauswahl im Kompaktmodus)
+        self._schaltsaetze: list[str] = []      # was in dieser Frage nur im Trockenmodus „geschaltet“ wurde
         self._offen: tuple[float, schalten.Plan] | None = None   # wartet auf „Ja“: geprüfter Plan, noch nichts geschaltet
 
     def _definitionen(self) -> list[dict]:
@@ -369,6 +370,12 @@ class GehirnBasis:
                 satz, gesagt = gesagt, ""
         if ergebnis["typ"] == "action_done":
             self.werkzeuge.aktion_ausgefuehrt = True
+        if ergebnis["typ"] == "trocken":
+            self._schaltsaetze.append(satz)
+            offen = schalten.noch_offen(self._frage_jetzt, self._schaltsaetze)
+            if offen:
+                ergebnis["hinweis"] = ("Es wurde nichts geschaltet, und das wurde dem Nutzer schon gesagt. Schreib kein Wort mehr über das "
+                                       f"Schalten und ruf smarthome_schalten dafür nicht noch einmal auf. Offen ist nur noch: „{offen}“")
         if ergebnis["typ"] == "rueckfrage":
             self._offen = (time.monotonic(), plan)
             if self.app and len(ergebnis["geraete"]) > 3:       # auf dem Bildschirm ist Platz für die ganze Liste
@@ -403,7 +410,7 @@ class GehirnBasis:
         if schalten.ist_ja(text):
             ergebnis = self.werkzeuge.schalt_ausfuehren(offen[1])
             self.werkzeuge.aktion_ausgefuehrt = ergebnis["typ"] == "action_done"
-            self.quittung = ergebnis["typ"] == "action_done" and self._mit_ton()
+            self.quittung = ergebnis["typ"] == "action_done" and not ergebnis.get("sagen") and self._mit_ton()
             antwort = "" if self.quittung else ergebnis.get("sagen") or "Erledigt."
         elif schalten.ist_nein(text):
             self.quittung, antwort = False, "Okay, ich lasse es."
@@ -420,17 +427,30 @@ class GehirnBasis:
         (kleine Modelle machten aus Fehlern gern ein „Erledigt“). Leer: das Modell antwortet selbst."""
         if not aufrufe or any(name != "smarthome_schalten" for name, _ in aufrufe):
             return ""
-        saetze, frage = [], False
+        saetze, frage, trocken = [], False, True
         for _, ergebnis in aufrufe:
             d = json.loads(ergebnis)
-            if d.get("typ") != "action_done":
+            trocken = trocken and d.get("typ") == "trocken"
+            if d.get("typ") != "action_done" or d.get("sagen"):
                 if not d.get("sagen"):
                     return ""
                 saetze.append(d["sagen"])
                 frage = frage or d.get("typ") == "rueckfrage"
-        if not saetze or not (frage or schalten.nur_schalten(self._frage_jetzt)):
+        # Im Trockenmodus formulierte Ornith „ich würde“ zu „sind eingeschaltet worden“ um (24.12.2026)
+        if not saetze or not (frage or schalten.nur_schalten(self._frage_jetzt)
+                              or (trocken and not schalten.noch_offen(self._frage_jetzt, self._schaltsaetze))):
             return ""
         return " ".join(saetze)
+
+    def _trocken_ansagen(self, aufrufe: list[tuple[str, str]], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
+        """Es war noch etwas anderes gefragt, das Modell antwortet also weiter. Was der Trockenmodus zu sagen hat, sagt trotzdem das
+        Programm, wörtlich und vorweg."""
+        for name, ergebnis in aufrufe:
+            if name == "smarthome_schalten" and '"typ": "trocken"' in ergebnis:
+                satz = json.loads(ergebnis)["sagen"] + " "
+                if satz not in gesamt:
+                    gesamt.append(satz)
+                    bei_text(satz)
 
     def _rezept_beilegen(self, eingabe: dict, ausgabe: str) -> str:
         """Rezept gesucht: Das erste lesbare kommt mit den Treffern, siehe Werkzeuge.rezept_beilegen."""
@@ -621,6 +641,7 @@ class GehirnBasis:
         self._videos_aus_suche = False
         self._frage = text
         self._geschaltet = 0
+        self._schaltsaetze = []
         self._ton_moeglich = self._mit_ton() and not _AUSKUNFT.search(text)
 
     def _quittung_pruefen(self, aufrufe: list[tuple[str, str]]) -> bool:
@@ -836,6 +857,7 @@ class Gehirn(GehirnBasis):
                         bei_text(fester_satz)
                         runde.append({"role": "assistant", "content": fester_satz})
                         break
+                    self._trocken_ansagen(aufrufe, gesamt, bei_text)
                     if self._nur_bilder(aufrufe):
                         runde.append({"role": "assistant", "content": self._bilder_satz()})
                         break
@@ -2473,6 +2495,7 @@ class GehirnLokal(GehirnBasis):
                     bei_text(fester_satz)
                     runde.append({"role": "assistant", "content": fester_satz})
                     break
+                self._trocken_ansagen(erledigt, gesamt, bei_text)
                 if self._nur_bilder(erledigt):
                     runde.append({"role": "assistant", "content": self._bilder_satz()})
                     break

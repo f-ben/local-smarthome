@@ -1482,7 +1482,8 @@ class Werkzeuge:
         # Ganz oder gar nicht: „Licht im Büro und im Flur aus“ schaltet auch im freigegebenen Büro nichts
         if self.cfg["homeassistant"].get("trockenmodus", True) and not all(self._raum_frei(p, d) for p, d in aufrufe):
             log.info("Schalten %s: Trockenmodus, nichts gesendet", plan.id)
-            return {"typ": "trocken", "id": plan.id, "sagen": f"Trockenmodus: Ich würde jetzt {plan.text()}.", "geraete": namen}
+            return {"typ": "trocken", "id": plan.id, "sagen": f"Trockenmodus: Ich würde jetzt {plan.text()}. {plan.hinweis}".strip(),
+                    "geraete": namen}
         fertig = 0
         try:
             for pfad, daten in aufrufe:
@@ -1493,7 +1494,8 @@ class Werkzeuge:
             return {"typ": "error", "id": plan.id, "fehler": str(e),
                     "sagen": ("Das hat nur zum Teil geklappt" if fertig else "Das hat nicht geklappt") + ", Home Assistant meldet einen Fehler."}
         log.info("Schalten %s: erledigt", plan.id)
-        return {"typ": "action_done", "id": plan.id, "erfolgreich": namen}
+        return {"typ": "action_done", "id": plan.id, "erfolgreich": namen, "ausgefuehrt": plan.text(),
+                **({"sagen": f"Erledigt. {plan.hinweis}"} if plan.hinweis else {})}
 
     def _w_smarthome_schalten(self, aktionen=None, satz: str = "") -> dict:
         """Ohne Gehirn, also für geplante Aktionen: Nachfragen kann dann niemand mehr beantworten."""
@@ -1645,7 +1647,7 @@ def ha_erledigt(name: str, ergebnis: str) -> bool:
     except ValueError:
         return False
     # Rückfrage und Trockenmodus haben etwas zu sagen, da reicht kein Ton
-    return isinstance(d, dict) and d.get("typ") == "action_done" and bool(d.get("erfolgreich"))
+    return isinstance(d, dict) and d.get("typ") == "action_done" and bool(d.get("erfolgreich")) and not d.get("sagen")
 
 
 class _TextAusHtml(HTMLParser):

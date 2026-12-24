@@ -24,6 +24,7 @@ homeassistant:
 Solange er an ist, ändert der Assistent an Home Assistant nichts. Er liest Geräte und Zustände, plant alles wie im Ernstfall
 und sagt dann „Trockenmodus: Ich würde jetzt …“. Die Sperre sitzt an der einen Stelle, durch die jeder Aufruf geht
 (`Werkzeuge._ha`). Gesperrt sind damit auch **Schreiben auf die Einkaufsliste in Home Assistant** und die Schalter in der App.
+Diese Meldung sagt immer das Programm, wörtlich; die KI formuliert sie nicht um.
 Im Log steht bei jedem gesperrten Aufruf `Trockenmodus: … nicht gesendet`.
 
 **Raum für Raum freigeben:** Mit `trockenmodus_ausser` wird in einzelnen Räumen schon wirklich geschaltet, überall sonst bleibt es
@@ -59,6 +60,10 @@ homeassistant:
 5. **Schalten**, ein Aufruf je Dienst, dann der Bestätigungston.
 
 Jeder Vorgang hat im Log eine Nummer: `Schalten 3f9a1c: 'Licht im Büro aus' → … → light.turn_off light.buero`.
+
+**Farben:** „Licht im Bad auf gelb, grün und weiß“ verteilt die Farben in dieser Reihenfolge auf die Lampen (nach Namen sortiert). Gibt
+es mehr Farben als Lampen, sagt der Assistent, welche übrig ist. Einzeln geht auch: „Badstrip1 gelb und Badstrip2 grün“. Vergisst die
+KI eine genannte Farbe, wird nicht einfach nur eingeschaltet. Ob eine Lampe Farben kann, prüft das Programm nicht.
 
 **Gruppen:** Hue-Räume sind Gruppen. Bei „alles aus außer der Stehlampe“ schaltet das Programm die übrigen Lampen einzeln,
 damit die Stehlampe nicht über die Gruppe mit ausgeht.

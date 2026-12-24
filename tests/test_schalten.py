@@ -134,6 +134,72 @@ def test_halber_auftrag_wird_nicht_als_erledigt_gemeldet(satz, aktion, wort):
     assert not e.value.endgueltig
 
 
+def _farben(plan):
+    return {e: s.werte.get("color_name") or s.werte.get("color_temp_kelvin") for s in plan.schritte for e in s.ids}
+
+
+BAD = "Licht im Badezimmer auf gelb, grün und weiß einstellen, passend zum Bild"
+
+
+@pytest.mark.parametrize("farbe", ["gelb", "weiß", "gelb, grün, weiß", ["gelb", "grün"], None])        # das schrieben die Modelle
+def test_mehrere_farben_werden_auf_die_lampen_verteilt(farbe):
+    plan = plane(Haus(), [A("light", AN, ["Badezimmer"], alle=True, **({"color_name": farbe} if farbe else {}))], BAD)
+    assert _farben(plan) == {"light.badstrip1": "yellow", "light.badstrip2": "green", "light.spiegel": "white"} and not plan.hinweis
+    assert plan.text() == ("Badstrip1 auf Gelb stellen und Badstrip2 auf Grün stellen und Kleine Spiegellampe auf Weiß stellen")
+
+
+def test_mehr_farben_als_lampen_wird_gesagt():
+    aktion = A("light", AN, ["Badezimmer"], alle=True, ausser=["Spiegellampe"], color_name="gelb", brightness_pct=40)
+    plan = plane(Haus(), [aktion], "Licht im Bad auf gelb, grün und weiß mit 40 Prozent, außer der Spiegellampe")
+    assert _farben(plan) == {"light.badstrip1": "yellow", "light.badstrip2": "green"}
+    assert plan.hinweis == "Für Weiß ist keine Lampe übrig." and "auf Gelb und 40 Prozent stellen" in plan.text()
+
+
+def test_mehr_lampen_als_farben_wiederholt_sich():
+    plan = plane(Haus(), [A("light", AN, ["Badezimmer"], alle=True, color_name="rot")], "Licht im Bad rot und blau")
+    assert sorted(_farben(plan).values()) == ["blue", "red", "red"]
+
+
+@pytest.mark.parametrize("satz, aktionen", [
+    ("Badstrip1 gelb und Badstrip2 grün", [A("light", AN, geraete=["Badstrip1"], color_name="gelb"), A("light", AN, geraete=["Badstrip2"], color_name="grün")]),
+    ("Licht im Büro gelb und grün im Flur", [A("light", AN, ["Büro"], alle=True, color_name="gelb"), A("light", AN, ["Flur"], alle=True, color_name="grün")]),
+    ("Mach das gelbe Licht im Büro grün", [A("light", AN, ["Büro"], alle=True, color_name="grün")]),
+    ("Licht im Büro warmweiß", [A("light", AN, ["Büro"], alle=True, color_name="warmweiß")]),
+])
+def test_farben_mit_eigenem_platz_bleiben(satz, aktionen):
+    plan = plane(Haus(), aktionen, satz)
+    assert [s.werte for s in plan.schritte] == [schalten._werte("light", AN, a["werte"]) for a in aktionen] and not plan.hinweis
+
+
+@pytest.mark.parametrize("satz, ja", [
+    ("Badstrip1 gelb und Badstrip2 grün", True), ("Licht im Bad gelb", True), ("Stehlampe warmweiß", True),
+    ("Mein Auto ist rot", False), ("Ich mag blau", False), ("Ist die Lampe rot?", False), ("Soweit ich weiß", False),
+])
+def test_farbe_ohne_verb_ist_ein_schaltsatz(satz, ja):
+    assert nur_schalten(satz) is ja
+
+
+@pytest.mark.parametrize("frage, saetze, offen", [
+    (BAD, [BAD], ""), ("Licht im Büro aus und wie spät ist es?", ["Licht im Büro aus"], "wie spät ist es"),
+    ("Mach das Licht im Bad passend zum Bild, danke", ["Licht im Bad gelb"], ""),
+    ("Licht im Büro aus und spiel Musik", ["Schalte das Licht im Büro aus"], "spiel Musik"),
+])
+def test_was_neben_dem_schalten_noch_gefragt_ist(frage, saetze, offen):
+    assert schalten.noch_offen(frage, saetze) == offen
+
+
+@pytest.mark.parametrize("satz", ["Licht im Büro aus und wie spät ist es?", "Licht im Büro aus, wer war Goethe?"])
+def test_angehaengte_frage_geht_nicht_verloren(satz):
+    assert not nur_schalten(satz)
+
+
+def test_vergessene_farbe_faellt_auf():
+    for werte in ({}, {"color_name": "rot"}):
+        with pytest.raises(SchaltFehler, match="Farbe „blau“") as e:
+            plane(Haus(), [A("light", AN, ["Büro"], alle=True, **werte)], "Mach das Licht im Büro blau")
+        assert not e.value.endgueltig
+
+
 @pytest.mark.parametrize("satz, aktion", [
     ("Mach in der Küche die Kaffeemaschine aus", A("switch", AUS, geraete=["Kaffeemaschine"])),       # Raum steckt im Gerät
     ("Licht am Weihnachtsbaum und an der Stehlampe aus", A("light", AUS, geraete=["Weihnachtsbaum", "Stehlampe"])),

@@ -214,6 +214,33 @@ def test_trockenmodus_sagt_was_er_taete_und_sendet_nichts(trocken):
     assert not haus.gesendet and not g.quittung and not g.werkzeuge.aktion_ausgefuehrt
 
 
+@pytest.mark.parametrize("gefragt", ["Kannst du mein Badezimmer passend zum Bild gestalten?", None])
+def test_trockenmodus_wird_nicht_umformuliert(trocken, gefragt):
+    """App, Log vom 24.12.2026, 02:51 Uhr: Aus „Ich würde …“ machte Ornith „Es sind nur die zwei Badstreifen eingeschaltet worden“."""
+    frage = "Licht im Badezimmer auf gelb und grün einstellen, passend zum Bild"
+    satz = {"satz": frage}
+    g, haus, api = _bauen(trocken, [_aufrufe(("smarthome_schalten", satz)), _ki(L("turn_on", "Badezimmer", werte={"color_name": "gelb"}))])
+    antwort = _sag(g, gefragt or frage)
+    assert antwort.startswith("Trockenmodus: Ich würde jetzt Badstrip1") and "auf Gelb" in antwort and "auf Grün" in antwort
+    assert not haus.gesendet and len(api.anfragen) == 2
+
+
+def test_trockenmodus_wird_auch_neben_einer_anderen_frage_woertlich_gesagt(trocken):
+    g, haus, api = _bauen(trocken, [_aufrufe(("smarthome_schalten", {"satz": "Licht im Büro aus"})), _ki(L("turn_off", "Büro")),
+                                    _text("Es ist 8 Uhr.")])
+    antwort = _sag(g, "Licht im Büro aus und wie spät ist es?")
+    assert antwort.startswith("Trockenmodus: Ich würde jetzt") and antwort.endswith("Es ist 8 Uhr.") and not haus.gesendet
+    assert "Offen ist nur noch: „wie spät ist es“" in json.dumps(api.anfragen[-1], ensure_ascii=False)
+
+
+def test_uebrige_farbe_wird_gesagt_statt_nur_ein_ton(cfg):
+    g, haus, _ = _bauen(cfg, [_ki(L("turn_on", "Büro", werte={"color_name": "rot"}))])
+    lampen = len({e for e, r in haus.RAUM.items() if r == "Büro" and e.startswith("light.") and e not in haus.MITGLIEDER} - haus.WEG)
+    farben = ["rot", "blau", "grün", "gelb", "lila", "orange", "türkis"][:lampen + 1]
+    antwort = _sag(g, f"Mach das Licht im Büro {', '.join(farben)}")
+    assert antwort == f"Erledigt. Für {farben[-1].capitalize()} ist keine Lampe übrig." and not g.quittung and haus.gesendet
+
+
 def test_trockenmodus_gilt_auch_nach_dem_ja(trocken):
     g, haus, _ = _gefragt(trocken)
     assert _sag(g, "Ja").startswith("Trockenmodus:")

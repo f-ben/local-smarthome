@@ -46,6 +46,7 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
     und mit gespeichertem Ergebnis.
 - **35.** Ein-Klick-Installation (`oneclickinstall.sh`) nochmal sauber überarbeiten (Ben, 24.12.2026): Texte manuell
   kontrollieren usw. Für Ben funktioniert sie, aber nicht für jemanden, der es nicht selbst gebaut hat.
+- **36.** (`config.yaml`) auf sinnhaftigkeit und kommentare prüfen. "nachfrageliste" nötig wenn es schon "erlaubtliste" gibt?
 
 ## Als Nächstes
 

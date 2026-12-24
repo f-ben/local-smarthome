@@ -32,6 +32,9 @@ GRENZEN = {"brightness_pct": (0, 100), "brightness_step_pct": (-100, 100), "perc
 FARBEN = {"rot": "red", "grün": "green", "blau": "blue", "gelb": "yellow", "orange": "orange", "lila": "purple",
           "violett": "violet", "rosa": "pink", "pink": "pink", "türkis": "turquoise", "weiß": "white", "gold": "gold"}
 WEISS = {"warmweiß": 2700, "warm": 2700, "neutralweiß": 4000, "kaltweiß": 5500, "kalt": 5500, "tageslicht": 5500}
+_FARBWORT = r"\b(?<!ich )(?<!wer )(" + "|".join(sorted([*FARBEN, "warmweiß", "neutralweiß", "kaltweiß"], key=len, reverse=True)) + r")(?:e[nmrs]?|n)?\b"
+# „gelb, grün und weiß“: eine Aufzählung, also mehrere Farben zugleich gewünscht
+_FARBREIHE = re.compile(rf"{_FARBWORT}(?:\s*(?:,\s*und|,|und|sowie|&|/)\s*{_FARBWORT})+", re.IGNORECASE)
 # An/aus gibt es bei mehreren Arten: Der Weihnachtsbaum ist ein Schalter, die Modelle halten ihn für eine Lampe
 AN_AUS = ("light", "switch", "fan", "media_player")
 
@@ -139,14 +142,17 @@ _DING = (r"\w*(licht(er|es)?|lampen?|leuchten?|beleuchtung|rollos?|roll?l(aden|�
 _TUN = (r"\b(schalt\w*|mach\w*|dimm\w*|stell\w*|fahr\w*|öffne\w*|schlie(ß|ss)\w*|dreh\w*|aktivier\w*|lass\w*|regel\w*|knips\w*)\b")
 _WOHIN = (r"\b(an|aus|ein|auf|zu|hoch|runter|rauf|raus|rein|ausfahren|einfahren|heller|dunkler|hell|dunkel|einschalten|ausschalten|anschalten|abschalten|anmachen"
           r"|ausmachen|zumachen|aufmachen|hochfahren|runterfahren|schließen|öffnen|dimmen|prozent|grad)\b|%|°")
-_SCHALTSATZ = re.compile(rf"(?=.*{_DING})(?=.*({_TUN}|{_WOHIN}))|(?=.*{_TUN})(?=.*({_WOHIN})\W*$)|\bszene\b"
+# „Badstrip1 gelb und Badstrip2 grün“: ohne Verb und ohne „Licht“. Über den langen Weg sprach Nemotron den Werkzeugnamen aus (24.12.2026)
+_NUR_FARBE = rf"^(?!.*\b(ist|sind|war\w*|bin|mag|finde|habe?|hat|heißt)\b)[\w\s,.-]{{3,80}}{_FARBWORT}\W*$"
+_SCHALTSATZ = re.compile(rf"{_NUR_FARBE}|(?=.*{_DING})(?=.*({_TUN}|{_WOHIN}|{_FARBWORT}))|(?=.*{_TUN})(?=.*({_WOHIN})\W*$)|\bszene\b"
                          rf"|^[\w\s-]{{3,40}}\b(an|aus)\W*$", re.IGNORECASE | re.DOTALL)
 # Anderes Thema im selben Satz oder ein Zeitpunkt: Dann soll das Modell mit allen Werkzeugen entscheiden
 _ANDERES = re.compile(
     r"\b(timer|weck\w*|erinner\w*|musik\w*|lied\w*|song\w*|album\w*|playlist\w*|radio\w*|spiel\w*|einkauf\w*|\w*liste\w*|notiz\w*"
     r"|merk\w*|wetter\w*|regen\w*|regnet|such\w*|video\w*|bild(er)?|fotos?|lauter|leiser|lautstärke|bluetooth|koppl\w*"
     r"|kopfhörer|ausgabe|nachricht\w*|strom\w*|überschuss|später|nachher|gleich|morgen|heute|übermorgen|sobald|wenn|falls"
-    r"|bevor|uhr|stunden?|minuten?|sekunden?|sag|erzähl\w*|erklär\w*|zeig\w*|dann|danach)\b", re.IGNORECASE)
+    r"|bevor|uhr|stunden?|minuten?|sekunden?|sag|erzähl\w*|erklär\w*|zeig\w*|dann|danach)\b"
+    r"|(\bund|,)\s*(wie|was|wer|wann|wo|warum|wieso|welche\w*)\b", re.IGNORECASE)      # „Licht aus und wie spät ist es?“
 _FRAGT = re.compile(r"^\W*(ist|sind|war\w*|wie|was|welche\w*|wo|wann|wer|warum|wieso|weshalb|steht|stehen|hat|haben|läuft|laufen|brennt"
                     r"|brennen|geht|gehen|gibt|soll\w*|darf|muss)\b", re.IGNORECASE)
 
@@ -154,6 +160,16 @@ _FRAGT = re.compile(r"^\W*(ist|sind|war\w*|wie|was|welche\w*|wo|wann|wer|warum|w
 def schaltsatz(satz: str) -> bool:
     """Klingt der Satz nach Schalten (Licht, Rollos, Geräte …) und ist keine Frage?"""
     return bool(_SCHALTSATZ.search(satz)) and not _FRAGT.search(satz)
+
+
+def noch_offen(frage: str, saetze: list[str]) -> str:
+    """Welcher Teil der Frage kommt in den Schaltaufträgen nicht vor? „Licht aus und wie spät ist es“ → „wie spät ist es“. Eine
+    Aufzählung („gelb, grün und weiß“) ist kein zweiter Wunsch. Einzelne Wörter („danke“) zählen nicht."""
+    def woerter(t):
+        return set(re.findall(r"\w+", t.lower()))
+    bekannt = set().union(*(woerter(s) for s in saetze)) - _FUELL
+    teile = re.split(r"[,;.!?]|\b(?:und|außerdem|sowie|dann|danach)\b", frage, flags=re.IGNORECASE)
+    return " ".join(t.strip() for t in teile if len(woerter(t)) > 1 and not woerter(t) & bekannt) if len(teile) > 1 else ""
 
 
 def nur_nachgefragt(satz: str) -> bool:
@@ -324,6 +340,7 @@ class Plan:
     frage: str = ""                     # nicht leer: erst nachfragen
     betroffen: list[str] = field(default_factory=list)     # einzelne Geräte (ohne Gruppen), für Anzeige und Zählung
     nicht_erreichbar: list[str] = field(default_factory=list)
+    hinweis: str = ""                   # was nicht ganz so geht wie gewünscht, wird mit angesagt
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:6])
 
     def text(self) -> str:
@@ -529,6 +546,9 @@ def _werte(domain: str, dienst: str, roh) -> dict:
             raise SchaltFehler(f"{domain}.{dienst} kennt {k} nicht, erlaubt: {erlaubt}.", endgueltig=False)
         if k == "color_name":
             farbe = str(v).strip().lower()
+            mehrere = re.findall(_FARBWORT, farbe)
+            if len(mehrere) > 1:        # „gelb, grün, weiß“ in einem Feld: _farben_verteilen macht den Rest
+                farbe = mehrere[0]
             if farbe in WEISS:
                 aus["color_temp_kelvin"] = WEISS[farbe]
             elif farbe in FARBEN or farbe in FARBEN.values():
@@ -628,6 +648,41 @@ def _namen_pruefen(satz: str, aktionen: list, haus: "_Haus") -> None:
 
 
 _ART_WORT = {"licht": "light", "rollo": "cover", "heizung": "climate", "ventilator": "fan", "steckdose": "switch", "szene": "scene"}
+
+
+def _farbe(werte: dict) -> tuple:
+    return tuple((k, werte[k]) for k in ("color_name", "color_temp_kelvin") if k in werte)
+
+
+def _farben_verteilen(satz: str, fertig: list["_Aktion"], haus: "_Haus") -> str:
+    """„Licht im Bad auf gelb, grün und weiß“: Die KI nahm nur eine Farbe für alle Lampen, und niemand merkte es (24.12.2026).
+    Jetzt bekommt jede Lampe eine Farbe, in der gesagten Reihenfolge. → Hinweis, wenn Farben übrig bleiben."""
+    lichter = [a for a in fertig if a.domain == "light" and a.dienst == "turn_on" and a.ids]
+    if not lichter:
+        return ""
+    gesetzt = {_farbe(a.werte) for a in lichter} - {()}
+    reihe = _FARBREIHE.search(satz)
+    if not reihe:
+        in_namen = set().union(*haus.worte.values())        # „Rote Lampe“ kann auch der Name sein
+        gesagt = [f.lower() for f in re.findall(_FARBWORT, satz, re.IGNORECASE) if not haus.w(f) & in_namen]
+        if gesagt and not _UNKLARE_RICHTUNG.search(satz) and not gesetzt & {_farbe(_werte("light", "turn_on", {"color_name": f})) for f in gesagt}:
+            raise SchaltFehler(f"Im Satz steht die Farbe „{gesagt[0]}“, sie fehlt in werte als color_name.", endgueltig=False)
+        return ""
+    farben = list(dict.fromkeys(f.lower() for f in re.findall(_FARBWORT, reihe[0], re.IGNORECASE)))
+    werte = {f: _werte("light", "turn_on", {"color_name": f}) for f in farben}
+    einzeln = [haus.einzeln(a.ids) for a in lichter]
+    getrennt = sum(map(len, einzeln)) == len(set().union(*einzeln))
+    if len(farben) < 2 or (getrennt and {_farbe(w) for w in werte.values()} <= gesetzt):
+        return ""       # „im Bad gelb und grün im Flur“: Jede Farbe hat schon ihren Platz
+    lampen = set().union(*einzeln) - set().union(*(a.verschont for a in lichter))
+    lampen = sorted({e for e in lampen if not _weg(haus.alle[e])} or lampen, key=lambda e: (haus.alle[e]["name"], e))
+    rest = {k: v for k, v in lichter[0].werte.items() if not k.startswith("color_")}
+    vorlage = lichter[0]
+    fertig[:] = [a for a in fertig if a not in lichter]
+    for i, f in enumerate(farben[:len(lampen)]):
+        fertig.append(_Aktion("light", "turn_on", {**rest, **werte[f]}, set(lampen[i::len(farben)]), set(vorlage.verschont), vorlage.alle))
+    uebrig = [f.capitalize() for f in farben[len(lampen):]]
+    return f"Für {' und '.join(uebrig)} ist keine Lampe übrig." if uebrig else ""
 
 
 def _nichts_vergessen(satz: str, aktionen: list, fertig: list["_Aktion"], haus: "_Haus") -> None:
@@ -907,6 +962,14 @@ def _tor(g: dict) -> bool:
     return g.get("klasse") in ("garage", "gate", "door") or bool(re.search(r"garage|\btor\b|hoftor|gartentor", g["name"], re.IGNORECASE))
 
 
+def _farbname(werte: dict) -> str:
+    """Zum Vorlesen auf Deutsch: yellow → Gelb, 2700 → Warmweiß."""
+    if "color_name" in werte:
+        return next((d for d, e in FARBEN.items() if e == werte["color_name"]), werte["color_name"]).capitalize()
+    kelvin = werte["color_temp_kelvin"]
+    return next((d for d, k in WEISS.items() if k == kelvin), f"{kelvin} Kelvin").capitalize()
+
+
 def _schritt_text(s: Schritt, plan: Plan) -> str:
     einzeln = [e for e in plan.betroffen if _art(e) == s.domain] if len(plan.schritte) == 1 else s.ids
     namen = [plan.namen[e] for e in einzeln]
@@ -920,8 +983,12 @@ def _schritt_text(s: Schritt, plan: Plan) -> str:
         return f"{was} auf {s.werte['position']} Prozent fahren"
     if s.domain in ("scene", "script"):
         return f"{was} starten"
+    # Ohne die Farbe im Text hielt Ornith sie für nicht gesetzt: „die Farbe kann ich so nicht steuern“ (24.12.2026)
+    auf = [_farbname(s.werte)] if _farbe(s.werte) else []
     if "brightness_pct" in s.werte:
-        return f"{was} auf {s.werte['brightness_pct']} Prozent stellen"
+        auf.append(f"{s.werte['brightness_pct']} Prozent")
+    if auf:
+        return f"{was} auf {' und '.join(auf)} stellen"
     if "brightness_step_pct" in s.werte:
         return f"{was} {'heller' if s.werte['brightness_step_pct'] > 0 else 'dunkler'} stellen"
     return f"{was} {VERBEN[s.dienst]}"
@@ -957,6 +1024,8 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
             elif a.alle and not b.alle and a.dienst != b.dienst and b.ids:
                 a.ids = haus.ohne(a.ids, b.ids)
 
+    hinweis = _farben_verteilen(satz, fertig, haus) if satz else ""
+
     zusammen: dict[tuple, set[str]] = {}
     for a in fertig:
         for e in a.ids:
@@ -974,12 +1043,12 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
 
     betroffen = sorted(e for e in haus.einzeln(e for s in schritte for e in s.ids) if not _weg(haus.alle[e])) \
         or sorted(e for s in schritte for e in s.ids)
-    plan = Plan(schritte, {e: g["name"].strip() for e, g in haus.alle.items()}, betroffen=betroffen)
+    plan = Plan(schritte, {e: g["name"].strip() for e, g in haus.alle.items()}, betroffen=betroffen, hinweis=hinweis)
     schalter_alle = any(a.alle and a.domain == "switch" for a in fertig)     # da hängt auch der Gefrierschrank dran
     tore = any(_tor(haus.alle[e]) for s in schritte if s.domain == "cover" and s.dienst != "stop_cover" for e in s.ids)
     strom_weg = any(_heikler_name(haus.alle[e]["name"], rueckfrage_namen) for s in schritte
                     if s.domain == "switch" and s.dienst == "turn_off" for e in haus.einzeln(s.ids))
     if (rueckfrage_ab and len(betroffen) >= rueckfrage_ab) or schalter_alle or tore or strom_weg \
             or any(s.domain in rueckfrage_arten for s in schritte):
-        plan.frage = f"Soll ich wirklich {plan.text()}?"
+        plan.frage = f"{hinweis} Soll ich wirklich {plan.text()}?".strip()
     return plan
