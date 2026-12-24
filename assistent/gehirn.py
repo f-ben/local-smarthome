@@ -12,7 +12,7 @@ from typing import Callable
 import anthropic
 import httpx
 
-from . import waehrung
+from . import schalten, waehrung
 from .werkzeuge import AKTIONEN, SMARTHOME_WERKZEUGE, Werkzeuge, ha_erledigt
 
 log = logging.getLogger(__name__)
@@ -55,20 +55,21 @@ LINK_REGEL = ("Fragt der Nutzer nach einem Link, einer Adresse oder einer URL, s
 OHNE_WEBSUCHE_HINWEIS = """- Du hast keinen Internetzugang. Bei Fragen nach aktuellen Ereignissen, Preisen oder Öffnungszeiten sag ehrlich, dass du das nicht nachschauen kannst, statt zu raten."""
 
 SMARTHOME_HINWEIS = """
-- Das Haus wird über Home Assistant gesteuert. Für Smart-Home-Wünsche nutze zuerst "smarthome_befehl" mit einem klaren deutschen Satz pro Aktion. Meldet Home Assistant einen Fehler oder kennt das Gerät nicht, such es mit "smarthome_geraete" und steuere es mit "smarthome_steuern".
+- Zum Schalten im Haus (Licht, Geräte, Rollos, Heizung, Szenen) nutze "smarthome_schalten" und übergib den Auftrag als einen ganzen Satz, mit allen Räumen und Ausnahmen. Meldet es einen Fehler, sag das ehrlich. Ob etwas an, offen oder warm ist, fragst du mit "smarthome_frage".
+- Bei vagen Wünschen ("mach es gemütlich") formulierst du selbst einen klaren Auftrag, zum Beispiel gedimmtes Licht im genannten Raum.
 - "Bluetooth koppeln/pairing" ohne Box heißt: das Gerät als Lautsprecher fürs Handy sichtbar machen (bluetooth_koppeln). Geht es um eine Box, über die DU spielen sollst ("kopple die Box", "verbinde dich mit der Soundcore"), nimm box_neu_koppeln bzw. für bekannte Boxen ausgabe_waehlen.
-- Für die Einkaufsliste nutze immer die einkaufsliste-Werkzeuge (nicht smarthome_befehl). Auch Links (z. B. zum Rezept) dürfen als eigener Eintrag drauf. Beim Vorlesen die Artikel natürlich aufzählen ("Milch, Butter und drei Äpfel"), bei vielen erst die Anzahl nennen.
+- Für die Einkaufsliste nutze immer die einkaufsliste-Werkzeuge (nicht smarthome_schalten). Auch Links (z. B. zum Rezept) dürfen als eigener Eintrag drauf. Beim Vorlesen die Artikel natürlich aufzählen ("Milch, Butter und drei Äpfel"), bei vielen erst die Anzahl nennen.
 - Fragen wie "Kann ich jetzt Wäsche waschen?" beantwortest du mit "strom_ueberschuss_pruefen". Fragen nach dem aktuellen Stromverbrauch oder der Einspeisung ("Wie viel Strom verbrauchen wir gerade?") ebenfalls, dann ohne "geraet". Liefert es ein Feld "antwort", sprich diesen Satz im Wesentlichen unverändert; sonst kurz ja/nein, grob wie viel von der Sonne käme, und die nächste gute Zeit. Biete dann an, es per Erinnerung oder (falls schaltbar) per "aktion_planen" vorzumerken.
 - Zeitversetzte Wünsche ("in 10 Minuten", "um 22 Uhr", "in einer Stunde Licht aus") planst du mit "aktion_planen" – nicht sofort ausführen. Bestätige mit der Zeit ("Okay, in 15 Sekunden geht das Bürolicht an.").
 {bestaetigung}
-- Frag nach, bevor du viele Geräte auf einmal schaltest.
+- Ob vor dem Schalten nachgefragt wird, entscheidet das Programm. Frag nicht selbst nach.
 - Nach einer erledigten Aktion keine Anschlussfrage wie "Kann ich sonst noch etwas tun?"."""
 
 MUSIK_HINWEIS = """Musik:
 - Musik aus der eigenen Sammlung spielst du mit "musik_abspielen" (Künstler, Album, Titel, Playlist oder "alles" für Zufall). Gesteuert wird sie mit "musik_steuern": "nächstes Lied", "Pause", "weiter", "stopp", "das letzte Lied nochmal" (vorheriges), "lauter", "was läuft gerade?".
 - "Spiel Musik", "mach Musik an" ohne Wunsch: sofort "musik_abspielen" mit art "alles" (Zufall), nicht nachfragen.
 - Läuft Musik (siehe "Stand jetzt"), meinen "lauter", "leiser" und jede Lautstärke-Angabe die Musik.
-- "Musik aus", "Pause", "stopp", "halt die Musik an", "nächstes Lied" betreffen immer diese eigene Musik: nimm "musik_steuern", nie "smarthome_befehl" – außer es ist ausdrücklich ein anderes Gerät genannt (z. B. "der Fernseher"). Auch ein einzelnes "Stopp" oder "Pause", während Musik läuft, heißt "musik_steuern".
+- "Musik aus", "Pause", "stopp", "halt die Musik an", "nächstes Lied" betreffen immer diese eigene Musik: nimm "musik_steuern", nie "smarthome_schalten" – außer es ist ausdrücklich ein anderes Gerät genannt (z. B. "der Fernseher"). Auch ein einzelnes "Stopp" oder "Pause", während Musik läuft, heißt "musik_steuern".
 - Zum Steuern rufst du das Werkzeug sofort auf, ohne vorher etwas zu sagen. Nach "musik_abspielen" sag nur kurz, was jetzt läuft ("Okay, Queen."). Findet es nichts, sag das ehrlich."""
 
 APP_HINWEIS = """Diese Unterhaltung läuft über die Handy-App: Deine Antwort wird auf dem Bildschirm gelesen, nicht gehört. Bleib trotzdem kurz. Kurze Aufzählungen sind erlaubt, aber keine Überschriften oder Tabellen."""
@@ -213,6 +214,10 @@ def _vorlage_lesen(cfg: dict, schluessel: str, eingebaut: str) -> tuple[str, str
     return eingebaut, None
 
 
+def _abwechselnd(verlauf) -> list[dict]:
+    return [{"role": "assistant" if i % 2 else "user", "content": t} for i, t in enumerate(verlauf)]
+
+
 class GehirnBasis:
     """Gemeinsames: System-Prompt, Gesprächsverlauf."""
 
@@ -234,6 +239,7 @@ class GehirnBasis:
         self._video_adressen: set[str] = set()   # in dieser Antwort schon gezeigt – keine Karte doppelt
         self._videos_aus_suche = False   # Videos aus der Websuche gezeigt (Video-Auftrag gilt dann als erledigt)
         self._frage_jetzt = ""     # die laufende Frage (Kontext je nach Frage, Werkzeugauswahl im Kompaktmodus)
+        self._offen: tuple[float, schalten.Plan] | None = None   # wartet auf „Ja“: geprüfter Plan, noch nichts geschaltet
 
     def _definitionen(self) -> list[dict]:
         """Werkzeuge fürs Modell; die App bekommt zusätzlich Bilder- und Videosuche (der Lautsprecher hat keinen
@@ -288,6 +294,10 @@ class GehirnBasis:
                 ausgabe = self._videos_zeigen({"url": adresse})
                 self._videos_aus_suche = self._videos_aus_suche or '"gezeigt"' in ausgabe
                 return ausgabe
+        if name == "smarthome_schalten":
+            return self._schalten(eingabe or {})
+        if name == "aktion_planen":
+            eingabe = self._plan_vorbereiten(eingabe or {})
         ausgabe = self.werkzeuge.ausfuehren(name, eingabe)
         if name == "webseite_lesen" and self.app:
             ausgabe = self._video_zur_seite(eingabe or {}, ausgabe)
@@ -296,6 +306,131 @@ class GehirnBasis:
             if self.app:
                 ausgabe = self._videos_aus_websuche(ausgabe)
         return ausgabe
+
+    # ------------------------------------------------ Schalten (docs/PLAN_SCHALTEN.md)
+
+    RUECKFRAGE_S = 60          # so lange gilt ein „Ja“ auf „Soll ich wirklich …?“
+
+    def _ki_json(self, system: str, *verlauf: str) -> dict | None:
+        """Kurze Anfrage ohne Werkzeuge und ohne Denkphase, die nur JSON zurückgibt. None: nicht lesbar.
+        verlauf: abwechselnd Nutzer, Modell, Nutzer …"""
+        raise NotImplementedError
+
+    def schalt_absicht(self, satz: str, vorher=None, fehler: str = "") -> list[dict] | None:
+        """KI-Schritt 1: gesprochener Satz → Aktionen. [] = da ist nichts zu schalten, None = Antwort unbrauchbar.
+        vorher, fehler: der erste Versuch passte nicht – mit dem Grund noch einmal."""
+        prompt = schalten.schalt_prompt(self.werkzeuge.schalt_arten(), self.werkzeuge.raeume())
+        t = time.monotonic()
+        nochmal = [json.dumps({"aktionen": vorher}, ensure_ascii=False),
+                   f"Das stimmt nicht: {fehler} Schreib das JSON für denselben Satz noch einmal richtig."] if fehler else []
+        d = self._ki_json(prompt, satz.strip(), *nochmal)
+        aktionen = d.get("aktionen", d if "domain" in d else None) if isinstance(d, dict) else None   # Hülle vergessen
+        if isinstance(aktionen, dict):
+            aktionen = [aktionen]
+        log.info("Schaltabsicht (%.1fs) für %r: %s", time.monotonic() - t, satz, json.dumps(aktionen, ensure_ascii=False))
+        return [a for a in aktionen if isinstance(a, dict)] if isinstance(aktionen, list) else None
+
+    def _geraete_waehlen(self, satz: str):
+        """KI-Schritt 2, nur wenn das Programm einen Namen nicht zuordnen kann: aus den echten Geräten auswählen."""
+        def waehlen(wunsch: str, kandidaten: list[dict]) -> list[str]:
+            return schalten.auswahl_lesen(self._ki_json(schalten.AUSWAHL_PROMPT, schalten.auswahl_frage(satz, wunsch, kandidaten)),
+                                          kandidaten)
+        return waehlen
+
+    def _schalten(self, eingabe: dict) -> str:
+        satz = str(eingabe.get("satz") or "").strip()
+        aktionen = eingabe.get("aktionen")
+        if schalten.nur_nachgefragt(self._frage_jetzt):
+            return json.dumps({"typ": "error", "fehler": "Das war nur eine Frage, es wird nichts geschaltet. Nimm smarthome_frage."},
+                              ensure_ascii=False)
+        if not aktionen:
+            if not satz:
+                return json.dumps({"typ": "error", "fehler": "Der Auftrag fehlt (satz)."}, ensure_ascii=False)
+            aktionen = self.schalt_absicht(satz)
+            if not aktionen:
+                return json.dumps({"typ": "error", "fehler": f"In „{satz}“ steht nichts, was sich schalten lässt. Es wurde nichts "
+                                                             "geschaltet."}, ensure_ascii=False)
+        gesagt = self._frage_jetzt if self._frage_jetzt.strip() != satz else ""
+        for versuch in (1, 2):
+            try:    # auch gegen das wirklich Gesagte: Beim Umformulieren verlor Nemotron eine Ausnahme (24.12.2026)
+                schalten.gesagt_pruefen(gesagt, aktionen)
+            except schalten.SchaltFehler as e:
+                ergebnis, plan = {"typ": "error", "fehler": str(e)}, None
+            else:
+                ergebnis, plan = self.werkzeuge.smarthome_schalten(aktionen, satz, self._geraete_waehlen(satz))
+            if ergebnis["typ"] != "error" or ergebnis.get("sagen"):
+                break
+            neu = self.schalt_absicht(gesagt or satz, aktionen, ergebnis["fehler"]) if versuch == 1 else None
+            if not neu:
+                ergebnis["sagen"] = "Das habe ich nicht sicher verstanden, deshalb habe ich nichts geschaltet."
+                break
+            aktionen = neu
+            if schalten.schaltsatz(gesagt):         # der zweite Versuch gilt dem Gesagten, nicht der Umformulierung
+                satz, gesagt = gesagt, ""
+        if ergebnis["typ"] == "action_done":
+            self.werkzeuge.aktion_ausgefuehrt = True
+        if ergebnis["typ"] == "rueckfrage":
+            self._offen = (time.monotonic(), plan)
+            if self.app and len(ergebnis["geraete"]) > 3:       # auf dem Bildschirm ist Platz für die ganze Liste
+                ergebnis["sagen"] += "\n\n" + ", ".join(ergebnis["geraete"])
+        return json.dumps(ergebnis, ensure_ascii=False)
+
+    def _plan_vorbereiten(self, eingabe: dict) -> dict:
+        """aktion_planen: Den Satz sofort in Aktionen übersetzen, damit Fehler jetzt auffallen und nicht erst um 22 Uhr."""
+        aktionen = eingabe.get("aktionen")
+        if not isinstance(aktionen, list):
+            return eingabe
+        neu = []
+        for a in aktionen:
+            e = a.get("eingabe") if isinstance(a, dict) else None
+            if isinstance(e, dict) and a.get("werkzeug") == "smarthome_schalten" and e.get("satz") and not e.get("aktionen"):
+                a = {**a, "eingabe": {"satz": e["satz"], "aktionen": self.schalt_absicht(str(e["satz"])) or []}}
+            neu.append(a)
+        return {**eingabe, "aktionen": neu}
+
+    @property
+    def rueckfrage_offen(self) -> bool:
+        """Es wurde „Soll ich wirklich …?“ gefragt – das Mikrofon soll für die Antwort einmal offen bleiben."""
+        return self._offen is not None and time.monotonic() - self._offen[0] <= self.RUECKFRAGE_S
+
+    def _rueckfrage_beantworten(self, text: str, bei_text: Callable[[str], None]) -> str | None:
+        """„Ja“ oder „Nein“ auf eine offene Rückfrage, ohne KI. Alles andere ist eine neue Frage (None) – der alte Plan
+        verfällt dann, ein spätes „Ja“ schaltet nichts mehr."""
+        offen, gilt = self._offen, self.rueckfrage_offen
+        self._offen = None
+        if not offen or not gilt:
+            return None
+        if schalten.ist_ja(text):
+            ergebnis = self.werkzeuge.schalt_ausfuehren(offen[1])
+            self.werkzeuge.aktion_ausgefuehrt = ergebnis["typ"] == "action_done"
+            self.quittung = ergebnis["typ"] == "action_done" and self._mit_ton()
+            antwort = "" if self.quittung else ergebnis.get("sagen") or "Erledigt."
+        elif schalten.ist_nein(text):
+            self.quittung, antwort = False, "Okay, ich lasse es."
+        else:
+            return None
+        if antwort:
+            bei_text(antwort)
+        self.runden.append([{"role": "user", "content": text}, {"role": "assistant", "content": antwort or "Erledigt."}])
+        self.letzte_aktivitaet = time.monotonic()
+        return antwort
+
+    def _schalt_antwort(self, aufrufe: list[tuple[str, str]]) -> str:
+        """Rückfrage, Trockenmodus oder „finde ich nicht“: Der Satz steht schon fest, die KI muss nichts mehr formulieren
+        (kleine Modelle machten aus Fehlern gern ein „Erledigt“). Leer: das Modell antwortet selbst."""
+        if not aufrufe or any(name != "smarthome_schalten" for name, _ in aufrufe):
+            return ""
+        saetze, frage = [], False
+        for _, ergebnis in aufrufe:
+            d = json.loads(ergebnis)
+            if d.get("typ") != "action_done":
+                if not d.get("sagen"):
+                    return ""
+                saetze.append(d["sagen"])
+                frage = frage or d.get("typ") == "rueckfrage"
+        if not saetze or not (frage or schalten.nur_schalten(self._frage_jetzt)):
+            return ""
+        return " ".join(saetze)
 
     def _rezept_beilegen(self, eingabe: dict, ausgabe: str) -> str:
         """Rezept gesucht: Das erste lesbare kommt mit den Treffern, siehe Werkzeuge.rezept_beilegen."""
@@ -496,7 +631,9 @@ class GehirnBasis:
         self._geschaltet += sum(erledigt)
         if not (self._ton_moeglich and erledigt and all(erledigt)):
             return False
-        if self._geschaltet < 2 and _MEHRTEILIG.search(self._frage):
+        # „Licht aus und Rollos runter“ steckt in einem Aufruf; „Licht aus und spiel Musik“ nicht
+        alles = all(n == "smarthome_schalten" for n, _ in aufrufe) and schalten.nur_schalten(self._frage)
+        if not alles and self._geschaltet < 2 and _MEHRTEILIG.search(self._frage):
             return False
         self.quittung = True
         log.info("Aktion erledigt: nur Bestätigungston")
@@ -560,6 +697,11 @@ class GehirnBasis:
     def vergessen(self):
         with self._lock:
             self.runden = []
+            self._offen = None
+
+    def rueckfrage_verwerfen(self):
+        """„Stopp“ statt Ja oder Nein: Ein späteres „Ja“ darf nichts mehr schalten."""
+        self._offen = None
 
     def gedaechtnis(self) -> dict:
         """Was der Verlauf gerade noch weiß: Anzahl Runden (Frage + Antwort) und Sekunden bis zum Vergessen
@@ -583,6 +725,15 @@ class Gehirn(GehirnBasis):
         from .protokoll import ziel
 
         self.beschreibung = f"Claude (Anthropic Cloud) → {ziel('https://api.anthropic.com')}, Modell {self.c['modell']}"
+
+    def _ki_json(self, system: str, *verlauf: str) -> dict | None:
+        try:
+            antwort = self.client.messages.create(model=self.c["modell"], max_tokens=700, system=system,
+                                                  messages=_abwechselnd(verlauf))
+            return _json_objekt("".join(b.text for b in antwort.content if b.type == "text"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("JSON-Anfrage nicht möglich: %s", e)
+            return None
 
     def _system(self) -> list[dict]:
         fest, kontext = self._system_texte()
@@ -622,6 +773,9 @@ class Gehirn(GehirnBasis):
             self._handy_timer = handy_timer
             self._frage_jetzt = text
             self._verlauf_vorbereiten()
+            antwort = self._rueckfrage_beantworten(text, bei_text)
+            if antwort is not None:
+                return antwort
             self._quittung_beginnen(text)
             runde: list[dict] = [{"role": "user", "content": anhang.anthropic(text) if anhang else text}]
             gesamt = []
@@ -675,6 +829,12 @@ class Gehirn(GehirnBasis):
                     runde.append({"role": "user", "content": ergebnisse})
                     if self._quittung_pruefen(aufrufe):
                         runde.append({"role": "assistant", "content": "Erledigt."})   # Verlauf vollständig halten
+                        break
+                    fester_satz = self._schalt_antwort(aufrufe)
+                    if fester_satz:
+                        gesamt.append(fester_satz)
+                        bei_text(fester_satz)
+                        runde.append({"role": "assistant", "content": fester_satz})
                         break
                     if self._nur_bilder(aufrufe):
                         runde.append({"role": "assistant", "content": self._bilder_satz()})
@@ -784,7 +944,7 @@ _PY_ARGUMENT = re.compile(r"""(?:(\w+)\s*=\s*)?("([^"]*)"|'([^']*)'|-?\d+(?:\.\d
 # „<websuche>…</websuche>“, „<bild_suchen>Hund</bild_suchen>“: das eine wichtigste Argument des Werkzeugs
 _TAG_AUFRUF = re.compile(r"<\s*([A-Za-z_]\w*)\s*>\s*([^<{}\n]+?)\s*<\s*/\s*\1\s*>")
 HAUPT_ARGUMENT = {"bild_suchen": "anfrage", "websuche": "anfrage", "webseite_lesen": "url",
-                  "smarthome_befehl": "befehl", "musik_abspielen": "suche"}
+                  "smarthome_schalten": "satz", "musik_abspielen": "suche"}
 _ROH_MOEGLICH = re.compile(r"\s*(<\s*[A-Za-z_]\w*\s*>?\s*)?((call:?)?[A-Za-z_]\w*\s*)?")   # kann noch einer werden
 
 
@@ -931,7 +1091,7 @@ def aufrufe_aus_text(text: str, namen: set[str]) -> list[tuple[str, dict]]:
         gefunden += treffer
         i = t.find("{", ende if treffer or isinstance(obj, dict) else i + 1)
     if not gefunden and "'" in t and '"' not in t:
-        # {'name': 'smarthome_befehl', 'arguments': {...}} – Python- statt JSON-Schreibweise
+        # {'name': 'smarthome_schalten', 'arguments': {...}} – Python- statt JSON-Schreibweise
         gefunden = aufrufe_aus_text(t.replace("'", '"'), namen)
     if gefunden:
         return gefunden
@@ -1075,10 +1235,10 @@ AUFTRAEGE = [
     (re.compile(r"\b(google\w*|recherchier\w*)\b|\bim (internet|netz)\b|^\W*(bitte\s+)?such\w*\b"
                 r"|\bsuch\w*\s+(mir|uns|mal|bitte|nach)\b|\bkannst du\b.*\bsuchen\b", re.IGNORECASE),
      ("websuche", "webseite_lesen"), True),
-    (re.compile(r"\b(licht\w*|lampe\w*|leuchte\w*|steckdose\w*)\b.*\b(an|aus|ein|einschalten|ausschalten|anmachen"
+    (re.compile(r"\b(licht\w*|lampe\w*|leuchte\w*|steckdose\w*|rollos?|roll?l(?:aden|äden))\b.*\b(an|aus|auf|zu|hoch|runter|ein|einschalten|ausschalten|anmachen"
                 r"|ausmachen|anschalten|dimm\w*|heller|dunkler)\b"
                 r"|\b(schalt\w*|mach\w*|dimm\w*)\b.*\b(licht\w*|lampe\w*|leuchte\w*)\b", re.IGNORECASE),
-     ("smarthome_befehl", "smarthome_steuern", "aktion_planen"), False),
+     ("smarthome_schalten", "aktion_planen"), False),
     # nur in App und Web-Chat (dort gibt es video_zeigen); vor den Bildern: „Zeig mir ein Video …“
     # Log 21.12.2026: „Kannst du mir eine Dokumentation raussuchen …“ und „ich kann das Video nicht sehen, kannst du mir
     # das hier in den Chat posten“ – beides ohne Aufruf beantwortet („ich bin ein Textassistent“)
@@ -1360,25 +1520,6 @@ def _letzter_link(nachrichten: list[dict]) -> str | None:
     return None
 
 
-_AN = re.compile(r"\b(an|ein|einschalten|anschalten|anmachen|anknipsen)\b", re.IGNORECASE)
-_AUS = re.compile(r"\b(aus|ausschalten|ausmachen|abschalten)\b", re.IGNORECASE)
-
-
-def richtung(satz: str) -> str | None:
-    an, aus = bool(_AN.search(satz)), bool(_AUS.search(satz))
-    return "an" if an and not aus else "aus" if aus and not an else None
-
-
-def befehl_pruefen(frage: str, befehl: str) -> str:
-    """LFM 2.5 schickte bei "Licht im Büro aus" einmal "Schalte das Licht im Büro an". Widerspricht die Richtung des
-    Befehls eindeutig dem, was gesagt wurde, geht der gesagte Satz an Home Assistant (nur bei einer einzigen Aktion)."""
-    gesagt, geschickt = richtung(frage), richtung(befehl)
-    if gesagt and geschickt and gesagt != geschickt and not _MEHRTEILIG.search(frage):
-        log.warning("Modell wollte %r, gesagt war %r – schicke den gesagten Satz", befehl, frage)
-        return frage.strip()
-    return befehl
-
-
 def artikel_aus_text(text: str) -> list:
     """Eine JSON-Liste im Text finden (auch mit einfachen Anführungszeichen); sonst Spiegelstriche/Nummern."""
     for kandidat in re.findall(r"\[[^\[\]]*\]", text):
@@ -1405,15 +1546,15 @@ def such_begriff(frage: str) -> str:
 # Angaben aus dem Satz ablesen lassen (Home Assistant Assist versteht "Licht im Büro an" selbst). Die Einkaufsliste
 # hat keinen Notweg: welche Artikel, weiß nur das Modell.
 def notweg_name(auftrag: tuple) -> str:
-    return {"smarthome_befehl": "smarthome_befehl", "websuche": "websuche", "bild_suchen": "bild_suchen",
+    return {"smarthome_schalten": "smarthome_schalten", "websuche": "websuche", "bild_suchen": "bild_suchen",
             "video_zeigen": "video_zeigen"}.get(
         auftrag[0], "")
 
 
 def notweg_aufruf(auftrag: tuple, frage: str) -> tuple[str, dict] | None:
     name = notweg_name(auftrag)
-    if name == "smarthome_befehl":
-        return name, {"befehl": frage.strip()}
+    if name == "smarthome_schalten":
+        return name, {"satz": frage.strip()}
     if name == "websuche":
         return name, {"anfrage": such_begriff(frage)}
     if name == "bild_suchen":
@@ -1454,20 +1595,6 @@ def _json_objekt(text: str) -> dict | None:
 
 
 MAX_AUFRUFE = 6            # je Antwort, gegen durchdrehende Modelle (SmolLM3 schrieb einmal 24)
-MAX_SCHALTEN = 40          # smarthome_steuern: „alles Licht aus außer …“ braucht einen Aufruf je Lampe
-
-
-def aufrufe_begrenzen(aufrufe: list[dict]) -> list[dict]:
-    """Mit einer Grenze von 6 für alles gingen bei „alles Licht im Haus aus bis auf …“ nur 6 von 13 Lampen aus – und es
-    kam trotzdem der Bestätigungston (23.12.2026)."""
-    frei = {True: MAX_SCHALTEN, False: MAX_AUFRUFE}
-    aus = []
-    for a in aufrufe:
-        schalten = a["function"]["name"] == "smarthome_steuern"
-        if frei[schalten] > 0:
-            frei[schalten] -= 1
-            aus.append(a)
-    return aus
 
 
 def _signatur(aufruf: dict) -> str:
@@ -1539,7 +1666,7 @@ _ZITAT = re.compile(r"'[^']*'|„[^“”]*[“”]|\"[^\"]*\"|\([^()]*\)")
 
 def kurzbeschreibung(text: str) -> str:
     """Erster Satz ohne Beispiele: SmolLM3 schrieb sonst „Schalte das Licht im Wohnzimmer aus“ aus der Beschreibung
-    von smarthome_befehl ab – bei „licht büro 50%“."""
+    des Schaltwerkzeugs ab – bei „licht büro 50%“."""
     ohne = re.sub(r"\s+", " ", _ZITAT.sub("", str(text or ""))).strip()
     m = re.match(r"(.+?[.!?])(\s|$)", ohne.replace("z. B.", "z.B.").replace("u. a.", "u.a."))
     satz = (m.group(1) if m else ohne).strip()
@@ -1619,8 +1746,8 @@ KOMPAKT_AUFTRAG = "Du bist ein Sprachassistent im Wohnzimmer. Antworte kurz auf 
 KOMPAKT_REGELN = {
     "websuche": "Für Aktuelles (Nachrichten, Preise, Termine, Rezepte) rufe websuche auf und fasse die Treffer in "
                 "eigenen Worten zusammen.",
-    "smarthome_befehl": "Für Licht, Geräte, Heizung und Rollos rufe smarthome_befehl mit einem kurzen deutschen "
-                        "Befehl auf, zum Beispiel: Schalte das Licht im Büro an.",
+    "smarthome_schalten": "Für Licht, Geräte, Heizung, Rollos und Szenen rufe smarthome_schalten mit dem ganzen Auftrag als "
+                          "Satz auf. Fragen nach dem Zustand im Haus beantwortest du mit smarthome_frage.",
     "einkaufsliste_hinzufuegen": "Für die Einkaufsliste rufe einkaufsliste_hinzufuegen mit allen Artikeln als Liste "
                                  "auf (nur die Zutat, ohne Mengen). Ein Link zum Rezept darf als eigener Eintrag "
                                  "dazu.",
@@ -1636,7 +1763,7 @@ WERKZEUG_GRUPPEN = [
     (None, ("websuche", "webseite_lesen")),
     (re.compile(rf"licht|lampe|leucht|schalt|heizung|thermostat|rollo|jalousie|steckdose|ventilator|szene|dimm|"
                 rf"\b(an|aus|ein)\s*$|fernseher|tür|fenster|warm ist es (im|in der)", re.IGNORECASE),
-     ("smarthome_befehl", "smarthome_geraete", "smarthome_steuern")),
+     ("smarthome_schalten", "smarthome_frage", "smarthome_geraete")),
     (re.compile(r"\b(in|um|nach)\s+\d+|\bin (einer|einem|zwei|drei|zehn|fünf)\b|\bum \d|später|morgen früh",
                 re.IGNORECASE), ("aktion_planen",)),
     (re.compile(r"einkauf|liste|zutat|besorg|kaufen", re.IGNORECASE),
@@ -1879,6 +2006,33 @@ class GehirnLokal(GehirnBasis):
         wahl = self._werkzeug_waehlen(text, [d for d in super()._definitionen() if d["name"] in auftrag])
         return wahl if isinstance(wahl, tuple) else None
 
+    def _ki_json(self, system: str, *verlauf: str) -> dict | None:
+        anfrage = {"model": self.c["modell"], "stream": False, self.TOKEN_FELD: 700,
+                   "messages": [{"role": "system", "content": system}, *_abwechselnd(verlauf)],
+                   **(self.c.get("extra") or {})}
+        if self._denk_felder:       # immer ohne Denkphase: Mit ihr dauerte dieser Schritt 1,5 statt 0,4 s (23.12.2026)
+            self._vorlage_setzen(anfrage, **self.OHNE_DENKEN.get("chat_template_kwargs", {}))
+            anfrage.update({k: v for k, v in self.OHNE_DENKEN.items() if k != "chat_template_kwargs" and k not in anfrage})
+        try:
+            r = self.http.post(self.url, json=anfrage)
+            r.raise_for_status()
+            return _json_objekt(r.json()["choices"][0]["message"].get("content") or "")
+        except Exception as e:  # noqa: BLE001
+            log.warning("JSON-Anfrage nicht möglich: %s", e)
+            return None
+
+    def _direkt_schalten(self, text: str) -> list[dict] | None:
+        """Geht es nur ums Schalten, kommt die Absicht gleich aus dem kurzen Prompt, ohne die Runde mit rund 20 Werkzeugen:
+        schneller und bei kleinen Modellen treffsicherer. []: kein Fall dafür. None: klang nach Schalten, die KI sieht aber
+        nichts zu tun („mach das Licht lieber nicht aus“) – dann darf auch kein Aufruf erzwungen werden."""
+        if not schalten.nur_schalten(text) or not self._kennt("smarthome_schalten"):
+            return []
+        aktionen = self.schalt_absicht(text)
+        if not aktionen:
+            return None if aktionen == [] else []
+        return [{"id": "direkt_0", "type": "function", "function": {
+            "name": "smarthome_schalten", "arguments": json.dumps({"satz": text, "aktionen": aktionen}, ensure_ascii=False)}}]
+
     def _kandidaten(self, text: str) -> list[dict]:
         """Kompaktmodus: Werkzeuge, deren Schlagwörter zur Frage passen (ohne die immer dabeistehende Websuche). Antwortet das
         Modell ohne Aufruf, obwohl es welche gibt, prüft die allgemeine Werkzeugwahl, ob eines nötig war."""
@@ -2092,6 +2246,8 @@ class GehirnLokal(GehirnBasis):
         Sonst liest er sie erst bei der ersten echten Frage ein – nach einem Neustart kostete das rund 3 s."""
         t = time.monotonic()
         try:
+            if self._kennt("smarthome_schalten"):      # der kurze Prompt zum Schalten zuerst, der große bleibt der jüngste
+                self.schalt_absicht("Hallo")
             fest, _ = self._system_texte()
             anfrage = {"model": self.c["modell"], "stream": False, "max_tokens": 1,
                        "messages": [self._system_nachricht(fest), {"role": "user", "content": "Hallo"}],
@@ -2117,6 +2273,9 @@ class GehirnLokal(GehirnBasis):
             self._handy_timer = handy_timer
             self._verlauf_vorbereiten()
             self._frage_jetzt = text
+            antwort = self._rueckfrage_beantworten(text, bei_text)
+            if antwort is not None:
+                return antwort
             # Aufträge, die einen Werkzeugaufruf brauchen: bis er kommt, wird Text zurückgehalten (siehe AUFTRAEGE)
             frage = bool(_FRAGE.search(text))
             treffer = [(m.start(), w) for muster, w, bei_frage in AUFTRAEGE
@@ -2152,6 +2311,10 @@ class GehirnLokal(GehirnBasis):
             leer_wiederholt = False
             timer_saetze: list[str] = []   # Ergebnisse der Timer-Werkzeuge, falls das Modell danach schweigt
 
+            direkt = [] if anhang else self._direkt_schalten(text)
+            if direkt is None:
+                direkt, kandidaten = [], []
+                offen = [w for w in offen if "smarthome_schalten" not in w]
             for schritt in range(8):
                 if abbruch.is_set():
                     return "".join(gesamt)
@@ -2163,8 +2326,12 @@ class GehirnLokal(GehirnBasis):
                     if jetzt and not self._jetzt_denken:
                         log.info("Denkphase an (Websuche)")
                     self._jetzt_denken = jetzt
-                ergebnis = self._ein_aufruf([system] + self._verlauf() + runde, bei_text, gesamt, abbruch,
-                                            halten=bool(fehlt) or pruefen)
+                if direkt:
+                    ergebnis, direkt = ("", direkt, ""), []
+                    self._weggelassen, self._verworfen = 0, False
+                else:
+                    ergebnis = self._ein_aufruf([system] + self._verlauf() + runde, bei_text, gesamt, abbruch,
+                                                halten=bool(fehlt) or pruefen)
                 if ergebnis is None:  # abgebrochen
                     return "".join(gesamt)
                 text_teil, aufrufe, gehalten = ergebnis
@@ -2256,9 +2423,9 @@ class GehirnLokal(GehirnBasis):
                             "[Hinweis vom System: Diese Werkzeuge sind schon ausgeführt. Antworte jetzt kurz mit dem "
                             "Ergebnis, ohne Werkzeug.]")})
                         continue
-                    # Mehrere Geräte schalten hängt nicht voneinander ab: zusammen ausführen
+                    # Mehrmals schalten hängt nicht voneinander ab: zusammen ausführen
                     n = 1
-                    while n < len(neu) and all(a["function"]["name"] == "smarthome_steuern" for a in neu[:n + 1]):
+                    while n < len(neu) and all(a["function"]["name"] == "smarthome_schalten" for a in neu[:n + 1]):
                         n += 1
                     self._weggelassen = len(neu) - n
                     aufrufe = neu[:n]
@@ -2277,8 +2444,6 @@ class GehirnLokal(GehirnBasis):
                     except json.JSONDecodeError:
                         ausgabe = "Fehler: Die Argumente waren kein gültiges JSON."
                     else:
-                        if a["function"]["name"] == "smarthome_befehl" and isinstance(argumente.get("befehl"), str):
-                            argumente["befehl"] = befehl_pruefen(text, argumente["befehl"])
                         argumente, fehler = self._aufruf_pruefen(a["function"]["name"], argumente, text,
                                                                  self._verlauf() + runde)
                         ausgabe = fehler or self._ausfuehren(a["function"]["name"], argumente)
@@ -2301,6 +2466,12 @@ class GehirnLokal(GehirnBasis):
                                              "ausgeführt. Ruf sie jetzt noch auf, wenn sie nötig sind.]")
                 if fertig:
                     runde.append({"role": "assistant", "content": "Erledigt."})   # Verlauf vollständig halten
+                    break
+                fester_satz = "" if self._weggelassen else self._schalt_antwort(erledigt)
+                if fester_satz:
+                    gesamt.append(fester_satz)
+                    bei_text(fester_satz)
+                    runde.append({"role": "assistant", "content": fester_satz})
                     break
                 if self._nur_bilder(erledigt):
                     runde.append({"role": "assistant", "content": self._bilder_satz()})
@@ -2533,14 +2704,14 @@ class GehirnLokal(GehirnBasis):
                               "function": {"name": name, "arguments": json.dumps(geprueft, ensure_ascii=False)}})
             if liste:
                 log.info("%d Werkzeugaufruf(e) aus dem Text gelesen", len(liste))
-        # Derselbe Aufruf mehrfach (SmolLM3 schrieb einmal 24 gleiche) wird nur einmal ausgeführt, siehe aufrufe_begrenzen
+        # Derselbe Aufruf mehrfach (SmolLM3 schrieb einmal 24 gleiche) wird nur einmal ausgeführt
         einmal, gesehen = [], set()
         for a in liste:
             schluessel = (a["function"]["name"], a["function"]["arguments"])
             if schluessel not in gesehen:
                 gesehen.add(schluessel)
                 einmal.append(a)
-        begrenzt = aufrufe_begrenzen(einmal)
+        begrenzt = einmal[:MAX_AUFRUFE]
         if len(begrenzt) < len(liste):
             log.warning("%d Werkzeugaufrufe, davon %d verschieden – führe %d aus", len(liste), len(einmal), len(begrenzt))
         self._weggelassen = len(einmal) - len(begrenzt)

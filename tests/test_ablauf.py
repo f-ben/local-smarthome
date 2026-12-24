@@ -303,11 +303,10 @@ def test_werkzeuge_merken_aktion():
     w.aktion_ausgefuehrt = False
     w._ha = lambda *a, **k: {"response": {"response_type": "query_answer",
                                           "speech": {"plain": {"speech": "21 Grad"}}}}
-    w.ausfuehren("smarthome_befehl", {"befehl": "Wie warm ist es?"})
+    w.ausfuehren("smarthome_frage", {"satz": "Wie warm ist es?"})
     assert not w.aktion_ausgefuehrt
-    w._ha = lambda *a, **k: {"response": {"response_type": "action_done",
-                                          "speech": {"plain": {"speech": "Licht an"}}}}
-    w.ausfuehren("smarthome_befehl", {"befehl": "Licht an"})
+    w._ha = lambda *a, **k: [{"entity_id": "light.a", "name": "Decke", "zustand": "off", "bereich": "Büro"}]
+    w.ausfuehren("smarthome_schalten", {"satz": "Licht an", "aktionen": [{"domain": "light", "dienst": "turn_on", "alle": True}]})
     assert w.aktion_ausgefuehrt
 
 

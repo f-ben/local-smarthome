@@ -30,8 +30,8 @@ Die vollständige Liste mit Beschreibungen und Parametern zeigt das Webinterface
 | `musik_steuern` | „Nächstes Lied“, „Das letzte Lied nochmal“, „Pause“, „Lauter“, „Was läuft gerade?“ | Steuern nur mit Bestätigungston; planbar („Musik in 30 Minuten aus“) |
 | `einkaufsliste_hinzufuegen/_entfernen/_anzeigen/_leeren` | „Setz Milch und Eier auf die Einkaufsliste“, „Was steht drauf?“ | HA-To-do-Liste oder lokal |
 | `strom_ueberschuss_pruefen` | „Kann ich jetzt Wäsche waschen?“, „Lohnt sich die Spülmaschine?“, „Wie viel Strom verbrauchen wir gerade?“ | braucht Home Assistant; ohne Gerät nur Bezug/Einspeisung am Netzzähler |
-| `smarthome_befehl` | „Mach das Licht im Wohnzimmer aus“ | geht an HA Assist (Räume, Aliase) |
-| `smarthome_geraete`, `smarthome_steuern` | „Stell das Licht auf 30 % orange“ | direkt, nur erlaubte Domains |
+| `smarthome_schalten` | „Alle Lichter im Bad aus, außer der Spiegellampe“, „Rollos hoch und Kaffeemaschine an“ | fragt bei Heiklem nach; ausgeliefert im **Trockenmodus**, siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md) |
+| `smarthome_frage`, `smarthome_geraete` | „Wie warm ist es im Bad?“, „Welche Lichter sind an?“ | nur nachschauen |
 | `websuche`, `webseite_lesen` | „Wer hat gestern gewonnen?“ | nur lokales Gehirn; Claude sucht selbst. Bei Rezepten kommt das erste lesbare gleich mit, damit die Zutaten stimmen |
 | `bild_suchen` | „Zeig mir ein Bild von einem Hund“ | **nur Handy-App** (der Lautsprecher hat keinen Bildschirm): Bilder erscheinen im Chat |
 | `video_zeigen` | „Zeig mir ein Video, wie man Brot backt“, „Öffne das Video“ | **nur Handy-App und Web-Chat**: Video als Karte, YouTube/Vimeo/Dailymotion direkt abspielbar, Mediatheken öffnen die Seite. Liest der Agent eine Video-Seite, kommt die Karte von selbst |

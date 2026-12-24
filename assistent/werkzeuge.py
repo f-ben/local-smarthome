@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import waehrung
+from . import schalten, waehrung
 
 log = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ def _dauer_text(sekunden: float) -> str:
 
 # Werkzeuge, die etwas verändern – danach hört das Gerät nicht weiter zu
 AKTIONEN = {"timer_stellen", "timer_loeschen", "notiz_merken", "notiz_loeschen",
-            "lautstaerke_setzen", "smarthome_steuern", "aktion_planen",
+            "lautstaerke_setzen", "aktion_planen",
             "einkaufsliste_hinzufuegen", "einkaufsliste_entfernen", "einkaufsliste_leeren",
             "bluetooth_koppeln", "bluetooth_trennen", "ausgabe_waehlen", "box_neu_koppeln",
             "musik_abspielen", "musik_steuern"}
@@ -73,40 +73,20 @@ AKTIONEN = {"timer_stellen", "timer_loeschen", "notiz_merken", "notiz_loeschen",
 DDGS_RESERVE = "brave, mojeek, yahoo, startpage, duckduckgo"
 
 # Was eine geplante Aktion später ausführen darf
-PLANBARE_WERKZEUGE = ("smarthome_befehl", "smarthome_steuern", "lautstaerke_setzen", "musik_steuern",
+PLANBARE_WERKZEUGE = ("smarthome_schalten", "lautstaerke_setzen", "musik_steuern",
                       "musik_abspielen")
 MAX_PLAN_S = 7 * 24 * 3600
 
-# Sätze an Home Assistant Assist: Woran man eine Geräteart erkennt. Assist selbst kennt erlaubte_domains nicht und
-# schaltet sofort – deshalb prüft assist_sperre den Satz vorher. Lieber einmal zu viel sperren: Was erlaubt ist,
-# erreicht das Modell danach noch über smarthome_geraete und smarthome_steuern. („ß“ ist schon zu „ss“ geworden.)
-_TUER = r"\b(haus|wohnungs|eingangs)tür\b"
-_AUF_ZU = r"\b(auf|ab|zu)\s*([.!,]|$|\bund\b)"
-ASSIST_SPERREN = {
-    "lock": ("Schlösser und Türen", re.compile(
-        r"\w*schloss\b|\bschlösser\b|\b(ver|ent|auf|zu)(zu)?riegel\w*|\b(auf|ab|zu)(zu)?schliess\w*"
-        r"|\b(auf|ab|zu)(zu)?sperr\w*|\bentsperr\w*|\bschliess\w*\b.*\b(auf|ab)\s*([.!,]|$|\bund\b)"
-        rf"|\bsperr\w*\b.*{_AUF_ZU}|^(?!.*(licht|lampe|leuchte)).*({_TUER}.*({_AUF_ZU}|öffn)|\b(öffn|mach|schliess)\w*\b.*{_TUER})")),
-    "alarm_control_panel": ("Die Alarmanlage", re.compile(r"\balarm(anlage|system)\w*|\b(un)?scharf\b")),
-    "climate": ("Heizung und Klima", re.compile(
-        r"heizung|\bheiz\w*|\w*thermostat\w*|\bklimaanlage|\d\s*(grad\b|°)|\btemperatur\b.*\bauf\b")),
-    "cover": ("Rollos und Tore", re.compile(
-        r"\w*rollos?\b|roll?l(aden|äden)|jalousie|markise|raffstore|garagentor|\bvorh[aä]ng")),
-    "valve": ("Ventile", re.compile(r"ventile?\b|\bwasserhahn")),
-    "vacuum": ("Der Saugroboter", re.compile(r"saugroboter|staubsauger")),
-    "automation": ("Automatisierungen", re.compile(r"\bautomati(on|sierung)")),
-    "light": ("Lampen", re.compile(r"licht(er|es)?\b|lampen?\b|leuchten?\b")),
-    "fan": ("Ventilatoren", re.compile(r"ventilator|\w*lüfter\b")),
-    "scene": ("Szenen", re.compile(r"\bszenen?\b")),
-}
-# Gerätearten, deren eigene Namen („Haustür“, „Kellertor“) zusätzlich gesperrt sind, wenn die Art nicht erlaubt ist
-_NAMEN_SPERREN = ("lock", "alarm_control_panel", "valve", "siren")
+# Nur solche Sätze gehen an Assist: Es kennt erlaubte_domains nicht und schaltet sofort („Schließ die Haustür auf“)
 _NUR_NACHSCHAUEN = re.compile(r"^\s*(ist|sind|wie|was|welche\w*|wo|wann|steht|stehen|hat|haben|läuft|laufen|brennt|brennen)\b"
                               r"(?!.*(\bund\b|[.?!]\s*\w))", re.IGNORECASE)
-# Damit ließe sich in "daten" ein anderes Ziel unterschieben als das geprüfte
-_ZIEL_FELDER = ("entity_id", "device_id", "area_id", "floor_id", "label_id")
-_ENTITY = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
+# Trockenmodus: Diese POST-Aufrufe lesen nur
+_NUR_LESEN = re.compile(r"/api/template|/api/services/(todo/get_items|weather/get_forecasts)\?return_response")
 NAHE_TAGE = {0: "heute, ", 1: "morgen, ", 2: "übermorgen, "}
+
+
+class Trockenmodus(ValueError):
+    """Dieser Aufruf hätte in Home Assistant etwas geändert."""
 
 
 class Werkzeuge:
@@ -433,7 +413,8 @@ class Werkzeuge:
                             "properties": {
                                 "werkzeug": {"type": "string", "enum": planbar},
                                 "eingabe": {"type": "object", "description": "Parameter für das Werkzeug, "
-                                            "z. B. {\"befehl\": \"Schalte das Licht im Büro an\"}"},
+                                            "bei smarthome_schalten {\"satz\": \"…\"}: der Auftrag als "
+                                            "ganzer Satz mit Gerät und Raum, ohne die Zeit"},
                             },
                             "required": ["werkzeug", "eingabe"],
                         },
@@ -446,26 +427,22 @@ class Werkzeuge:
         if self.ha_aktiv:
             domains = ", ".join(self.cfg["homeassistant"]["erlaubte_domains"])
             d += [
+                self._schalt_definition(),
                 {
-                    "name": "smarthome_befehl",
-                    "description": "Gibt Home Assistant einen einfachen, klaren Sprachbefehl auf Deutsch, so wie man "
-                                   "ihn zu Home Assistant Assist sagen würde. Home Assistant kennt dabei Räume (Bereiche), "
-                                   "Aliase und nur die für Sprachassistenten freigegebenen Geräte. Beispiele: "
-                                   "'Schalte das Licht im Wohnzimmer aus', 'Dimme das Licht in der Küche auf 30 Prozent', "
-                                   "'Stelle die Heizung im Bad auf 21 Grad', 'Öffne die Rollos im Schlafzimmer', "
-                                   "'Wie warm ist es im Büro?', 'Aktiviere die Szene Kino'. "
-                                   "Erste Wahl für Smart-Home-Wünsche. Pro Aufruf eine Aktion; zerlege vage Wünsche "
-                                   "('mach es gemütlich') in mehrere klare Befehle.",
+                    "name": "smarthome_frage",
+                    "description": "Fragt Home Assistant nach einem Zustand im Haus, mit einem kurzen deutschen Satz: "
+                                   "Temperaturen, ob etwas an oder offen ist. Nur zum Nachschauen, geschaltet wird mit "
+                                   "smarthome_schalten.",
                     "input_schema": {
                         "type": "object",
-                        "properties": {"befehl": {"type": "string"}},
-                        "required": ["befehl"],
+                        "properties": {"satz": {"type": "string", "description": "Eine Frage mit Gerät oder Raum: Ist …? Wie warm …? Welche …?"}},
+                        "required": ["satz"],
                     },
                 },
                 {
                     "name": "smarthome_geraete",
                     "description": "Listet Smart-Home-Geräte aus Home Assistant mit Raum und Zustand. Nutze es, wenn "
-                                   "smarthome_befehl nicht klappt, für genaue Werte oder um entity_ids zu finden. "
+                                   "smarthome_frage keine Antwort weiß oder jemand wissen will, was es gibt oder was an ist. "
                                    f"Mögliche Domains: {domains}.",
                     "input_schema": {
                         "type": "object",
@@ -476,32 +453,30 @@ class Werkzeuge:
                         },
                     },
                 },
-                {
-                    "name": "smarthome_steuern",
-                    "description": "Ruft direkt einen Home-Assistant-Dienst auf, z. B. light.turn_on mit "
-                                   "{\"brightness_pct\": 40, \"color_name\": \"orange\"}. Für Feinheiten, die "
-                                   "smarthome_befehl nicht kann, und für Ausnahmen („alle außer …“). entity_id vorher mit "
-                                   "smarthome_geraete holen; mehrere Geräte in einem Aufruf zusammen angeben.",
-                    "input_schema": {
-                        "type": "object",
-                        "properties": {
-                            "domain": {"type": "string"},
-                            "dienst": {"type": "string", "description": "z. B. turn_on, turn_off, toggle, set_temperature"},
-                            "entity_id": {"type": "array", "items": {"type": "string"},
-                                          "description": "ein oder mehrere Geräte derselben Domain"},
-                            "daten": {"type": "object", "description": "Zusätzliche Parameter"},
-                        },
-                        "required": ["domain", "dienst", "entity_id"],
-                    },
-                },
             ]
         return d
+
+    def _schalt_definition(self) -> dict:
+        """Das Modell sagt nur, was gewollt ist, als ganzen Satz. In Aktionen übersetzt ihn ein eigener, kurzer KI-Schritt
+        (GehirnBasis.schalt_absicht), Geräte sucht und prüft das Programm (schalten.py)."""
+        return {
+            "name": "smarthome_schalten",
+            "description": "Schaltet oder verstellt etwas im Haus: Licht, Steckdosen, Geräte, Rollos, Heizung, Szenen. Übergib den "
+                           "Auftrag als einen ganzen deutschen Satz mit allen Geräten, Räumen, Werten und Ausnahmen, so wie er "
+                           "gesagt wurde. Bezieht er sich auf etwas von vorher, setz Gerät und Raum ein. Ein Aufruf reicht, auch "
+                           "für mehrere Geräte. Geräte musst du nicht vorher suchen.",
+            "input_schema": {
+                "type": "object",
+                "properties": {"satz": {"type": "string", "description": "Der ganze Auftrag"}},
+                "required": ["satz"],
+            },
+        }
 
     # ------------------------------------------------------------ Ausführen
 
     def ausfuehren(self, name: str, eingabe: dict) -> str:
         ergebnis = self._aufrufen(name, eingabe, roh=True)
-        if name in AKTIONEN or (name == "smarthome_befehl" and isinstance(ergebnis, dict)
+        if name in AKTIONEN or (name == "smarthome_schalten" and isinstance(ergebnis, dict)
                                 and ergebnis.get("typ") == "action_done"):
             self.aktion_ausgefuehrt = True
         return ergebnis if isinstance(ergebnis, str) else json.dumps(ergebnis, ensure_ascii=False)
@@ -566,6 +541,8 @@ class Werkzeuge:
             log.info("  %s %s → %s", a["werkzeug"], a.get("eingabe"), ergebnis)
             if _fehlgeschlagen(ergebnis):
                 fehler.append(ergebnis)
+            elif '"typ": "trocken"' in ergebnis:
+                nachricht = json.loads(ergebnis)["sagen"]
         if fehler:
             self.ansage(f"Die geplante Aktion {name} hat nicht geklappt.")
         elif nachricht:
@@ -582,14 +559,17 @@ class Werkzeuge:
                 return f"Werkzeug '{w}' kann nicht geplant werden. Erlaubt: {erlaubt}."
             if not isinstance(a.get("eingabe"), dict):
                 return f"Für {w} fehlen die Parameter ('eingabe')."
-            if w == "smarthome_befehl" and (sperre := self.assist_sperre(str(a["eingabe"].get("befehl") or ""))):
-                return f"Nicht geplant: {sperre}"
-            # „erinner mich um 18 Uhr an den Müll“: Nemotron E4B plante smarthome_befehl ohne Befehl (22.12.2026)
+            # „erinner mich um 18 Uhr an den Müll“: Nemotron E4B plante das Schalten ohne Auftrag (22.12.2026)
             pflicht = next((d["input_schema"].get("required") or [] for d in self.definitionen() if d["name"] == w), [])
             fehlt = [k for k in pflicht if a["eingabe"].get(k) in (None, "", [])]
             if fehlt:
                 return (f"Nicht geplant: Für {w} fehlt {', '.join(fehlt)}. Für Wecker und Erinnerungen "
                         "nimm timer_stellen.")
+            if w == "smarthome_schalten":
+                try:    # jetzt schon prüfen: Um 22 Uhr hört niemand mehr, dass es das Gerät nicht gibt
+                    self.schalt_plan(a["eingabe"].get("aktionen"), str(a["eingabe"]["satz"]))
+                except schalten.SchaltFehler as e:
+                    return f"Nicht geplant: {e}"
         jetzt = datetime.now(self.zone)
         if uhrzeit and sekunden is None:
             try:
@@ -1365,7 +1345,12 @@ class Werkzeuge:
     # Home Assistant ----------------------------------------------------
 
     def _ha(self, methode: str, pfad: str, **kwargs):
+        """Jeder Zugriff auf Home Assistant geht hier durch – deshalb sitzt auch die Sperre des Trockenmodus hier."""
         ha = self.cfg["homeassistant"]
+        if ha.get("trockenmodus", True) and methode.upper() != "GET" and not _NUR_LESEN.fullmatch(pfad) \
+                and not (pfad == "/api/conversation/process" and self._nur_frage((kwargs.get("json") or {}).get("text") or "")):
+            log.warning("Trockenmodus: %s %s nicht gesendet: %s", methode, pfad, kwargs.get("json"))
+            raise Trockenmodus("Trockenmodus: An Home Assistant wird nichts geändert (homeassistant.trockenmodus).")
         r = self.ha_http.request(
             methode, ha["url"].rstrip("/") + pfad,
             headers={"Authorization": f"Bearer {ha['token']}"}, **kwargs,
@@ -1377,46 +1362,101 @@ class Werkzeuge:
                                         request=r.request, response=r)
         return r.json() if "json" in r.headers.get("content-type", "") else r.text
 
-    def _gesperrte_namen(self) -> list[str]:
-        """Namen von Schlössern, Alarmanlagen … die nicht erlaubt sind (10 Minuten gemerkt)."""
-        arten = [d for d in _NAMEN_SPERREN if d not in self.cfg["homeassistant"]["erlaubte_domains"]]
-        stand, namen = getattr(self, "_sperrnamen", (None, []))
-        if not arten or (stand is not None and time.monotonic() - stand < 600):
-            return namen if arten else []
-        vorlage = "{{ states | selectattr('domain', 'in', DOMAINS) | map(attribute='name') | list | to_json }}"
-        try:
-            daten = self._ha("POST", "/api/template", json={"template": vorlage.replace("DOMAINS", json.dumps(arten))})
-            daten = json.loads(daten) if isinstance(daten, str) else daten
-            namen = [n for n in daten if isinstance(n, str) and len(n) > 3]
-        except Exception as e:  # noqa: BLE001  – dann schützen noch die Wörter aus ASSIST_SPERREN
-            log.warning("Namen gesperrter Geräte nicht abrufbar: %s", e)
-        self._sperrnamen = (time.monotonic(), namen)
-        return namen
+    @staticmethod
+    def _nur_frage(satz) -> bool:
+        return bool(_NUR_NACHSCHAUEN.search(str(satz))) and not schalten.schaltsatz(str(satz))
 
-    def assist_sperre(self, befehl: str) -> str | None:
-        """Grund, warum dieser Satz nicht an Assist gehen darf (Geräteart nicht in erlaubte_domains), sonst None.
-        Nachschauen („Ist die Haustür zu?“) bleibt erlaubt. Zweitnamen (Aliase) aus HA sind hier nicht bekannt."""
-        if _NUR_NACHSCHAUEN.search(befehl):
-            return None
-        satz = " ".join(befehl.lower().replace("ß", "ss").split())
-        erlaubt = self.cfg["homeassistant"]["erlaubte_domains"]
-        was = next((text for art, (text, muster) in ASSIST_SPERREN.items()
-                    if art not in erlaubt and muster.search(satz)), None)
-        if not was and not re.search(r"licht|lampe|leuchte", satz):
-            was = next((f"„{n}“" for n in self._gesperrte_namen()
-                        if re.search(rf"\b{re.escape(n.lower().replace('ß', 'ss'))}\b", satz)), None)
-        if not was:
-            return None
-        log.warning("Befehl %r nicht an Home Assistant geschickt: %s nicht in erlaubte_domains", befehl, was)
-        return f"{was} – per Sprache nicht freigegeben (homeassistant.erlaubte_domains)."
+    # ------------------------------------------------ Schalten: Absicht der KI → prüfen → ausführen (schalten.py)
 
-    def _w_smarthome_befehl(self, befehl: str) -> dict:
+    _SCHALT_TEMPLATE = (
+        "{%- set ns = namespace(l=[]) -%}"
+        "{%- for s in states if s.domain in DOMAINS -%}"
+        "{%- set ns.l = ns.l + [{'entity_id': s.entity_id, 'name': s.name, 'zustand': s.state, "
+        "'bereich': area_name(s.entity_id) or '', 'etage': floor_name(area_id(s.entity_id) or '') or '', "
+        "'klasse': s.attributes.device_class | default('', true), "
+        "'mitglieder': s.attributes.entity_id | default([], true) | list}] -%}"
+        "{%- endfor -%}{{ ns.l | to_json }}"
+    )
+
+    def schalt_arten(self) -> list[str]:
+        return schalten.erlaubte_arten(self.cfg["homeassistant"]["erlaubte_domains"])
+
+    def schaltgeraete(self) -> list[dict]:
+        """Alle schaltbaren Geräte mit Raum, Etage und Gruppenmitgliedern. Immer frisch: Zustand und Namen zählen."""
+        daten = self._ha("POST", "/api/template", json={
+            "template": self._SCHALT_TEMPLATE.replace("DOMAINS", json.dumps(self.schalt_arten()))})
+        daten = json.loads(daten) if isinstance(daten, str) else daten
+        geraete = [g for g in daten if isinstance(g, dict) and g.get("entity_id")] if isinstance(daten, list) else []
+        self._raeume = (time.monotonic(), schalten.raumliste(geraete))
+        return geraete
+
+    def raeume(self) -> list[str]:
+        """Räume mit schaltbaren Geräten, für den Prompt (10 Minuten gemerkt). Ohne Home Assistant: leer."""
+        stand, liste = getattr(self, "_raeume", (None, []))
+        if stand is None or time.monotonic() - stand > 600:
+            try:
+                self.schaltgeraete()
+            except Exception as e:  # noqa: BLE001 – ohne Raumliste geht es auch, nur etwas ungenauer
+                log.warning("Raumliste nicht abrufbar: %s", e)
+                self._raeume = (time.monotonic(), liste)
+        return self._raeume[1]
+
+    def schalt_plan(self, aktionen, satz: str = "", auswahl=None) -> schalten.Plan:
         ha = self.cfg["homeassistant"]
-        sperre = self.assist_sperre(befehl)
-        if sperre:
-            return {"typ": "error", "fehler": f"Nicht ausgeführt: {sperre}"}
+        schalten.gesagt_pruefen(satz, aktionen)
+        return schalten.planen(aktionen, self.schaltgeraete(), self.schalt_arten(), satz, auswahl,
+                               rueckfrage_ab=int(ha.get("rueckfrage_ab", 8) or 0),
+                               rueckfrage_arten=ha.get("rueckfrage_arten") or [])
+
+    def smarthome_schalten(self, aktionen, satz: str = "", auswahl=None, bestaetigt: bool = False) -> tuple[dict, schalten.Plan | None]:
+        """→ (Ergebnis, Plan). "typ": action_done · rueckfrage (Plan aufheben, nach „Ja“ schalt_ausfuehren) · trocken ·
+        error. Steht "sagen" dabei, ist das die fertige Antwort; ohne "sagen" soll das Modell es neu versuchen."""
+        try:
+            plan = self.schalt_plan(aktionen, satz, auswahl)
+        except schalten.SchaltFehler as e:
+            log.info("Schalten abgelehnt: %s – Absicht: %s", e, json.dumps(aktionen, ensure_ascii=False))
+            return {"typ": "error", "fehler": f"{e} Es wurde nichts geschaltet.", **({"sagen": str(e)} if e.endgueltig else {})}, None
+        except Exception as e:  # noqa: BLE001 – vor allem: Home Assistant antwortet nicht
+            log.warning("Geräteliste nicht abrufbar: %s", e)
+            return {"typ": "error", "fehler": str(e), "sagen": "Ich erreiche Home Assistant gerade nicht."}, None
+        log.info("Schalten %s: %r → %s → %s%s", plan.id, satz, json.dumps(aktionen, ensure_ascii=False),
+                 "; ".join(f"{s.domain}.{s.dienst} {s.werte or ''} {', '.join(s.ids)}" for s in plan.schritte),
+                 " (erst nachfragen)" if plan.frage else "")
+        if plan.frage and not bestaetigt:
+            return {"typ": "rueckfrage", "id": plan.id, "sagen": plan.frage,
+                    "geraete": [plan.namen[e] for e in plan.betroffen]}, plan
+        return self.schalt_ausfuehren(plan), plan
+
+    def schalt_ausfuehren(self, plan: schalten.Plan) -> dict:
+        namen = [plan.namen[e] for e in plan.betroffen]
+        if self.cfg["homeassistant"].get("trockenmodus", True):
+            log.info("Schalten %s: Trockenmodus, nichts gesendet", plan.id)
+            return {"typ": "trocken", "id": plan.id, "sagen": f"Trockenmodus: Ich würde jetzt {plan.text()}.", "geraete": namen}
+        fertig = 0
+        try:
+            for s in plan.schritte:
+                self._ha("POST", f"/api/services/{s.domain}/{s.dienst}", json={**s.werte, "entity_id": s.ids})
+                fertig += 1
+        except Exception as e:  # noqa: BLE001
+            log.warning("Schalten %s: nach %d von %d Aufrufen fehlgeschlagen: %s", plan.id, fertig, len(plan.schritte), e)
+            return {"typ": "error", "id": plan.id, "fehler": str(e),
+                    "sagen": ("Das hat nur zum Teil geklappt" if fertig else "Das hat nicht geklappt") + ", Home Assistant meldet einen Fehler."}
+        log.info("Schalten %s: erledigt", plan.id)
+        return {"typ": "action_done", "id": plan.id, "erfolgreich": namen}
+
+    def _w_smarthome_schalten(self, aktionen=None, satz: str = "") -> dict:
+        """Ohne Gehirn, also für geplante Aktionen: Nachfragen kann dann niemand mehr beantworten."""
+        if not aktionen:
+            return {"typ": "error", "fehler": f"Auftrag nicht verstanden: {satz}. Es wurde nichts geschaltet."}
+        return self.smarthome_schalten(aktionen, satz, bestaetigt=True)[0]
+
+    def _w_smarthome_frage(self, satz: str) -> dict:
+        ha = self.cfg["homeassistant"]
+        if not self._nur_frage(satz):
+            return {"typ": "error", "fehler": "smarthome_frage nimmt nur Fragen wie „Wie warm ist es im Bad?“. Zum Schalten nimm "
+                                              "smarthome_schalten mit demselben Satz."}
         antwort = self._ha("POST", "/api/conversation/process", json={
-            "text": befehl, "language": ha.get("sprache", "de"), "agent_id": ha.get("assist_agent"),
+            "text": satz, "language": ha.get("sprache", "de"), "agent_id": ha.get("assist_agent"),
         })
         r = antwort.get("response", {})
         ergebnis = {
@@ -1479,53 +1519,13 @@ class Werkzeuge:
                     f"Bereiche: {', '.join(bereiche) or 'keine angelegt'}.")
         return treffer
 
-    def _zustand(self, entity_id: str) -> str | None:
-        """Zustand eines Geräts, None = gibt es nicht."""
-        try:
-            d = self._ha("GET", f"/api/states/{entity_id}")
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code == 404:
-                return None
-            raise
-        return str(d.get("state", "")) if isinstance(d, dict) else ""
-
-    def _w_smarthome_steuern(self, domain: str, dienst: str, entity_id: str | list[str],
-                             daten: dict | None = None) -> str:
-        if domain not in self.cfg["homeassistant"]["erlaubte_domains"]:
-            return f"Domain '{domain}' ist nicht freigegeben."
-        if not re.fullmatch(r"[a-z0-9_]+", str(dienst)):
-            return f"Fehler: Den Dienst '{dienst}' gibt es nicht."
-        roh = entity_id.split(",") if isinstance(entity_id, str) else entity_id or []
-        ids = list(dict.fromkeys(str(x).strip() for x in roh if str(x).strip()))
-        # Home Assistant übergeht unbekannte und fremde Kennungen still und meldet trotzdem Erfolg (23.12.2026: für
-        # light.gibt_es_nicht kam der Bestätigungston). Deshalb vorher nachsehen; passt eine nicht, wird nichts geschaltet.
-        if not ids or ids == ["all"]:
-            return "Fehler: Nenn die Geräte einzeln (entity_id aus smarthome_geraete). Nichts geschaltet."
-        fremd = [e for e in ids if not _ENTITY.fullmatch(e) or e.split(".")[0] != domain]
-        if fremd:
-            return f"Fehler: {', '.join(fremd)} gehört nicht zu {domain}. Nichts geschaltet."
-        zustand = {e: self._zustand(e) for e in ids}
-        unbekannt = [e for e, z in zustand.items() if z is None]
-        if unbekannt:
-            return (f"Fehler: {', '.join(unbekannt)} gibt es nicht. Hol die entity_id mit smarthome_geraete. "
-                    "Nichts geschaltet.")
-        weg = [e for e, z in zustand.items() if z == "unavailable"]
-        ziele = [e for e in ids if e not in weg]
-        if not ziele:
-            return f"Fehler: {', '.join(weg)} ist gerade nicht erreichbar. Nichts geschaltet."
-        nutzlast = {**{k: v for k, v in (daten or {}).items() if k not in _ZIEL_FELDER},
-                    "entity_id": ziele[0] if len(ziele) == 1 else ziele}
-        self._ha("POST", f"/api/services/{domain}/{dienst}", json=nutzlast)
-        return (f"{domain}.{dienst} für {', '.join(ziele)} ausgeführt."
-                + (f" Nicht erreichbar: {', '.join(weg)}" if weg else ""))
-
     def ha_testen(self) -> str:
         """Für --test-ha: Verbindung, Anzahl Geräte, Bereiche, ein Assist-Test."""
         zeilen = [f"API: {self._ha('GET', '/api/').get('message')}"]
         geraete = self._alle_geraete()
         bereiche = sorted({g.get("bereich", "") for g in geraete} - {""})
         zeilen.append(f"{len(geraete)} Geräte in den erlaubten Domains, Bereiche: {', '.join(bereiche) or 'keine'}")
-        test = self._w_smarthome_befehl("Wie spät ist es?")
+        test = self._w_smarthome_frage("Wie spät ist es?")
         zeilen.append(f"Assist antwortet: {test.get('antwort_von_home_assistant') or test}")
         return "\n".join(zeilen)
 
@@ -1565,7 +1565,7 @@ def _zeitraum(wert) -> str | None:
 
 
 def _fehlgeschlagen(ergebnis: str) -> bool:
-    """Erkennt Fehler in Werkzeug-Ergebnissen (Text oder JSON von smarthome_befehl)."""
+    """Erkennt Fehler in Werkzeug-Ergebnissen (Text oder JSON der smarthome-Werkzeuge)."""
     text = ergebnis.strip()
     if text.startswith(("Fehler", "Unbekanntes Werkzeug", "Domain '")):
         return True
@@ -1578,7 +1578,7 @@ def _fehlgeschlagen(ergebnis: str) -> bool:
 
 # Werkzeuge rund ums Schalten (und Musik steuern). Alles andere (Wetter, Timer …) hat eine Antwort, die gesprochen
 # werden muss.
-SMARTHOME_WERKZEUGE = ("smarthome_befehl", "smarthome_steuern", "smarthome_geraete", "musik_steuern")
+SMARTHOME_WERKZEUGE = ("smarthome_schalten", "smarthome_frage", "smarthome_geraete", "musik_steuern")
 
 
 def ha_erledigt(name: str, ergebnis: str) -> bool:
@@ -1587,16 +1587,13 @@ def ha_erledigt(name: str, ergebnis: str) -> bool:
         from .musik import ERLEDIGT
 
         return str(ergebnis).startswith(ERLEDIGT)
-    if name not in ("smarthome_befehl", "smarthome_steuern") or _fehlgeschlagen(ergebnis):
+    if name != "smarthome_schalten" or _fehlgeschlagen(ergebnis):
         return False
-    if name == "smarthome_steuern":
-        return ergebnis.endswith("ausgeführt.")
     try:
         d = json.loads(ergebnis)
     except ValueError:
         return False
-    # "erfolgreich" nennt die geschalteten Geräte. Fehlt es (z. B. bei "Wie spät ist es?"), ist die Antwort
-    # selbst die Information und muss gesprochen werden.
+    # Rückfrage und Trockenmodus haben etwas zu sagen, da reicht kein Ton
     return isinstance(d, dict) and d.get("typ") == "action_done" and bool(d.get("erfolgreich"))
 
 
@@ -1662,7 +1659,7 @@ BEREICHE = {
     "Ton & Bluetooth": ("lautstaerke_setzen", "ausgabe_waehlen", "ausgaben_zeigen", "box_neu_koppeln",
                         "bluetooth_koppeln", "bluetooth_geraete", "bluetooth_trennen"),
     "Musik": ("musik_abspielen", "musik_steuern"),
-    "Smart Home & Strom": ("smarthome_befehl", "smarthome_geraete", "smarthome_steuern", "strom_ueberschuss_pruefen"),
+    "Smart Home & Strom": ("smarthome_schalten", "smarthome_frage", "smarthome_geraete", "strom_ueberschuss_pruefen"),
 }
 
 # Warum ein Werkzeug fehlt – was in config.yaml/.env dafür nötig ist
@@ -1675,9 +1672,9 @@ BEDINGUNGEN = {
     "webseite_lesen": "websuche.anbieter (entfällt, wenn Claude selbst im Netz sucht)",
     "musik_abspielen": "Musiksammlung (musik.freigabe)", "musik_steuern": "Musiksammlung (musik.freigabe)",
     "strom_ueberschuss_pruefen": "Home Assistant (homeassistant.url + HA_TOKEN)",
-    "smarthome_befehl": "Home Assistant (homeassistant.url + HA_TOKEN)",
+    "smarthome_schalten": "Home Assistant (homeassistant.url + HA_TOKEN)",
+    "smarthome_frage": "Home Assistant (homeassistant.url + HA_TOKEN)",
     "smarthome_geraete": "Home Assistant (homeassistant.url + HA_TOKEN)",
-    "smarthome_steuern": "Home Assistant (homeassistant.url + HA_TOKEN)",
     "bild_suchen": "websuche.anbieter",
     "web_search": "gehirn: claude und claude.websuche: true",
 }
@@ -1741,7 +1738,7 @@ def werkzeug_uebersicht(cfg: dict) -> dict:
             "aktiv": n in aktiv_namen,
             "bedingung": "" if n in aktiv_namen else BEDINGUNGEN.get(n, ""),
             "hinweis": d.get("_hinweis", ""),
-            "schaltet": n in AKTIONEN,
+            "schaltet": n in AKTIONEN or n == "smarthome_schalten",
             "planbar": n in PLANBARE_WERKZEUGE,
         })
     liste.sort(key=lambda e: reihenfolge.index(e["name"]) if e["name"] in reihenfolge else len(reihenfolge))

@@ -340,7 +340,7 @@ def test_hauptprogramm_stoppwort_haelt_musik_an(tmp_path):
 def test_systemprompt_musik_nicht_an_home_assistant(tmp_path):
     from assistent.gehirn import MUSIK_HINWEIS
 
-    assert '"musik_steuern", nie "smarthome_befehl"' in MUSIK_HINWEIS and "einzelnes \"Stopp\"" in MUSIK_HINWEIS
+    assert '"musik_steuern", nie "smarthome_schalten"' in MUSIK_HINWEIS and "einzelnes \"Stopp\"" in MUSIK_HINWEIS
 
 
 # ---------------------------------------------------------------- Fälle aus dem Log vom 19.12.2026

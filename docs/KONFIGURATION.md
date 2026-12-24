@@ -196,6 +196,13 @@ Android-App, siehe [ANDROID_APP.md](ANDROID_APP.md). Koppeln im Webinterface unt
 
 Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 
+`homeassistant.trockenmodus` (Standard `true`): Home Assistant nur lesen und ansagen, was geschaltet würde. Erst `false` schaltet
+wirklich. Sperrt auch die Einkaufsliste in Home Assistant und die Schalter in der App.
+
+`homeassistant.rueckfrage_ab` (Standard 8): ab so vielen Geräten kommt erst „Soll ich wirklich …?“, 0 = nie wegen der Anzahl.
+`homeassistant.rueckfrage_arten` (Standard `[climate]`): Gerätearten, bei denen immer nachgefragt wird. Mehr dazu in
+[HOME_ASSISTANT.md](HOME_ASSISTANT.md).
+
 `homeassistant.bestaetigung` (Standard `ton`): nach erfolgreichem Schalten nur ein kurzer Ton, `sprache` = gesprochene
 Bestätigung. Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 

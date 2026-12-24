@@ -17,7 +17,7 @@ daneben in `../wohnzimmer-assistent`, läuft auf dem Pi und funktioniert gut.
 - **Sprachdienste:** eigene Namen, Pfade und Ports (`local-smarthome-spracherkennung` 8190, `local-smarthome-sprachausgabe`
   8191, SearXNG 8988). Bens heutiger Sprachserver (192.168.1.186, Ports 8090/8091) gehört zum heutigen Assistenten:
   mitbenutzen ja, nichts daran ändern.
-- **Am echten Home Assistant nur lesen**, bis Ben das Schalten ausdrücklich freigibt.
+- **Am echten Home Assistant nur lesen**, bis Ben das Schalten ausdrücklich freigibt: `homeassistant.trockenmodus` bleibt `true`.
 - Kopiert vom Stand `6df5682` des heutigen Assistenten (24.12.2026). Plan: `docs/PLAN_SCHALTEN.md`; nach jedem Schritt
   anhalten und Ben entscheiden lassen.
 
@@ -27,7 +27,8 @@ daneben in `../wohnzimmer-assistent`, läuft auf dem Pi und funktioniert gut.
 python -m pytest -q                       # alle Tests, ohne Hardware (~145, ca. 1 min)
 python -m pytest -q tests/test_lokal.py   # einzelne Datei
 python -m assistent --text                # Gehirn + Werkzeuge im Terminal (braucht config.yaml/.env)
-python -m assistent.pruefstand            # feste Testfragen ans echte Modell (schaltet wirklich!)
+python -m assistent.pruefstand            # feste Testfragen ans echte Modell (schaltet wirklich, wenn trockenmodus aus ist!)
+python tests/messen_schalten.py           # Schalten mit echtem Modell gegen ein nachgebautes Haus (schaltet nichts Echtes)
 ```
 
 Setup am PC: `pip install -r requirements.txt -r requirements-dev.txt && pip install --no-deps openwakeword==0.6.0`.

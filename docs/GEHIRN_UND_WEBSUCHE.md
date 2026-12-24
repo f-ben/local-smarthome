@@ -49,7 +49,7 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   `name{schluessel: wert}`. Jeder solche Aufruf wird gegen das Schema des Werkzeugs geprüft (unbekannte Felder weg,
   Typen angeglichen); passt er nicht, wird er nicht ausgeführt. Nichts davon wird vorgelesen, ebenso wenig nachgeplapperte Hinweise
   wie „[Stand jetzt …]“, „Ergebnis von websuche“, eine Zeile nur mit „### Ergebnis“ oder eine Marke `**tool_call**`. Gleiche Aufrufe in einer Antwort laufen nur einmal
-  (höchstens 6, `smarthome_steuern` bis 40). Bleiben Aufrufe übrig, gibt es keinen Bestätigungston, und das Modell macht
+  (höchstens 6). Bleiben Aufrufe übrig, gibt es keinen Bestätigungston, und das Modell macht
   weiter; vorher gingen bei „alles Licht aus außer …“ nur 6 von 13 Lampen aus (23.12.2026).
 - **Platzhalter statt Adressen:** Schreibt ein kleines Modell „findest du hier: [verlinke die URL]“ oder „Hier ist der
   Auszug: [auszug vom Rezept]“, setzt `platzhalter_fuellen` am Ende die echte Adresse bzw. den Auszug aus den
@@ -57,12 +57,15 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   App und Webinterface zeigen am Ende diese Fassung (Ereignis `fertig`), auch der Verlauf bekommt sie. Log:
   `Platzhalter in der Antwort ersetzt`.
 - **Ein Werkzeug pro Runde** (nur Kompaktmodus): Schreibt ein kleines Modell mehrere Aufrufe in eine Antwort, läuft
-  nur der erste (mehrere `smarthome_steuern` laufen zusammen); danach sieht es das Ergebnis und entscheidet neu. Aufrufe, die in dieser Frage schon liefen, werden
+  nur der erste (mehrere `smarthome_schalten` laufen zusammen); danach sieht es das Ergebnis und entscheidet neu. Aufrufe, die in dieser Frage schon liefen, werden
   übersprungen; wiederholt es nur noch Altes, wird es einmal gebeten zu antworten, sonst ist Schluss. Ein 3B-Modell schrieb
   bei „Musik aus, such ein Rezept für Apfelkuchen und setz alles auf die Einkaufsliste“ 19 Aufrufe auf einmal – das
   Rezept suchte es nie, die Liste füllte es mit Erfundenem. Mehrstufige Aufgaben bleiben für so kleine Modelle schwer;
   so bekommen sie wenigstens nach jedem Schritt das Ergebnis zu sehen. Große Modelle rufen weiter mehrere Werkzeuge in
   einer Runde auf.
+- **Schalten geht einen kurzen Weg** (`_direkt_schalten`): Handelt der Satz nur vom Schalten, fragt der Assistent gleich mit dem
+  kleinen `SCHALT_PROMPT` nach JSON, ohne Denkphase und ohne Werkzeugliste. Mit Nemotron E4B 0,3 statt 0,6 s bei gleicher
+  oder besserer Trefferquote (24.12.2026). Alles andere, auch „in 10 Minuten“ oder „und spiel Musik“, geht den normalen Weg.
 - **Uhrzeiten rechnet das Programm** (`timer_zeit_pruefen`, `timerliste.sekunden_bis`): „Wecker auf 7 Uhr“ geht als
   `uhrzeit` ans Werkzeug. Nemotron E4B rechnete die Sekunden selbst aus und traf 7 Uhr in 12 Versuchen nie; auch
   „Viertelstunde“ (15 statt 900 Sekunden) kommt jetzt aus dem Satz. Sagt das Modell nach dem Timer nichts, wird das

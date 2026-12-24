@@ -14,5 +14,14 @@ def _werkzeuge_nativ(monkeypatch, request):
     monkeypatch.setattr(GehirnLokal, "_werkzeuge_pruefen", lambda self: "nativ")
 
 
+@pytest.fixture(autouse=True)
+def _echt_schalten(monkeypatch):
+    """Ausgeliefert ist der Trockenmodus an. Die Tests prüfen das Schalten gegen Attrappen; test_schalten_ablauf.py stellt
+    ihn für seine eigenen Tests wieder ein."""
+    from assistent.config import STANDARD
+
+    monkeypatch.setitem(STANDARD["homeassistant"], "trockenmodus", False)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "werkzeuge_pruefen: echte Prüfung, ob der Server Werkzeuge versteht")

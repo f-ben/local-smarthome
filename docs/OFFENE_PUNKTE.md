@@ -13,7 +13,7 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
   Rückleitungs-Regeln von Spotify den Umweg „Adresse aus dem Browser ins Webinterface kopieren“.
 - **4.** Verwendete Bibliotheken und Werkzeuge auf kommerzielle Nutzbarkeit prüfen (Lizenzen).
 - **5.** Home Assistant absichern, sodass z. B. die Heizung nicht per Sprache gesteuert werden kann. *Teilweise
-  (23.12.2026): `climate` aus `homeassistant.erlaubte_domains` nehmen sperrt jetzt auch Sätze an Assist
+  (23.12.2026): `climate` aus `homeassistant.erlaubte_domains` nehmen sperrt sie ganz
   ([HOME_ASSISTANT.md](HOME_ASSISTANT.md)).*
 - **26.** Anhänge in der App (umgesetzt am 20.12.2026, `docs/ANDROID_APP.md`): **auf dem Gerät noch nicht ausprobiert** –
   weder die Dateiauswahl noch Vollbild/„Öffnen mit“ noch ein echtes Foto an `Qwen4-35B-NVFP4`. Zu prüfen: versteht

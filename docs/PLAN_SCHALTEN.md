@@ -1,7 +1,8 @@
 # Plan: Schalten über Home Assistant in Version 2
 
-Stand: 24.12.2026. Schritt 1 (eigenes Projekt) ist angelegt, vom neuen Schalten ist noch nichts umgesetzt. „Heute“ meint den
-Vorgänger, der jetzt auf dem Pi läuft und an dem sich nichts ändert. Grundlage ist der Vorschlag in
+Stand: 24.12.2026. **Schritte 1 bis 6 sind umgesetzt**, der Trockenmodus ist an. Offen sind Schritt 7 (echt schalten) und 8 (Pi);
+beides entscheidet Ben. Wie es jetzt funktioniert, steht in [HOME_ASSISTANT.md](HOME_ASSISTANT.md). „Heute“ meint den Vorgänger,
+der auf dem Pi läuft und an dem sich nichts ändert. Grundlage ist der Vorschlag in
 [GEPLANTER_ABLAUF_FUER_VERSION2.md](../GEPLANTER_ABLAUF_FUER_VERSION2.md), verglichen mit dem heutigen Code und mit
 echten Modellen gemessen (Home Assistant war dabei nachgebaut).
 
@@ -55,7 +56,36 @@ je 60 Durchgängen (Denkphase: 20):
 - Prompt und Namenssuche wurden an denselben Sätzen verbessert, an denen gemessen wurde.
 - Bei den Aufräumregeln kamen von Ornith 5 leere Antworten; ob Modell oder Regeln schuld waren, ist offen.
 
+## Messung der fertigen Umsetzung, 24.12.2026
+
+Nachgebautes Haus mit den Eigenheiten des echten (Gruppen, Abkürzungen, Tippfehler, Geräte ohne Raum), 81 Sätze in drei Teilen,
+ganzer Ablauf mit allen Werkzeugen. Die 30 Sätze „frisch“ standen fest, bevor der Prompt und das Programm fertig waren. Hier zählt
+der **erste** Lauf, „sauber“ wie oben:
+
+| Modell | Version 2 | Heutiger Assistent |
+|---|---|---|
+| Nemotron-3.5-Bolt-E4B | **56/60** · 0,3 s | 11/30 · 0,6 s |
+| gemma-4-E4B | **28/30** · 0,2 s | nicht gemessen |
+| Ornith-1.5-9B | **25/30** · 0,3 s | nicht gemessen |
+| Qwen4-35B | nicht gemessen, Server war aus | nicht gemessen |
+
+- Danach wurden auch die Fehler aus „frisch“ behoben (Nemotron jetzt 29/30, die 51 übrigen Sätze alle richtig). Diese Zahlen sind
+  zu schön: Prompt und Programm kennen die Sätze nun.
+- **Der Vergleich ist hart zum heutigen Assistenten:** Der schickt Sätze an Assist, und Assist war hier nur einfach nachgebaut. Das
+  echte versteht mehr, etwa Zweitnamen. Die Richtung stimmt, der Abstand ist im echten Haus vermutlich kleiner.
+- **Prompt:** Nemotron, 15 Übungssätze, je zweimal: ohne Beispiele 29/30, mit Beispielen und leeren Feldern 27/30, mit
+  Beispielen ohne leere Felder 30/30. Ein Muster mit `"alle": false` schrieb das Modell einfach ab.
+- **Am meisten brachte die Prüfung gegen den gesprochenen Satz.** Ornith vergaß oft den Gerätenamen und schaltete dann den ganzen
+  Raum (27/36). Mit Prüfung und einem zweiten Versuch waren es 34/36; die übrigen beiden schalten nichts, statt falsch zu schalten.
+- Ohne den kurzen Weg: 77/81 statt 80/81 und doppelt so lang.
+- Mit der echten Geräteliste (nur gelesen, Trockenmodus) wurden 9 Beispiele durchgespielt.
+
+Nachmessen: `python tests/messen_schalten.py` (schaltet nichts Echtes).
+
 ## Das neue Werkzeug `smarthome_schalten`
+
+Umgesetzt mit einer Änderung: Das Modell übergibt dem Werkzeug nur den ganzen Satz. Das JSON unten entsteht in einem eigenen
+kurzen KI-Schritt. So bleibt die Werkzeugliste klein, und der Prompt zum Schalten steht an einer Stelle.
 
 ```json
 {"aktionen": [{"domain": "light", "dienst": "turn_off", "bereiche": ["Badezimmer"],
@@ -77,14 +107,14 @@ je 60 Durchgängen (Denkphase: 20):
 4. **Prüfen:** nur Geräte aus der eigenen Kandidatenliste, erlaubte Dienste je Geräteart, Wertgrenzen (z. B. Heizung). Passt
    etwas nicht, wird nichts geschaltet.
 5. **Richtung prüfen:** „auf/zu“ und „an/aus“ gegen den gesprochenen Satz, auch bei mehreren Aktionen. Heute gibt es das nur
-   für an/aus bei einer einzelnen Aktion (`befehl_pruefen`).
+   für an/aus bei einer einzelnen Aktion (dort `befehl_pruefen`).
 6. **`request_id`** vergeben und im Log durch alle Schritte mitführen.
 7. **Schalten** in einem Aufruf je Dienst, danach Bestätigungston wie heute.
 
 **Nachfragen** nur bei vielen Geräten, Heizung oder Toren. SEND je Gerät taugt nicht für Sprache. Nach der Rückfrage muss das
 Mikrofon einmal offen bleiben, auch bei `nachfrage_modus: aus`. In der App lässt sich die Geräteliste anzeigen.
 
-**Assist bleibt Ersatzweg** für Szenen und Zustandsfragen, mit der Sperre aus `erlaubte_domains`.
+**Assist beantwortet nur noch Fragen.** Szenen gehen über `smarthome_schalten`.
 
 ## Vorher in Home Assistant
 
@@ -107,4 +137,4 @@ Schritt wird angehalten; Ben entscheidet, ob es weitergeht.
 | 7. Echt schalten | vom PC aus, zuerst nur ein Raum, erst nach Bens Freigabe | es einige Tage fehlerfrei lief |
 | 8. Pi | ob und wann, entscheidet Ben; am besten zweite SD-Karte oder zweiter Pi | – |
 
-Für Ornith gilt: Mit dem besseren Prompt spricht nichts gegen die Mischform, das muss Schritt 5 aber noch bestätigen.
+Ornith taugt mit den Prüfungen zum Schalten, Nemotron und gemma sind aber besser.

@@ -13,7 +13,7 @@ from assistent.werkzeuge import Werkzeuge, _zeitraum
 
 from .test_lokal import Attrappe, _aufrufe, _sse, _text
 
-NAMEN = {"smarthome_befehl", "websuche", "einkaufsliste_hinzufuegen", "timer_stellen"}
+NAMEN = {"smarthome_schalten", "websuche", "einkaufsliste_hinzufuegen", "timer_stellen"}
 
 
 @pytest.fixture
@@ -36,13 +36,21 @@ def _gehirn(cfg, antworten, modell=None, werkzeuge=None, ha=False):
     if ha:
         cfg["homeassistant"] = dict(cfg["homeassistant"], url="http://ha.invalid", token="t")
     w = Werkzeuge(cfg, ansage=lambda t: None)
+    g = GehirnLokal(cfg, w)
     if ha:
-        def ha_antwort(methode, pfad, json=None, **_):
-            befehle.append(json["text"])
-            return {"response": {"response_type": "action_done", "data": {"success": [{"name": "Büro"}]},
-                                 "speech": {"plain": {"speech": "Licht eingeschaltet"}}}}
-        w._ha = ha_antwort
-    return GehirnLokal(cfg, w), api, w, befehle
+        nur_werkzeug(g, befehle)
+    return g, api, w, befehle
+
+
+def nur_werkzeug(g, saetze, ergebnis=None):
+    """Hier geht es um den Weg bis zum Werkzeugaufruf. Was smarthome_schalten daraus macht, prüft test_schalten_ablauf.py."""
+    def schalten(aktionen, satz="", auswahl=None):
+        saetze.append(satz)
+        return ergebnis or {"typ": "action_done", "erfolgreich": ["Büro"]}, None
+    g._direkt_schalten = lambda text: []
+    g.schalt_absicht = lambda satz, *a: [{"domain": "light", "dienst": "", "ausser": ["x"] if "außer" in satz else []}]
+    g.werkzeuge.smarthome_schalten = schalten
+    g.werkzeuge.raeume = lambda: []
 
 
 def _json(obj) -> bytes:
@@ -78,7 +86,7 @@ def test_filter_laesst_normalen_text_und_kleiner_zeichen_durch():
 def test_filter_verschluckt_nachgeahmte_ergebnisse_und_hinweise():
     raus, _ = _filtern("<tool_response>\n{\"treffer\": []}\n</tool_response>\n",
                        "[Stand jetzt, nicht Teil der Frage: 11:33 Uhr.]\n",
-                       "Ergebnis von smarthome_befehl: erledigt\n", "Das Licht ist aus.")
+                       "Ergebnis von smarthome_schalten: erledigt\n", "Das Licht ist aus.")
     assert raus.strip() == "Das Licht ist aus."
 
 
@@ -341,24 +349,33 @@ def test_einkaufsliste_notweg_ohne_link_wunsch_haengt_keinen_an(cfg):
     assert "https://a.de" not in api.anfragen[2]["messages"][-1]["content"]
 
 
-def test_abgeschriebenes_beispiel_wird_nicht_ausgefuehrt(cfg):
+def _mit_beispiel(w, monkeypatch):
+    """Die echte Beschreibung enthält seit Version 2 kein Beispiel mehr; der Schutz gilt für alle Werkzeuge."""
+    d = w._schalt_definition()
+    d["description"] += " Beispiel: Dimme das Licht in der Küche auf 30 Prozent"
+    monkeypatch.setattr(w, "_schalt_definition", lambda: d)
+
+
+def test_abgeschriebenes_beispiel_wird_nicht_ausgefuehrt(cfg, monkeypatch):
     # SmolLM3 schickte bei „Licht im Büro auf 50 %“ das Beispiel aus der Beschreibung – die Küche ging auf 30 %.
     # Gilt für alle Modelle, auch bei echten (nativen) Werkzeugaufrufen.
-    g, api, _, befehle = _gehirn(cfg, [
-        _aufrufe(("smarthome_befehl", {"befehl": "Dimme das Licht in der Küche auf 30 Prozent"})),
-        _aufrufe(("smarthome_befehl", {"befehl": "Stell das Licht im Büro auf 50 Prozent"})),
+    g, api, w, befehle = _gehirn(cfg, [
+        _aufrufe(("smarthome_schalten", {"satz": "Dimme das Licht in der Küche auf 30 Prozent"})),
+        _aufrufe(("smarthome_schalten", {"satz": "Stell das Licht im Büro auf 50 Prozent"})),
         _text("Erledigt."),
     ], ha=True)
+    _mit_beispiel(w, monkeypatch)
     g.fragen("stell das Licht im Büro auf 50 %", lambda t: None)
     assert befehle == ["Stell das Licht im Büro auf 50 Prozent"]
     rueckmeldung = next(m["content"] for m in api.anfragen[1]["messages"] if m["role"] == "tool")
     assert "Beispiel" in rueckmeldung and "Büro auf 50 %" in rueckmeldung
 
 
-def test_beispiel_selbst_gesagt_wird_ausgefuehrt(cfg):
-    g, _, _, befehle = _gehirn(cfg, [
-        _aufrufe(("smarthome_befehl", {"befehl": "Dimme das Licht in der Küche auf 30 Prozent"})), _text("Ok.")],
+def test_beispiel_selbst_gesagt_wird_ausgefuehrt(cfg, monkeypatch):
+    g, _, w, befehle = _gehirn(cfg, [
+        _aufrufe(("smarthome_schalten", {"satz": "Dimme das Licht in der Küche auf 30 Prozent"})), _text("Ok.")],
         ha=True)
+    _mit_beispiel(w, monkeypatch)
     g.fragen("Dimme das Licht in der Küche auf 30 Prozent", lambda t: None)
     assert befehle == ["Dimme das Licht in der Küche auf 30 Prozent"]
 
@@ -415,7 +432,7 @@ def test_ohne_notweg_ehrlich_statt_erfunden(cfg):
     ("Setz Milch auf die Einkaufsliste", "einkaufsliste_hinzufuegen"),
     ("Was steht auf der Einkaufsliste?", None),
     ("Lies mir die Einkaufsliste vor", None),
-    ("Licht im Büro aus", "smarthome_befehl"),
+    ("Licht im Büro aus", "smarthome_schalten"),
     ("Ist das Licht im Büro an?", None),
 ])
 def test_welche_saetze_auftraege_sind(satz, auftrag):
@@ -448,12 +465,12 @@ def test_kompakt_fuer_kleine_modelle_kurz_und_werkzeuge(cfg, filter_an):
     """Kurzer Prompt, aber alle Werkzeuge; nur mit lokal.werkzeug_filter die, deren Schlagwort passt."""
     assert cfg["lokal"]["werkzeug_filter"] is False      # Standard
     cfg["lokal"]["werkzeug_filter"] = filter_an
-    g, api, _, _ = _gehirn(cfg, [_aufrufe(("smarthome_befehl", {"befehl": "Licht im Büro an"}))], modell="unsloth/SmolLM3-3B-128K-GGUF", ha=True)
+    g, api, _, _ = _gehirn(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Licht im Büro an"}))], modell="unsloth/SmolLM3-3B-128K-GGUF", ha=True)
     assert g.kompakt()
     g.fragen("Licht im Büro an", lambda t: None)
     a = api.anfragen[0]
     namen = {t["function"]["name"] for t in a["tools"]}
-    assert "smarthome_befehl" in namen
+    assert "smarthome_schalten" in namen
     assert ("timer_stellen" in namen) is (not filter_an) and "bluetooth_koppeln" not in namen   # kein Bluetooth hier
     # Auftrag: nur der Minimalprompt, ohne „[Stand jetzt …]“ (SmolLM3: 12 von 12 statt 2 von 12, 19.12.2026)
     assert a["messages"][0]["content"].startswith("Du bist ein Sprachassistent im Wohnzimmer. Antworte kurz auf Deutsch.")
@@ -465,13 +482,13 @@ def test_kompakt_plauderei_behaelt_kurzen_prompt_mit_stand(cfg):
     g.fragen("Wie geht es dir?", lambda t: None)
     a = api.anfragen[0]
     system = a["messages"][0]["content"]
-    assert "smarthome_befehl" in system and "Etwa 55 Euro" not in system and len(system) < 1500
+    assert "smarthome_schalten" in system and "Etwa 55 Euro" not in system and len(system) < 1500
     assert "[Stand jetzt" in a["messages"][-1]["content"]
 
 
 def test_grosses_modell_bleibt_wie_bisher(cfg):
     # Qwen4: voller Systemprompt, alle Werkzeuge – der Kompaktmodus darf hier nichts ändern
-    g, api, _, _ = _gehirn(cfg, [_aufrufe(("smarthome_befehl", {"befehl": "Licht im Büro an"}))], modell="Qwen4-35B-NVFP4", ha=True)
+    g, api, _, _ = _gehirn(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Licht im Büro an"}))], modell="Qwen4-35B-NVFP4", ha=True)
     assert not g.kompakt()
     g.fragen("Licht im Büro an", lambda t: None)
     a = api.anfragen[0]
@@ -487,12 +504,12 @@ def test_kompakt_einstellbar(cfg, wert, erwartet):
 
 
 def test_kompakt_folgefrage_behaelt_benutzte_werkzeuge(cfg):
-    g, api, _, _ = _gehirn(cfg, [_aufrufe(("smarthome_befehl", {"befehl": "Licht im Büro an"})), _text("Gut."),
+    g, api, _, _ = _gehirn(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Licht im Büro an"})), _text("Gut."),
                                  _text("Okay.")], modell="SmolLM3-3B", ha=True)
     g.cfg["homeassistant"]["bestaetigung"] = "sprache"
     g.fragen("Licht im Büro an", lambda t: None)
     g.fragen("Und wieder zurück", lambda t: None)
-    assert "smarthome_befehl" in {t["function"]["name"] for t in api.anfragen[-1]["tools"]}
+    assert "smarthome_schalten" in {t["function"]["name"] for t in api.anfragen[-1]["tools"]}
 
 
 # ---------------------------------------------------------------- kleine Helfer
@@ -513,33 +530,14 @@ def test_suchbegriffe_aus_dem_satz():
 def test_pruefstand_schreibt_aufrufe_und_antwort_mit(cfg):
     from assistent.pruefstand import pruefen
 
-    g, api, w, befehle = _gehirn(cfg, [_aufrufe(("smarthome_befehl", {"befehl": "Licht im Büro an"})),
+    g, api, w, befehle = _gehirn(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Licht im Büro an"})),
                                        _text("Acht Beine.")], ha=True)
     zeilen = []
     an, einfach = pruefen(g, ["an", "einfach"], zeilen.append)
-    assert an["quittung"] and an["aufrufe"][0][0] == "smarthome_befehl" and befehle == ["Licht im Büro an"]
+    assert an["quittung"] and an["aufrufe"][0][0] == "smarthome_schalten" and befehle == ["Licht im Büro an"]
     assert einfach["antwort"] == "Acht Beine." and not einfach["aufrufe"]
     assert any("(nur Bestätigungston)" in z for z in zeilen)
     assert g._ausfuehren.__func__ is GehirnLokal._ausfuehren   # wieder wie vorher
-
-
-@pytest.mark.parametrize("frage, befehl, erwartet", [
-    ("Licht im Büro aus", "Schalte das Licht im Büro an", "Licht im Büro aus"),   # LFM 2.5, Dezember 2026
-    ("Licht im Büro an", "Schalte das Licht im Büro an", "Schalte das Licht im Büro an"),
-    ("Mach das Büro an und die Küche aus", "Schalte die Küche an", "Schalte die Küche an"),  # mehrteilig: nicht raten
-    ("Dimm das Büro auf 30 Prozent", "Dimme das Licht im Büro auf 30 Prozent", "Dimme das Licht im Büro auf 30 Prozent"),
-])
-def test_befehl_mit_falscher_richtung_wird_korrigiert(frage, befehl, erwartet):
-    from assistent.gehirn import befehl_pruefen
-
-    assert befehl_pruefen(frage, befehl) == erwartet
-
-
-def test_falsche_richtung_im_ablauf(cfg):
-    g, api, _, befehle = _gehirn(cfg, [_aufrufe(("smarthome_befehl", {"befehl": "Schalte das Licht im Büro an"}))],
-                                 ha=True)
-    g.fragen("Licht im Büro aus", lambda t: None)
-    assert befehle == ["Licht im Büro aus"]
 
 
 def test_artikel_aus_verschiedenen_antworten():

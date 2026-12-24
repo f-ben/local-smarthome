@@ -1,0 +1,171 @@
+"""Schalten in Version 2, Programmteil ohne KI: Namen auflösen, Gruppen, Ausnahmen, prüfen (assistent/schalten.py)."""
+from __future__ import annotations
+
+import pytest
+
+from assistent import schalten
+from assistent.schalten import SchaltFehler, auswahl_lesen, ist_ja, ist_nein, nur_schalten, planen, schalt_prompt, schaltsatz
+
+from .haus_nachbau import NAMEN, NEU, UEBEN, Haus
+
+ERLAUBT = ["light", "switch", "cover", "climate", "fan", "media_player", "scene", "script", "sensor"]
+AUS, AN, ZU, HOCH = "turn_off", "turn_on", "close_cover", "open_cover"
+
+
+def A(domain, dienst, bereiche=(), geraete=(), alle=False, ausser=(), **werte):
+    return {"domain": domain, "dienst": dienst, "bereiche": list(bereiche), "geraete": list(geraete), "alle": alle,
+            "ausser": list(ausser), "werte": werte}
+
+
+# Satz → was eine gute KI liefern soll. Namen so wie gesagt, nicht wie im Haus.
+IDEAL = {
+    "Licht im Büro aus": [A("light", AUS, ["Büro"], alle=True)],
+    "Mach das Licht im Flur an": [A("light", AN, ["Flur"], alle=True)],
+    "Dimme die Stehlampe auf 30 Prozent": [A("light", AN, geraete=["Stehlampe"], brightness_pct=30)],
+    "Schalte die Kaffeemaschine aus": [A("switch", AUS, geraete=["Kaffeemaschine"])],
+    "Mach die Rollos im Wohnzimmer zu": [A("cover", ZU, ["Wohnzimmer"], alle=True)],
+    "Stell die Heizung im Bad auf 21 Grad": [A("climate", "set_temperature", ["Bad"], alle=True, temperature=21)],
+    "Schalte im Badezimmer alle Lampen aus, aber lass die kleine Spiegellampe an.":
+        [A("light", AUS, ["Badezimmer"], alle=True, ausser=["kleine Spiegellampe"])],
+    "Mach im Wohnzimmer alle Lichter aus außer der Stehlampe": [A("light", AUS, ["Wohnzimmer"], alle=True, ausser=["Stehlampe"])],
+    "Mach alle Lichter im ganzen Haus aus, nur im Büro nicht": [A("light", AUS, alle=True, ausser=["Büro"])],
+    "Mach im Schlafzimmer das Licht aus, aber lass die linke Nachttischlampe an":
+        [A("light", AUS, ["Schlafzimmer"], alle=True, ausser=["linke Nachttischlampe"])],
+    "Mach das Licht im Flur und in der Küche aus": [A("light", AUS, ["Flur", "Küche"], alle=True)],
+    "Schalte im Wohnzimmer die Stehlampe und den Weihnachtsbaum aus": [A("light", AUS, ["Wohnzimmer"], ["Stehlampe", "Weihnachtsbaum"])],
+    "Licht im Bad aus und im Büro an": [A("light", AUS, ["Badezimmer"], alle=True), A("light", AN, ["Büro"], alle=True)],
+    "Kaffeemaschine und Küchenlicht aus": [A("switch", AUS, geraete=["Kaffeemaschine"]), A("light", AUS, geraete=["Küchenlicht"])],
+    "Mach in der Küche das Licht an": [A("light", AN, ["Küche"], alle=True)],
+    "Rollo im Bad runter": [A("cover", ZU, ["Badezimmer"], ["Rollo"])],
+    "Fernseher aus": [A("media_player", AUS, geraete=["Fernseher"])],
+    "Mach mal den Ventilator an": [A("fan", AN, geraete=["Ventilator"])],
+    "Schalt den PC im Büro aus": [A("switch", AUS, ["Büro"], ["PC"])],
+    "Licht im Esszimmer auf 40 Prozent": [A("light", AN, ["Esszimmer"], alle=True, brightness_pct=40)],
+    "Öffne die Rollläden im Schlafzimmer": [A("cover", HOCH, ["Schlafzimmer"], alle=True)],
+    "Knips die Schreibtischlampe aus": [A("light", AUS, geraete=["Schreibtischlampe"])],
+    "Aktiviere die Szene Entspannen im Wohnzimmer": [A("scene", AN, ["Wohnzimmer"], ["Entspannen"])],
+    "Spülmaschine ausschalten": [A("switch", AUS, geraete=["Spülmaschine"])],
+    "Fahr das Rollo im Gästeklo hoch": [A("cover", HOCH, ["Gästeklo"], alle=True)],
+    "Mach die Rollos in der Küche halb zu": [A("cover", "set_cover_position", ["Küche"], alle=True, position=50)],
+    "Schalte den Gartenbrunnen ein": [A("switch", AN, geraete=["Gartenbrunnen"])],
+    "Mach das Wohnzimmerlicht blau": [A("light", AN, ["Wohnzimmer"], alle=True, color_name="blau")],
+    "Mach die Deckenlampe im Wohnzimmer aus": [A("light", AUS, ["Wohnzimmer"], ["Deckenlampe"])],
+    "Schalte die Sofalampen aus": [A("light", AUS, geraete=["Sofalampen"])],
+    "Mach das linke Rollo im Wohnzimmer zu": [A("cover", ZU, ["Wohnzimmer"], ["linkes Rollo"])],
+    "Das hintere Licht oben im Flur bitte aus": [A("light", AUS, ["Flur oben"], ["hinteres Licht"])],
+    "Schalte die rechte Lampe über dem Esstisch aus": [A("light", AUS, geraete=["rechte Lampe über dem Esstisch"])],
+    "Mach im Wohnzimmer das Licht aus, bloß die Sofalampen nicht": [A("light", AUS, ["Wohnzimmer"], alle=True, ausser=["Sofalampen"])],
+    "Alle Rollos im Obergeschoss runter, außer im Bad": [A("cover", ZU, ["Obergeschoss"], alle=True, ausser=["Badezimmer"])],
+    "Im Büro soll nur die Schreibtischlampe an bleiben, den Rest vom Licht ausmachen":
+        [A("light", AUS, ["Büro"], alle=True, ausser=["Schreibtischlampe"])],
+    "Alles Licht im Haus aus bis auf die Stehlampe": [A("light", AUS, alle=True, ausser=["Stehlampe"])],
+    "Schließ die Rollos im Wohnzimmer, aber das mittlere soll offen bleiben":
+        [A("cover", ZU, ["Wohnzimmer"], alle=True, ausser=["das mittlere"])],
+    "Im Bad Licht aus, aber der Spiegel bleibt an": [A("light", AUS, ["Badezimmer"], alle=True, ausser=["Spiegel"])],
+    "Mach das Licht im Schlafzimmer aus und die Rollos runter":
+        [A("light", AUS, ["Schlafzimmer"], alle=True), A("cover", ZU, ["Schlafzimmer"], alle=True)],
+    "Fernseher und Weihnachtsbaum aus": [A("switch", AUS, geraete=["Fernseher", "Weihnachtsbaum"])],
+    "Licht in beiden Kinderzimmern aus": [A("light", AUS, ["Kinderzimmer 1", "Kinderzimmer 2"], alle=True)],
+    "Rollos in Küche und Büro hoch": [A("cover", HOCH, ["Küche", "Büro"], alle=True)],
+    "Mach im Bad das Licht aus und stell es im Flur auf 20 Prozent":
+        [A("light", AUS, ["Bad"], alle=True), A("light", AN, ["Flur"], alle=True, brightness_pct=20)],
+    "Stehlampe an, Deckenlampe im Wohnzimmer aus": [A("light", AN, geraete=["Stehlampe"]), A("light", AUS, ["Wohnzimmer"], ["Deckenlampe"])],
+    "Mach alle Rollos zu": [A("cover", ZU, alle=True)],
+    "Mach das Garagentor auf": [A("cover", HOCH, geraete=["Garagentor"])],
+}
+FRAGT_DIE_KI = {"Schalte die rechte Lampe über dem Esstisch aus": ["light.deckeessrechts"]}    # „Esstisch“ steht in keinem Namen
+
+
+def plane(haus, aktionen, satz="", auswahl=None, **kw):
+    return planen(aktionen, haus.geraete(), ERLAUBT, satz, auswahl, **kw)
+
+
+def ausfuehren(haus, plan):
+    for s in plan.schritte:
+        haus.dienst(s.domain, s.dienst, {**s.werte, "entity_id": s.ids})
+
+
+@pytest.mark.parametrize("gruppe, satz, erwartet", [f for f in UEBEN + NEU if f[1] in IDEAL], ids=lambda x: x if isinstance(x, str) else "")
+def test_jeder_satz_schaltet_genau_die_richtigen_geraete(gruppe, satz, erwartet):
+    haus, gefragt = Haus(erwartet), []
+
+    def auswahl(wunsch, kandidaten):
+        gefragt.append(wunsch)
+        return FRAGT_DIE_KI.get(satz, [])
+    plan = plane(haus, IDEAL[satz], satz, auswahl)
+    assert bool(plan.frage) == ("?" in erwartet), plan.frage
+    assert bool(gefragt) == (satz in FRAGT_DIE_KI), gefragt
+    ausfuehren(haus, plan)
+    assert haus.ergebnis(erwartet) == (True, True), {e: z for e, z in haus.stand.items() if z != haus.anfang[e]}
+
+
+def test_ideal_deckt_alle_schaltsaetze_ab():
+    assert {s for _, s, e in UEBEN + NEU if e} == set(IDEAL)
+
+
+# ---------------------------------------------------------------- Fehler der Modelle, die das Programm abfängt (24.12.2026)
+
+@pytest.mark.parametrize("satz, aktion, grund", [
+    ("Mach die Deckenlampe im Wohnzimmer aus", A("light", AUS, ["Wohnzimmer"], alle=True), "Deckenlampe"),         # Ornith
+    ("Mach das linke Rollo im Wohnzimmer zu", A("cover", ZU, ["Wohnzimmer"], alle=True), "linke"),                 # Ornith
+    ("Schalte die Stehlampe aus", A("light", AUS, alle=True), "Stehlampe"),       # heißt im Haus „WoZi Stehpampe“
+    ("Mach die Rollos in der Küche zu", A("cover", "set_cover_position", ["Küche"], alle=True, position=50), "kein Wert"),
+    ("Licht im Büro aus", A("light", AUS, ["Badezimmer"], alle=True), "kommt in"),
+    ("Mach unten alle Rollos zu", A("cover", ZU, alle=True), "Etage"),
+])
+def test_erfundenes_und_vergessenes_wird_abgelehnt_und_neu_versucht(satz, aktion, grund):
+    with pytest.raises(SchaltFehler, match=grund) as e:
+        plane(Haus(), [aktion], satz)
+    assert not e.value.endgueltig
+
+
+@pytest.mark.parametrize("satz, aktion", [
+    ("Mach die Deckenlampe im Wohnzimmer aus", A("light", AUS, ["Wohnzimmer"], alle=True, ausser=["Deckenlampe"])),
+    ("Mach im Wohnzimmer das Licht aus, bloß die Stehlampe nicht", A("light", AUS, ["Wohnzimmer"], alle=True)),
+    ("Mach das Licht im Büro an", A("light", AUS, ["Büro"], alle=True)),
+])
+def test_gegen_den_gesprochenen_satz(satz, aktion):
+    with pytest.raises(SchaltFehler):
+        schalten.gesagt_pruefen(satz, [aktion])
+
+
+@pytest.mark.parametrize("satz, bleibt", [
+    ("Lass das Licht im Wohnzimmer ruhig an", True), ("Mach das Licht im Bad lieber nicht aus", True),
+    ("Lass die Rollos im Bad runter", False), ("Mach das Licht im Bad an, aber nicht zu hell", False),
+])
+def test_was_bleiben_soll_wie_es_ist(satz, bleibt):
+    aktion = A("cover", ZU, ["Bad"], alle=True) if "Rollos" in satz else A("light", AN, ["Bad"], alle=True)
+    if bleibt:
+        with pytest.raises(SchaltFehler, match="Okay, ich schalte nichts"):
+            schalten.gesagt_pruefen(satz, [aktion])
+    else:
+        schalten.gesagt_pruefen(satz, [aktion])
+
+
+def test_verschriebener_name_wird_zurueckgeholt():
+    plan = plane(Haus(), [A("light", AUS, geraete=["Sopalampen"])], "Schalte die Sofalampen aus")      # Nemotron
+    assert plan.betroffen == ["light.sofa1", "light.sofa2"]
+
+
+def test_fernseher_aus_trifft_nicht_jeden_lautsprecher():
+    plan = plane(Haus(), [A("media_player", AUS, alle=True)], "Fernseher aus")
+    assert [s.ids for s in plan.schritte] == [["switch.tasmota_1"]]
+
+
+def test_etage_statt_aufgezaehlter_raeume():
+    satz = "Alle Rollos im Obergeschoss runter, außer im Bad"
+    plan = plane(Haus(), [A("cover", ZU, ["Flur oben", "Badezimmer", "Schlafzimmer"], alle=True, ausser=["Badezimmer"])], satz)
+    assert plan.betroffen == plane(Haus(), IDEAL[satz], satz).betroffen
+
+
+def test_raumliste_nennt_die_etage():
+    assert "Obergeschoss" in schalten.raumliste(Haus().geraete()) and "Büro" in schalten.raumliste(Haus().geraete())
+
+
+def test_genauer_name_geht_vor_aehnlichem_in_der_erwarteten_geraeteart():
+    fire = {"entity_id": "media_player.fire", "name": "Fire TV", "zustand": "on", "bereich": "", "etage": "", "klasse": "",
+            "mitglieder": []}
+    plan = planen([A("media_player", AUS, geraete=["Fernseher"])], [*Haus().geraete(), fire], ERLAUBT, "Fernseher aus")
+    assert plan.betroffen == ["switch.tasmota_1"]
+    plan = planen([A("media_player", AUS, geraete=["Fire TV"])], [*Haus().geraete(), fire], ERLAUBT, "Fire TV aus")
+    assert plan.betroffen == ["media_player.fire"]

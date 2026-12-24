@@ -122,6 +122,7 @@ class Assistent:
     letzte_frage = ""
     letzte_antwort = ""
     letzte_zeit = 0.0
+    _rueckfrage = False        # wartet auf Ja oder Nein (siehe GehirnBasis.rueckfrage_offen)
     _musik_pausieren = False
     _mit_wakeword = False      # begann das laufende Gespräch mit dem Wake Word (nicht Nachfrage, nicht App)?
     _vorab = None              # Spracherkennung, die schon in der Sprechpause läuft (hoeren.VorabErkennung)
@@ -238,6 +239,8 @@ class Assistent:
             self.mikro.leeren()
             self._ton(audio.ton_nachfrage)
             timeout, ignorieren, mindest = self.cfg["aufnahme"]["nachfrage_s"], 2, 3
+            if self._rueckfrage:
+                timeout = max(float(timeout), 6.0)
         else:
             self._ton(audio.ton_zuhoeren)
             timeout, ignorieren, mindest = self.cfg["aufnahme"]["start_timeout_s"], 4, 1
@@ -317,7 +320,7 @@ class Assistent:
     def _durchgang(self, pcm: np.ndarray, abbruch: threading.Event, vorab=None):
         from .sprechen import SatzSplitter
 
-        self.nachfrage_erlaubt = False
+        self.nachfrage_erlaubt = self._rueckfrage = False
         self.leds.setzen("denken")
         messung = {"start": time.monotonic(), "stille_s": float(self.cfg["aufnahme"]["stille_ende_ms"]) / 1000}
         self._messung = messung
@@ -349,6 +352,7 @@ class Assistent:
         log.info("Du: %s", text)
         self.letzte_frage, self.letzte_antwort, self.letzte_zeit = text, "", time.time()
         if STOPPWOERTER.match(text.strip()):
+            getattr(self.gehirn, "rueckfrage_verwerfen", lambda: None)()
             self._stoppwort_musik(text)
             self._ton(audio.ton_ende)
             return
@@ -384,7 +388,9 @@ class Assistent:
                 self.nachfrage_erlaubt = modus == "immer"
                 return
             self.letzte_antwort = antwort.strip()
-            self.nachfrage_erlaubt = nachfrage_noetig(
+            # „Soll ich wirklich 18 Rollos schließen?“: Das Ja braucht kein Wake Word, auch bei nachfrage_modus: aus
+            self._rueckfrage = bool(getattr(self.gehirn, "rueckfrage_offen", False))
+            self.nachfrage_erlaubt = self._rueckfrage or nachfrage_noetig(
                 antwort, modus, bool(werkzeuge is not None and werkzeuge.aktion_ausgefuehrt))
         except Exception as e:  # noqa: BLE001
             from .gehirn import ServerFehler
@@ -523,7 +529,7 @@ class Assistent:
             if self.zustand == "arbeiten":
                 fertig = self.arbeiter is None or not self.arbeiter.is_alive()
                 if fertig and not self.stimme.beschaeftigt():
-                    if self.nachfrage_erlaubt and self.cfg["aufnahme"]["nachfrage_s"] > 0 \
+                    if self.nachfrage_erlaubt and (self.cfg["aufnahme"]["nachfrage_s"] > 0 or self._rueckfrage) \
                             and not self.abbruch.is_set():
                         self._zuhoeren(nachfrage=True)
                     else:

@@ -87,7 +87,7 @@ Mikrofon ─► Wake Word (openWakeWord, lokal) ─► Aufnahme bis zur Pause (W
 ## Was er kann
 
 - **Frei reden** – Fragen, Erklärungen, Rückfragen, kurzes Gesprächsgedächtnis (5 Minuten)
-- **Home Assistant** – Licht, Rollos, Heizung, Szenen … über HA Assist (kennt Räume und Aliase) oder direkt
+- **Home Assistant** – Licht, Rollos, Heizung, Szenen … mit Ausnahmen und mehreren Wünschen in einem Satz; ausgeliefert im Trockenmodus (sagt nur, was es schalten würde)
 - **Timer, Erinnerungen, zeitversetzte Aktionen** („in 10 Minuten Licht aus“)
 - **Währungen umrechnen** (Europäische Zentralbank), **Wetter** (Open-Meteo, ohne Schlüssel), **Websuche** (eigenes SearXNG im Heimnetz) und **Webseiten lesen**
 - **Einkaufsliste** als To-do-Liste in Home Assistant (damit auch in der Companion-App am Handy)
@@ -152,7 +152,7 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 | [docs/KONFIGURATION.md](docs/KONFIGURATION.md) | Alle Abschnitte der `config.yaml` und `.env` erklärt |
 | [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md) | Was man sagen kann, alle Werkzeuge des Gehirns |
 | [docs/GEHIRN_UND_WEBSUCHE.md](docs/GEHIRN_UND_WEBSUCHE.md) | Lokaler Server (empfohlen) vs. Claude, Websuche mit SearXNG, Systemprompt, Aussprache |
-| [docs/HOME_ASSISTANT.md](docs/HOME_ASSISTANT.md) | Anbindung, Assist, erlaubte Domains, Einkaufsliste, Wäsche/Stromüberschuss |
+| [docs/HOME_ASSISTANT.md](docs/HOME_ASSISTANT.md) | Anbindung, Trockenmodus, Schalten, Rückfragen, erlaubte Domains, Einkaufsliste, Wäsche/Stromüberschuss |
 | [docs/MUSIK.md](docs/MUSIK.md) | Musik vom NAS: einrichten, Sprachbefehle, App, Fehlersuche |
 | [docs/AUDIO_UND_BLUETOOTH.md](docs/AUDIO_UND_BLUETOOTH.md) | ALSA vs. PipeWire, Halbduplex, Bluetooth-Boxen, Handy als Quelle |
 | [docs/SPRACHSERVER.md](docs/SPRACHSERVER.md) | Spracherkennung und Sprachausgabe als Dienst (Parakeet, Vosk, Phonon), hier oder auf einem Server |

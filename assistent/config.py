@@ -216,6 +216,10 @@ STANDARD: dict = {
         "assist_agent": "conversation.home_assistant",
         "sprache": "de",
         "ssl_pruefen": True,
+        # Trockenmodus: Home Assistant nur lesen. Es wird geplant und angesagt, was geschaltet würde, mehr nicht.
+        "trockenmodus": True,
+        "rueckfrage_ab": 8,                # ab so vielen Geräten auf einmal erst nachfragen (0 = nie wegen der Menge)
+        "rueckfrage_arten": ["climate"],   # diese Gerätearten immer erst nach einem Ja (Tore und „alle Schalter“ sowieso)
         "bestaetigung": "ton",             # nach erfolgreicher Aktion: ton = nur kurzer Ton | sprache = Antwort sprechen
         "erlaubte_domains": [
             "light", "switch", "cover", "climate", "fan",

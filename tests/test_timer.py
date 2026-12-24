@@ -326,9 +326,9 @@ def test_timer_zeit_nach_dem_satz(satz, vom_modell, erwartet):
 
 
 def test_leere_aktion_wird_nicht_geplant(cfg):
-    """„erinner mich um 18 Uhr an den Müll“: geplant wurde smarthome_befehl ohne Befehl, also gar nichts."""
+    """„erinner mich um 18 Uhr an den Müll“: geplant wurde smarthome_schalten ohne Befehl, also gar nichts."""
     cfg["homeassistant"].update(url="http://ha.invalid", token="t")
     w = Werkzeuge(cfg, ansage=lambda t: None)
     ergebnis = w.ausfuehren("aktion_planen", {"name": "Müll", "uhrzeit": "18:00",
-                                              "aktionen": [{"werkzeug": "smarthome_befehl", "eingabe": {}}]})
+                                              "aktionen": [{"werkzeug": "smarthome_schalten", "eingabe": {}}]})
     assert "Nicht geplant" in ergebnis and "timer_stellen" in ergebnis and not w.timer

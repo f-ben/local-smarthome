@@ -225,14 +225,14 @@ def _ha_attrappe(cfg, template_ok=True):
     return w, aufrufe
 
 
-def test_homeassistant_befehl_ueber_assist(cfg):
+def test_homeassistant_frage_ueber_assist(cfg):
     w, aufrufe = _ha_attrappe(cfg)
     namen = [d["name"] for d in w.definitionen()]
-    assert {"smarthome_befehl", "smarthome_geraete", "smarthome_steuern"} <= set(namen)
-    erg = json.loads(w.ausfuehren("smarthome_befehl", {"befehl": "Schalte das Licht im Wohnzimmer aus"}))
+    assert {"smarthome_schalten", "smarthome_frage", "smarthome_geraete"} <= set(namen)
+    erg = json.loads(w.ausfuehren("smarthome_frage", {"satz": "Welche Lichter sind an?"}))
     assert erg == {"typ": "action_done", "antwort_von_home_assistant": "Licht ausgeschaltet",
                    "erfolgreich": ["Deckenlicht"]}
-    assert json.loads(aufrufe[-1][2])["text"] == "Schalte das Licht im Wohnzimmer aus"
+    assert json.loads(aufrufe[-1][2])["text"] == "Welche Lichter sind an?"
 
 
 def test_homeassistant_geraete_mit_raeumen(cfg):
@@ -242,16 +242,10 @@ def test_homeassistant_geraete_mit_raeumen(cfg):
                     "bereich": "Bad", "einheit": "°C"}]
 
 
-def test_homeassistant_fallback_ohne_template_und_sperren(cfg):
+def test_homeassistant_fallback_ohne_template(cfg):
     w, aufrufe = _ha_attrappe(cfg, template_ok=False)
     geraete = json.loads(w.ausfuehren("smarthome_geraete", {}))
     assert [g["entity_id"] for g in geraete] == ["light.decke", "sensor.temp_bad"]
-    assert "nicht freigegeben" in w.ausfuehren(
-        "smarthome_steuern", {"domain": "lock", "dienst": "unlock", "entity_id": "lock.haustuer"})
-    w.ausfuehren("smarthome_steuern", {"domain": "light", "dienst": "turn_on",
-                                       "entity_id": "light.decke", "daten": {"brightness_pct": 40}})
-    assert aufrufe[-1][1] == "/api/services/light/turn_on"
-    assert json.loads(aufrufe[-1][2]) == {"entity_id": "light.decke", "brightness_pct": 40}
 
 
 def test_smarthome_hinweis_nur_mit_ha(cfg):
@@ -260,7 +254,7 @@ def test_smarthome_hinweis_nur_mit_ha(cfg):
 
     assert "Home Assistant" not in Gehirn(cfg, Werkzeuge(cfg, ansage=print), client=object())._system()[0]["text"]
     w, _ = _ha_attrappe(cfg)
-    assert "smarthome_befehl" in Gehirn(cfg, w, client=object())._system()[0]["text"]
+    assert "smarthome_schalten" in Gehirn(cfg, w, client=object())._system()[0]["text"]
 
 
 # ---------------------------------------------------------------- Gehirn gegen Attrappen-API
@@ -417,7 +411,16 @@ def test_gedaechtnis_meldet_runden_und_restzeit(cfg):
 
 # ---------------------------------------------------------------- geplante Aktionen
 
-def _ha_werkzeuge(cfg, ansagen, antwort_typ="action_done"):
+def _schalte(domain, dienst, raum):
+    return {"werkzeug": "smarthome_schalten", "eingabe": {"satz": f"Schalten im {raum}", "aktionen": [
+        {"domain": domain, "dienst": dienst, "bereiche": [raum], "alle": True}]}}
+
+
+def _gesendet(w):
+    return [(pfad, daten) for _, pfad, daten in w.ha_aufrufe if pfad != "/api/template"]
+
+
+def _ha_werkzeuge(cfg, ansagen, fehler=False):
     from assistent.werkzeuge import Werkzeuge
 
     cfg["homeassistant"].update(url="http://ha:8123", token="x")
@@ -426,9 +429,11 @@ def _ha_werkzeuge(cfg, ansagen, antwort_typ="action_done"):
 
     def fake_ha(methode, pfad, **kw):
         w.ha_aufrufe.append((methode, pfad, kw.get("json")))
-        if pfad == "/api/conversation/process":
-            return {"response": {"response_type": antwort_typ,
-                                 "speech": {"plain": {"speech": "Erledigt"}}}}
+        if pfad == "/api/template":
+            return [{"entity_id": e, "name": n, "zustand": "off", "bereich": b} for e, n, b in (
+                ("light.buro", "Büro", "Büro"), ("light.wohnzimmer", "Wohnzimmer", "Wohnzimmer"), ("cover.a", "Rollo", "Büro"))]
+        if fehler:
+            raise RuntimeError("HTTP 500")
         return []
     w._ha = fake_ha
     return w
@@ -440,14 +445,14 @@ def test_aktion_planen_fuehrt_spaeter_aus(cfg):
     assert "aktion_planen" in [d["name"] for d in w.definitionen()]
     ergebnis = w.ausfuehren("aktion_planen", {
         "name": "Bürolicht an", "sekunden": 1,
-        "aktionen": [{"werkzeug": "smarthome_befehl", "eingabe": {"befehl": "Schalte das Licht im Büro an"}}],
+        "aktionen": [_schalte("light", "turn_on", "Büro")],
     })
     assert "Geplant" in ergebnis and w.aktion_ausgefuehrt
-    assert w.ha_aufrufe == []                      # noch nicht ausgeführt
+    assert _gesendet(w) == []                      # noch nicht ausgeführt
     assert "geplante Aktion" in w.ausfuehren("timer_auflisten", {})
     w.aktion_ausgefuehrt = False
     time.sleep(1.4)
-    assert w.ha_aufrufe[0][2]["text"] == "Schalte das Licht im Büro an"
+    assert _gesendet(w) == [("/api/services/light/turn_on", {"entity_id": ["light.buro"]})]
     assert ansagen == []                           # Erfolg: still, kein Alarm
     assert not w.aktion_ausgefuehrt                # beeinflusst laufende Gespräche nicht
     assert not w.timer
@@ -459,21 +464,19 @@ def test_aktion_planen_mehrere_aktionen_mit_nachricht(cfg):
     w.ausfuehren("aktion_planen", {
         "name": "Gute Nacht", "sekunden": 1, "nachricht": "Gute Nacht!",
         "aktionen": [
-            {"werkzeug": "smarthome_steuern", "eingabe": {"domain": "light", "dienst": "turn_off",
-                                                           "entity_id": "light.wohnzimmer"}},
+            _schalte("light", "turn_off", "Wohnzimmer"),
             {"werkzeug": "lautstaerke_setzen", "eingabe": {"prozent": 30}},
         ]})
     time.sleep(1.4)
-    assert w.ha_aufrufe == [("GET", "/api/states/light.wohnzimmer", None),     # gibt es das Gerät?
-                            ("POST", "/api/services/light/turn_off", {"entity_id": "light.wohnzimmer"})]
+    assert _gesendet(w) == [("/api/services/light/turn_off", {"entity_id": ["light.wohnzimmer"]})]
     assert ansagen == ["Gute Nacht!"]
 
 
 def test_aktion_planen_fehler_wird_angesagt(cfg):
     ansagen = []
-    w = _ha_werkzeuge(cfg, ansagen, antwort_typ="error")
+    w = _ha_werkzeuge(cfg, ansagen, fehler=True)
     w.ausfuehren("aktion_planen", {"name": "Garage", "sekunden": 1,
-                                   "aktionen": [{"werkzeug": "smarthome_befehl", "eingabe": {"befehl": "Öffne Garage"}}]})
+                                   "aktionen": [_schalte("cover", "open_cover", "Büro")]})
     time.sleep(1.4)
     assert ansagen == ["Die geplante Aktion Garage hat nicht geklappt."]
 
@@ -489,7 +492,7 @@ def test_aktion_planen_prueft_eingaben_und_laesst_sich_loeschen(cfg):
         "name": "x", "uhrzeit": "abends", "aktionen": [{"werkzeug": "lautstaerke_setzen", "eingabe": {"prozent": 5}}]})
     assert "Geplant" in w.ausfuehren("aktion_planen", {
         "name": "Rollos", "uhrzeit": "22:00",
-        "aktionen": [{"werkzeug": "smarthome_befehl", "eingabe": {"befehl": "Schließe die Rollos"}}]})
+        "aktionen": [_schalte("cover", "close_cover", "Büro")]})
     rest = w.timer["Rollos"][0] - time.time()
     assert 0 < rest <= 24 * 3600
     assert "gelöscht" in w.ausfuehren("timer_loeschen", {"name": "rollos"})
@@ -504,7 +507,7 @@ def test_aktion_planen_ohne_home_assistant_nur_lautstaerke(cfg):
     enum = d["aktion_planen"]["input_schema"]["properties"]["aktionen"]["items"]["properties"]["werkzeug"]["enum"]
     assert enum == ["lautstaerke_setzen"]
     assert "kann nicht geplant" in w.ausfuehren("aktion_planen", {
-        "name": "x", "sekunden": 5, "aktionen": [{"werkzeug": "smarthome_befehl", "eingabe": {"befehl": "a"}}]})
+        "name": "x", "sekunden": 5, "aktionen": [_schalte("light", "turn_on", "Büro")]})
 
 
 

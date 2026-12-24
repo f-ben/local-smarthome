@@ -14,37 +14,58 @@
 
 Ohne `url` und Token sind alle Smart-Home-Werkzeuge ausgeblendet.
 
-## Zwei Wege zu steuern
+## Trockenmodus (ausgeliefert: an)
 
-**`smarthome_befehl` (erste Wahl)** – schickt einen klaren deutschen Satz an HA Assist
-(`/api/conversation/process`). HA kennt Räume (Bereiche), Aliase und Gruppen. Was Assist sehen darf, legst du
-in HA fest: **Einstellungen → Sprachassistenten → Entitäten freigeben**. Ergebnis kommt als
-`action_done` / Fehler zurück; das Modell bestätigt knapp („Erledigt, Licht ist aus.“).
+```yaml
+homeassistant:
+  trockenmodus: true           # nur lesen; false = wirklich schalten
+```
 
-**`smarthome_geraete` + `smarthome_steuern`** – direkte Dienstaufrufe (`light.turn_on` mit `brightness_pct`,
-`color_name` …) für Feinheiten, die Assist nicht kann. Hier gilt die Liste `erlaubte_domains`:
+Solange er an ist, ändert der Assistent an Home Assistant nichts. Er liest Geräte und Zustände, plant alles wie im Ernstfall
+und sagt dann „Trockenmodus: Ich würde jetzt …“. Die Sperre sitzt an der einen Stelle, durch die jeder Aufruf geht
+(`Werkzeuge._ha`). Gesperrt sind damit auch **Schreiben auf die Einkaufsliste in Home Assistant** und die Schalter in der App.
+Im Log steht bei jedem gesperrten Aufruf `Trockenmodus: … nicht gesendet`.
+
+## Schalten
+
+`smarthome_schalten` bekommt den Auftrag als ganzen Satz. Danach:
+
+1. **Absicht:** Ein kurzer KI-Schritt mit eigenem Prompt (`SCHALT_PROMPT` in `schalten.py`) macht daraus Aktionen: Geräteart,
+   Dienst, Räume, Geräte, Ausnahmen, Werte. Geht es im Satz nur ums Schalten, kommt dieser Schritt sofort, ohne den großen
+   Prompt mit allen Werkzeugen.
+2. **Geräte suchen:** Das macht das Programm, mit den Namen und Räumen aus Home Assistant. Abkürzungen, Zusammenschreibung und
+   Tippfehler im Gerätenamen stören nicht. Nur wenn ein Name unklar ist, darf die KI aus den echten Geräten auswählen.
+3. **Prüfen:** erlaubte Geräteart, erlaubter Dienst, Wertgrenzen (Heizung 5 bis 30 Grad) und ob Richtung, Räume, Zahlen, Namen und
+   Ausnahmen zum gesprochenen Satz passen. Passt etwas nicht, bekommt die KI den Grund und **einen** zweiten Versuch. Passt es
+   dann immer noch nicht, wird nichts geschaltet, auch nicht ein Teil davon.
+4. **Nachfragen**, wenn es heikel ist: ab 8 Geräten (`rueckfrage_ab`), bei der Heizung (`rueckfrage_arten`), bei Toren und bei „alle
+   Schalter“. Das Mikrofon bleibt für die Antwort einmal offen, auch bei `nachfrage_modus: aus`. Nur ein klares „Ja“ schaltet;
+   „Ja, aber nicht im Bad“ ist ein neuer Auftrag. Nach 60 Sekunden, „Stopp“ oder einer anderen Frage verfällt der Plan.
+5. **Schalten**, ein Aufruf je Dienst, dann der Bestätigungston.
+
+Jeder Vorgang hat im Log eine Nummer: `Schalten 3f9a1c: 'Licht im Büro aus' → … → light.turn_off light.buero`.
+
+**Gruppen:** Hue-Räume sind Gruppen. Bei „alles aus außer der Stehlampe“ schaltet das Programm die übrigen Lampen einzeln,
+damit die Stehlampe nicht über die Gruppe mit ausgeht.
+
+**Räume pflegen lohnt sich:** Geräte ohne Bereich findet der Assistent nur über ihren Namen.
+
+**Zeitversetzt:** `aktion_planen` prüft den Auftrag sofort und führt ihn später **ohne Rückfrage** aus.
 
 ```yaml
   erlaubte_domains: [light, switch, cover, climate, fan, media_player, scene, script, sensor, binary_sensor]
 ```
 
-Nur diese Domains werden aufgelistet und dürfen geschaltet werden (`sensor`, `binary_sensor` nur lesen).
-Absichtlich **nicht** drin: `lock`, `alarm_control_panel`, `automation` – ein Hörfehler soll keine Tür öffnen.
-Erweitern z. B. um `vacuum`, `input_boolean`, `button`.
+Nur diese Gerätearten werden aufgelistet und geschaltet (`sensor`, `binary_sensor` nur gelesen). Absichtlich **nicht** drin:
+`lock`, `alarm_control_panel`, `automation`. Ein Hörfehler soll keine Tür öffnen. Schalten kann das Programm nur `light`, `switch`,
+`cover`, `climate`, `fan`, `media_player`, `scene` und `script`; eine andere Geräteart einzutragen reicht dafür nicht.
 
-`smarthome_steuern` nimmt ein oder mehrere Geräte in einem Aufruf (für „alle außer …“) und sieht vorher nach, ob es sie
-gibt: Home Assistant übergeht unbekannte Kennungen still und meldet trotzdem Erfolg. Passt eine nicht, wird nichts
-geschaltet. Nicht erreichbare Geräte werden ausgelassen und genannt.
+## Nachschauen
 
-**`erlaubte_domains` gilt seit dem 23.12.2026 auch für Sätze an Assist** (`smarthome_befehl`, auch geplante): Klingt der
-Satz nach einer nicht erlaubten Geräteart („Schließ die Haustür auf“, „Alarmanlage aus“) oder nennt er ein nicht
-erlaubtes Schloss beim Namen, geht er nicht an Home Assistant. Wer z. B. `climate` aus der Liste nimmt, sperrt damit die
-Heizung per Sprache. Nachschauen („Ist die Haustür zu?“) bleibt möglich. Das ist eine Worterkennung
-(`ASSIST_SPERREN` in `werkzeuge.py`): Zweitnamen (Aliase) aus Home Assistant kennt sie nicht. Sicher ausgeschlossen ist
-ein Gerät nur, wenn es in Home Assistant für Sprachassistenten **nicht freigegeben** ist. Schaltet Assist trotzdem etwas
-Fremdes, steht im Log `Assist hat Geräte außerhalb von erlaubte_domains geschaltet`.
-
-Zeitversetzt: `aktion_planen` führt `smarthome_befehl`, `smarthome_steuern` oder `lautstaerke_setzen` später aus.
+`smarthome_frage` schickt eine Frage („Wie warm ist es im Bad?“) an Assist (`/api/conversation/process`). Was Assist sehen darf,
+legst du in Home Assistant fest: **Einstellungen → Sprachassistenten → Entitäten freigeben**. Assist kennt `erlaubte_domains`
+nicht und schaltet sofort, deshalb gehen **nur Fragen** dorthin und nie ein Auftrag. `smarthome_geraete` listet Geräte mit Raum und
+Zustand auf.
 
 ## Einkaufsliste
 

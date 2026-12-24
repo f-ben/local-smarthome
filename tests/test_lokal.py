@@ -550,7 +550,7 @@ def _aufrufe(*aufrufe):
 
 
 def _befehl(text="Licht an"):
-    return ("smarthome_befehl", {"befehl": text})
+    return ("smarthome_schalten", {"satz": text})
 
 
 def _haus(cfg, antworten, typ="action_done", erfolg=True):
@@ -558,11 +558,11 @@ def _haus(cfg, antworten, typ="action_done", erfolg=True):
     cfg["lokal"]["url"] = api.url
     cfg["websuche"]["anbieter"] = "aus"
     cfg["homeassistant"] = dict(cfg["homeassistant"], url="http://ha.invalid", token="t")
-    w = Werkzeuge(cfg, ansage=lambda t: None)
-    daten = {"success": [{"name": "Licht"}]} if erfolg else {"success": [], "failed": [{"name": "Licht"}]}
-    w._ha = lambda *a, **k: {"response": {"response_type": typ, "data": daten,
-                                          "speech": {"plain": {"speech": "ok"}}}}
-    return GehirnLokal(cfg, w), api
+    from .test_kleine_modelle import nur_werkzeug
+
+    g = GehirnLokal(cfg, Werkzeuge(cfg, ansage=lambda t: None))
+    nur_werkzeug(g, [], {"typ": typ, "erfolgreich": ["Licht"]} if erfolg else {"typ": typ, "fehlgeschlagen": ["Licht"], "fehler": "ging nicht"})
+    return g, api
 
 
 def test_ha_aktion_nur_ton_ohne_zweiten_modellaufruf(cfg):
@@ -586,13 +586,17 @@ def test_ha_aktion_nur_ton_ohne_zweiten_modellaufruf(cfg):
 ])
 def test_ha_antwort_wird_gesprochen(cfg, frage, typ, erfolg):
     g, api = _haus(cfg, [_aufrufe(_befehl()), _text("Antwort.")], typ, erfolg)
-    assert g.fragen(frage, lambda t: None) == "Antwort."
-    assert not g.quittung and len(api.anfragen) == 2
+    antwort = g.fragen(frage, lambda t: None)
+    if typ == "error":      # seit Version 2 steht der Satz fest: Kleine Modelle machten aus Fehlern gern „Erledigt“
+        assert "nichts geschaltet" in antwort and len(api.anfragen) == 1
+    else:
+        assert antwort == "Antwort." and len(api.anfragen) == 2
+    assert not g.quittung
 
 
 def test_ha_zwei_wuensche_nacheinander_beide_ausgefuehrt(cfg):
     g, api = _haus(cfg, [_aufrufe(_befehl("Licht aus")), _aufrufe(_befehl("Rollo runter"))])
-    g.fragen("Licht aus und Rollo runter", lambda t: None)
+    g.fragen("Licht aus und danach Rollo runter", lambda t: None)       # nicht nur reines Schalten: ein Aufruf reicht nicht sicher
     assert g.quittung and len(api.anfragen) == 2
 
 

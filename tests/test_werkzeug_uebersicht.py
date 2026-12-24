@@ -23,7 +23,7 @@ def test_aktive_wie_im_modell_und_abgeschaltete_mit_grund(tmp_path):
     modell = {d["name"] for d in Werkzeuge(c, ansage=print).definitionen()}
     assert modell <= {n for n, e in w.items() if e["aktiv"]}
     # Ohne Home Assistant: Smart-Home- und Strom-Werkzeug abgeschaltet, mit Grund
-    assert not w["smarthome_befehl"]["aktiv"] and "HA_TOKEN" in w["smarthome_befehl"]["bedingung"]
+    assert not w["smarthome_schalten"]["aktiv"] and "HA_TOKEN" in w["smarthome_schalten"]["bedingung"]
     assert not w["strom_ueberschuss_pruefen"]["aktiv"]
     assert w["timer_stellen"]["aktiv"] and w["timer_stellen"]["bedingung"] == ""
     assert w["timer_stellen"]["schaltet"] and not w["wetter"]["schaltet"]
@@ -45,8 +45,8 @@ def test_jedes_werkzeug_hat_einen_bereich_und_parameter(tmp_path):
 def test_home_assistant_schaltet_strom_und_smarthome_frei(tmp_path):
     c = _cfg(tmp_path, homeassistant={"url": "http://ha:8123", "token": "x"})
     w = _nach_name(werkzeug_uebersicht(c))
-    assert w["strom_ueberschuss_pruefen"]["aktiv"] and w["smarthome_steuern"]["aktiv"]
-    assert w["smarthome_befehl"]["planbar"]
+    assert w["strom_ueberschuss_pruefen"]["aktiv"] and w["smarthome_frage"]["aktiv"]
+    assert w["smarthome_schalten"]["planbar"]
 
 
 def test_web_search_nur_bei_claude_mit_websuche(tmp_path):

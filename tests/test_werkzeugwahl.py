@@ -16,8 +16,8 @@ from .test_lokal import _aufrufe, _text
 
 KLEIN = "unsloth/SmolLM3-3B-128K-GGUF"
 
-LICHT = {"name": "smarthome_befehl", "description": "Gibt Home Assistant einen Befehl.",
-         "input_schema": {"type": "object", "properties": {"befehl": {"type": "string"}}, "required": ["befehl"]}}
+LICHT = {"name": "smarthome_schalten", "description": "Gibt Home Assistant einen Befehl.",
+         "input_schema": {"type": "object", "properties": {"satz": {"type": "string"}}, "required": ["satz"]}}
 MUSIK = {"name": "musik_steuern", "description": "Steuert die Musik.",
          "input_schema": {"type": "object", "properties": {
              "aktion": {"type": "string", "enum": ["pause", "weiter", "lautstaerke"]},
@@ -45,17 +45,17 @@ def test_argumente_werden_angeglichen_und_geprueft():
         {"aktion": "lautstaerke", "wert": 50}
     assert argumente_pruefen(MUSIK, {"aktion": "lauter"}) is None            # nicht in der Auswahl
     assert argumente_pruefen(MUSIK, {"wert": 3}) is None                     # Pflichtfeld fehlt
-    assert argumente_pruefen(LICHT, {"befehl": "  "}) is None                # Pflichtfeld leer
+    assert argumente_pruefen(LICHT, {"satz": "  "}) is None                # Pflichtfeld leer
     assert argumente_pruefen(LICHT, {"büro": "50"}) is None                  # SmolLM3: erfundenes Argument
     assert argumente_pruefen(MUSIK, {"aktion": "pause", "wert": "viel"}) is None
 
 
 @pytest.mark.parametrize("antwort, erwartet", [
-    ('{"werkzeug": "smarthome_befehl", "argumente": {"befehl": "Licht im Büro auf 50 Prozent"}}',
-     ("smarthome_befehl", {"befehl": "Licht im Büro auf 50 Prozent"})),
+    ('{"werkzeug": "smarthome_schalten", "argumente": {"satz": "Licht im Büro auf 50 Prozent"}}',
+     ("smarthome_schalten", {"satz": "Licht im Büro auf 50 Prozent"})),
     # so kam es von SmolLM3 mit xml_tools: erfundener Name und erfundene Argumente
     ('<tool_call>{"name": "licht_befehl", "arguments": {"büro": "50"}}</tool_call>', UNGUELTIG),
-    ('{"werkzeug": "smarthome_befehl", "argumente": {"büro": "50"}}', UNGUELTIG),
+    ('{"werkzeug": "smarthome_schalten", "argumente": {"büro": "50"}}', UNGUELTIG),
     ('{"werkzeug": null}', KEINS),
     ("<think>hm</think>```json\n{\"werkzeug\": \"musik_steuern\", \"argumente\": {\"aktion\": \"pause\"}}\n```",
      ("musik_steuern", {"aktion": "pause"})),
@@ -68,7 +68,7 @@ def test_antwort_auswerten(antwort, erwartet):
 
 def test_frage_nennt_werkzeuge_argumente_und_auswahl():
     f = werkzeugwahl_frage("licht büro 50", [LICHT, MUSIK])
-    assert '"licht büro 50"' in f and "smarthome_befehl" in f and "befehl (Text, Pflicht)" in f
+    assert '"licht büro 50"' in f and "smarthome_schalten" in f and "satz (Text, Pflicht)" in f
     assert "aktion (eins von: pause, weiter, lautstaerke, Pflicht)" in f and '{"werkzeug": null}' in f
 
 
@@ -78,7 +78,7 @@ def test_licht_prozent_behauptet_werkzeugwahl_schaltet(cfg):
     """„licht büro 50“ → SmolLM3: „Licht im Büro auf 50 Prozent gesetzt.“ ohne Aufruf, das Licht blieb, wie es war."""
     g, api, w, befehle = _gehirn(cfg, [
         _text("Licht im Büro auf 50 Prozent gesetzt."),
-        _json_antwort({"werkzeug": "smarthome_befehl", "argumente": {"befehl": "Stelle das Licht im Büro auf 50 Prozent"}}),
+        _json_antwort({"werkzeug": "smarthome_schalten", "argumente": {"satz": "Stelle das Licht im Büro auf 50 Prozent"}}),
         _text("Erledigt."),
     ], ha=True)
     gesagt = []
@@ -121,7 +121,7 @@ def test_rueckfrage_ohne_werkzeugwahl(cfg):
 
 
 def test_modell_ruft_selbst_auf_keine_werkzeugwahl(cfg):
-    g, api, w, befehle = _gehirn(cfg, [_aufrufe(("smarthome_befehl", {"befehl": "Licht im Büro auf 50 Prozent"})),
+    g, api, w, befehle = _gehirn(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Licht im Büro auf 50 Prozent"})),
                                        _text("Erledigt.")], ha=True)
     g.fragen("licht büro 50", lambda t: None)
     assert befehle == ["Licht im Büro auf 50 Prozent"] and g.quittung      # geschaltet, Bestätigungston
@@ -144,10 +144,10 @@ def test_plauderei_ohne_passende_werkzeuge_keine_werkzeugwahl(cfg):
 
 # ---------------------------------------------------------------- Log 19:30–19:33 (SmolLM3)
 
-BEFEHL = {"name": "smarthome_befehl",
+BEFEHL = {"name": "smarthome_schalten",
           "description": "Gibt Home Assistant einen einfachen Sprachbefehl. Beispiele: 'Schalte das Licht im "
                          "Wohnzimmer aus', 'Dimme das Licht in der Küche auf 30 Prozent'.",
-          "input_schema": {"type": "object", "properties": {"befehl": {"type": "string"}}, "required": ["befehl"]}}
+          "input_schema": {"type": "object", "properties": {"satz": {"type": "string"}}, "required": ["satz"]}}
 
 
 def test_kurzbeschreibung_ohne_beispiele():
@@ -159,19 +159,19 @@ def test_kurzbeschreibung_ohne_beispiele():
 
 
 def test_abgeschriebenes_beispiel_wird_verworfen():
-    """„licht büro 50%“ → {"befehl": "Schalte das Licht im Wohnzimmer aus"} hätte das Wohnzimmer ausgeschaltet."""
-    antwort = '{"werkzeug": "smarthome_befehl", "argumente": {"befehl": "Schalte das Licht im Wohnzimmer aus"}}'
+    """„licht büro 50%“ → {"satz": "Schalte das Licht im Wohnzimmer aus"} hätte das Wohnzimmer ausgeschaltet."""
+    antwort = '{"werkzeug": "smarthome_schalten", "argumente": {"satz": "Schalte das Licht im Wohnzimmer aus"}}'
     assert werkzeugwahl_auswerten(antwort, [BEFEHL], "licht büro 50%") == UNGUELTIG
     # wer genau das sagt, bekommt es auch
     assert werkzeugwahl_auswerten(antwort, [BEFEHL], "Schalte das Licht im Wohnzimmer aus") == \
-        ("smarthome_befehl", {"befehl": "Schalte das Licht im Wohnzimmer aus"})
-    ok = '{"werkzeug": "smarthome_befehl", "argumente": {"befehl": "Dimme das Licht im Büro auf 50 Prozent"}}'
+        ("smarthome_schalten", {"satz": "Schalte das Licht im Wohnzimmer aus"})
+    ok = '{"werkzeug": "smarthome_schalten", "argumente": {"satz": "Dimme das Licht im Büro auf 50 Prozent"}}'
     assert werkzeugwahl_auswerten(ok, [BEFEHL], "licht büro 50%") == \
-        ("smarthome_befehl", {"befehl": "Dimme das Licht im Büro auf 50 Prozent"})
+        ("smarthome_schalten", {"satz": "Dimme das Licht im Büro auf 50 Prozent"})
 
 
 def test_falscher_feldname_wird_verworfen():
-    antwort = '{"werkzeug": "smarthome_befehl", "argumente": {"text": "Licht im Büro auf 50 Prozent"}}'
+    antwort = '{"werkzeug": "smarthome_schalten", "argumente": {"text": "Licht im Büro auf 50 Prozent"}}'
     assert werkzeugwahl_auswerten(antwort, [BEFEHL], "licht büro 50%") == UNGUELTIG
 
 
@@ -206,7 +206,7 @@ def test_einkaufsliste_steht_schon_drauf_ist_kein_fehler(cfg):
 def test_vorlage_weg_schickt_xml_tools_und_liest_aufruf(cfg):
     """SmolLM3 auf Jan: über chat_template_kwargs.xml_tools 23 von 24 richtig (Denken aus) statt fast nie."""
     g, api, w, befehle = _gehirn(cfg, [
-        _text("<tools> {'name': 'smarthome_befehl', 'arguments': {'befehl': 'Dimme das Licht im Büro auf 50 Prozent'}}"),
+        _text("<tools> {'name': 'smarthome_schalten', 'arguments': {'satz': 'Dimme das Licht im Büro auf 50 Prozent'}}"),
     ], werkzeuge="vorlage", ha=True)
     gesagt = []
     g.fragen("licht büro 50%", gesagt.append)
@@ -214,7 +214,7 @@ def test_vorlage_weg_schickt_xml_tools_und_liest_aufruf(cfg):
     a = api.anfragen[0]
     assert "tools" not in a and "<tools>" not in a["messages"][0]["content"]
     vorlage = a["chat_template_kwargs"]["xml_tools"]
-    assert "smarthome_befehl" in [x["name"] for x in vorlage] and "function" not in vorlage[0]
+    assert "smarthome_schalten" in [x["name"] for x in vorlage] and "function" not in vorlage[0]
     assert set(vorlage[0]) == {"name", "description", "parameters"}
 
 
@@ -254,8 +254,8 @@ def test_eigene_vorlage_felder_bleiben_erhalten(cfg):
 def test_aufruf_passt_nicht_zum_schema_dann_werkzeugwahl(cfg):
     """Erfundene Argumente aus dem Text werden nicht ausgeführt; die Werkzeugwahl holt den richtigen Aufruf."""
     g, api, w, befehle = _gehirn(cfg, [
-        _text('{"name": "smarthome_befehl", "arguments": {"büro": "50"}}'),
-        _json_antwort({"werkzeug": "smarthome_befehl", "argumente": {"befehl": "Dimme das Licht im Büro auf 50 Prozent"}}),
+        _text('{"name": "smarthome_schalten", "arguments": {"büro": "50"}}'),
+        _json_antwort({"werkzeug": "smarthome_schalten", "argumente": {"satz": "Dimme das Licht im Büro auf 50 Prozent"}}),
     ], werkzeuge="vorlage", ha=True)
     g.fragen("licht büro 50%", lambda t: None)
     assert befehle == ["Dimme das Licht im Büro auf 50 Prozent"]
@@ -272,7 +272,7 @@ def test_timer_ohne_namen_aus_dem_text_wird_gestellt(cfg):
 @pytest.mark.parametrize("ausgabe, name", [
     # so kam es in der Messung vom 19.12.2026 vor – nichts davon darf vorgelesen werden
     ('{"name": "musik_abspielen", "arguments": {"suche": "Prodigy", "art": "kuenstler"}}', "musik_abspielen"),
-    ("<tools> {'name': 'smarthome_befehl', 'arguments': {'befehl': 'Licht Büro 50%'}}", "smarthome_befehl"),
+    ("<tools> {'name': 'smarthome_schalten', 'arguments': {'satz': 'Licht Büro 50%'}}", "smarthome_schalten"),
     ('<timer_stellen> {"sekunden": 300, "name": "Einkauf"}', "timer_stellen"),
     ('<audio> {"name": "timer_stellen", "arguments": {"sekunden": 300, "name": "Essen"}}', "timer_stellen"),
     ('<tool_call>\n{"name": "timer_stellen", "arguments": {"sekunden": 300, "name": "5 minuten"}}\n</tool_call>',
@@ -285,7 +285,7 @@ def test_aufrufe_in_allen_huellen_erkannt_und_nicht_vorgelesen(ausgabe, name):
     gesagt = f.feed(ausgabe) + f.flush()
     stuecke = f.aufrufe_text + ([f.roh_text] if f.roh_text else [])
     assert gesagt.strip() == ""
-    assert [n for s in stuecke for n, _ in aufrufe_aus_text(s, {"musik_abspielen", "smarthome_befehl", "timer_stellen"})] == [name]
+    assert [n for s in stuecke for n, _ in aufrufe_aus_text(s, {"musik_abspielen", "smarthome_schalten", "timer_stellen"})] == [name]
 
 
 def test_normaler_text_mit_spitzen_klammern_bleibt():
@@ -312,7 +312,7 @@ def test_kleines_modell_auftrag_bekommt_minimalprompt(cfg, satz):
 
 
 def test_grosses_modell_auftrag_voller_prompt(cfg):
-    g, api, w, befehle = _gehirn(cfg, [_aufrufe(("smarthome_befehl", {"befehl": "Licht im Büro aus"}))],
+    g, api, w, befehle = _gehirn(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Licht im Büro aus"}))],
                                  modell="Qwen4-35B-NVFP4", werkzeuge="nativ", ha=True)
     g.fragen("Licht im Büro aus", lambda t: None)
     a = api.anfragen[0]
@@ -474,7 +474,7 @@ def test_kleines_modell_bekommt_immer_dieselben_werkzeuge(cfg):
     g.fragen("kann ich morgen draußen grillen", lambda t: None)
     g.fragen("was ist zwei plus zwei", lambda t: None)
     eins, zwei = api.anfragen[0]["tools"], api.anfragen[-1]["tools"]
-    assert eins == zwei and {"wetter", "timer_stellen", "smarthome_befehl"} <= {t["function"]["name"] for t in eins}
+    assert eins == zwei and {"wetter", "timer_stellen", "smarthome_schalten"} <= {t["function"]["name"] for t in eins}
 
 
 @pytest.mark.parametrize("frage, ort", [

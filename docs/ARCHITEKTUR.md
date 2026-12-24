@@ -9,6 +9,7 @@
 | `assistent/audio.py` | `Mikrofon` (sounddevice, Kanalwahl, Verstärkung, 16 kHz-Frames à 80 ms), `Lautsprecher` (eigener Thread, Warteschlange, Wiederverbinden, Wachhalten, Sprache vs. Signalton), Signaltöne |
 | `assistent/hoeren.py` | `WakeWord` (openWakeWord ONNX), `Aufnahme` (WebRTC-VAD, Vorlauf, Ende nach Stille), STT (Groq/OpenAI/faster-whisper) |
 | `assistent/gehirn.py` | `Gehirn` (Claude-SDK, Streaming, Anthropic-Websuche) und `GehirnLokal` (OpenAI-kompatibel, Streaming, Tool-Calls, `DenkFilter`), Systemprompt-Vorlage, `faktenfrage()`, Vorab-Suche |
+| `assistent/schalten.py` | Schalten ohne KI und ohne Netz: Prompt für die Absicht, Geräte und Räume finden, Gruppen und Ausnahmen, Prüfungen gegen den gesprochenen Satz, Rückfrage (`planen`) |
 | `assistent/werkzeuge.py` | Alle Werkzeuge: `definitionen()` + je eine Methode `_w_<name>`; Timer/geplante Aktionen, Wetter, Notizen, HA, Websuche, Bluetooth, Ausgabe; `kontext()` |
 | `assistent/videos.py` | Video-Adressen erkennen (YouTube, Vimeo, Dailymotion, Mediatheken), Karte `{url, titel, vorschau, quelle, art, einbetten, dauer}`, `og:`-Angaben lesen – nur Standardbibliothek (auch fürs Webinterface) |
 | `assistent/rezept.py` | Rezeptseiten: Zutatenliste (schema.org) und Text ab „Zutaten“ – nur Standardbibliothek |
