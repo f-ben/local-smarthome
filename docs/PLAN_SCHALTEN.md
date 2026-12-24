@@ -1,7 +1,7 @@
 # Plan: Schalten über Home Assistant in Version 2
 
-Stand: 24.12.2026. **Schritte 1 bis 6 sind umgesetzt**, der Trockenmodus ist an. Offen sind Schritt 7 (echt schalten) und 8 (Pi);
-beides entscheidet Ben. Wie es jetzt funktioniert, steht in [HOME_ASSISTANT.md](HOME_ASSISTANT.md). „Heute“ meint den Vorgänger,
+Stand: 24.12.2026. **Schritte 1 bis 6 sind umgesetzt**, der Trockenmodus ist an. Schritt 7 (echt schalten) ist vorbereitet: Mit
+`trockenmodus_ausser: [Büro]` schaltet nur das Büro, das hat Ben als ersten Raum gewählt. Schritt 8 (Pi) ist offen. Wie es jetzt funktioniert, steht in [HOME_ASSISTANT.md](HOME_ASSISTANT.md). „Heute“ meint den Vorgänger,
 der auf dem Pi läuft und an dem sich nichts ändert. Grundlage ist der Vorschlag in
 [GEPLANTER_ABLAUF_FUER_VERSION2.md](../GEPLANTER_ABLAUF_FUER_VERSION2.md), verglichen mit dem heutigen Code und mit
 echten Modellen gemessen (Home Assistant war dabei nachgebaut).

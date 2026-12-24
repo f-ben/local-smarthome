@@ -218,8 +218,11 @@ STANDARD: dict = {
         "ssl_pruefen": True,
         # Trockenmodus: Home Assistant nur lesen. Es wird geplant und angesagt, was geschaltet würde, mehr nicht.
         "trockenmodus": True,
+        "trockenmodus_ausser": [],         # Räume, in denen trotzdem wirklich geschaltet wird, z. B. ["Büro"]
         "rueckfrage_ab": 8,                # ab so vielen Geräten auf einmal erst nachfragen (0 = nie wegen der Menge)
         "rueckfrage_arten": ["climate"],   # diese Gerätearten immer erst nach einem Ja (Tore und „alle Schalter“ sowieso)
+        # Schalter, an denen so etwas hängt, erst nach einem Ja ausschalten: Da ist sofort der Strom weg
+        "rueckfrage_namen": ["pc", "computer", "server", "nas", "router", "fritzbox", "gefrier", "kühl"],
         "bestaetigung": "ton",             # nach erfolgreicher Aktion: ton = nur kurzer Ton | sprache = Antwort sprechen
         "erlaubte_domains": [
             "light", "switch", "cover", "climate", "fan",

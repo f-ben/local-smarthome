@@ -326,6 +326,22 @@ class _Haus:
     def art(self, *arten: str) -> list[str]:
         return [e for e in self.alle if _art(e) in arten]
 
+    def trennen(self, text: str) -> str:
+        """„Bürotür“ → „Büro Tür“, wenn vorn ein Raum steht und der Rest in einem Gerätenamen vorkommt. Sonst schloss
+        „das Rollo an der Bürotür“ beide Rollos im Büro (24.12.2026)."""
+        raeume = {_falten(w) for g in self.alle.values() for w in re.findall(r"[^\W\d_]{3,}", g.get("bereich") or "")}
+        bekannt = set().union(*self.worte.values()) - _ALLGEMEIN if self.worte else set()
+
+        def teilen(m: re.Match) -> str:
+            wort = m.group(0)
+            if _falten(wort) in raeume:
+                return wort
+            for i in range(len(wort) - 3, 2, -1):
+                if _falten(wort[:i]) in raeume and worte(wort[i:]) & bekannt:
+                    return f"{wort[:i]} {wort[i:].capitalize()}"
+            return wort
+        return re.sub(r"[^\W\d_]{6,}", teilen, text)
+
     # ------------------------------------------------ Räume
 
     def raeume(self, wunsch: str, weit: bool = False) -> list[set[str]]:
@@ -746,6 +762,32 @@ def _ausnahme(wunsch: str, ids: set[str], haus: _Haus, satz: str, auswahl: Auswa
     raise SchaltFehler(f"Ich weiß nicht, was mit {wunsch} gemeint ist, deshalb habe ich nichts geschaltet.")
 
 
+def _heikler_name(name: str, heikel) -> bool:
+    """Steht eines der Wörter im Namen? Ab 4 Buchstaben reicht der Wortanfang: „gefrier“ trifft „Tasmota_Gefrierschrank“."""
+    teile = [_falten(t) for t in re.findall(r"[^\W_]+", name)]
+    return any(t == h or (len(h) >= 4 and t.startswith(h)) for t in teile for h in (_falten(str(x)) for x in heikel or []) if h)
+
+
+def freigegeben(domain: str, dienst: str, daten: dict, geraete: list[dict], raeume) -> bool:
+    """Trockenmodus mit Ausnahme (trockenmodus_ausser): Darf dieser eine Aufruf wirklich hinaus? Nur bekannte Dienste mit
+    bekannten Feldern, und jedes Gerät muss selbst in einem der Räume liegen, bei Gruppen auch jedes Mitglied. Szenen und
+    Skripte nie: Was sie schalten, ist von hier aus nicht zu sehen."""
+    raeume = {str(r).strip().casefold() for r in ([raeume] if isinstance(raeume, str) else raeume or [])} - {""}
+    ids = daten.get("entity_id") if isinstance(daten, dict) else None
+    ids = [ids] if isinstance(ids, str) else ids
+    if not raeume or not isinstance(ids, list) or not ids or domain in ("scene", "script") or dienst not in DIENSTE.get(domain, {}):
+        return False
+    if set(daten) - {"entity_id"} - set(DIENSTE[domain][dienst]):       # etwa area_id: träfe mehr als die Liste
+        return False
+    alle = {g["entity_id"]: g for g in geraete}
+
+    def drin(e, gesehen=()) -> bool:
+        g = alle.get(e)
+        return bool(g) and e not in gesehen and (g.get("bereich") or "").strip().casefold() in raeume \
+            and all(drin(m, (*gesehen, e)) for m in g.get("mitglieder") or [])
+    return all(isinstance(e, str) and _art(e) == domain and drin(e) for e in ids)
+
+
 def _tor(g: dict) -> bool:
     return g.get("klasse") in ("garage", "gate", "door") or bool(re.search(r"garage|\btor\b|hoftor|gartentor", g["name"], re.IGNORECASE))
 
@@ -771,7 +813,7 @@ def _schritt_text(s: Schritt, plan: Plan) -> str:
 
 
 def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Auswahl | None = None,
-           rueckfrage_ab: int = 8, rueckfrage_arten=("climate",)) -> Plan:
+           rueckfrage_ab: int = 8, rueckfrage_arten=("climate",), rueckfrage_namen=()) -> Plan:
     """Absicht der KI → geprüfter Plan. geraete: [{"entity_id", "name", "zustand", "bereich", "etage", "klasse", "mitglieder"}].
     Wirft SchaltFehler, wenn irgendetwas nicht passt; dann darf nichts geschaltet werden, auch nicht der Rest."""
     if isinstance(aktionen, dict):
@@ -779,6 +821,9 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
     if not isinstance(aktionen, list) or not aktionen:
         raise SchaltFehler("Keine Aktion angegeben.", endgueltig=False)
     haus = _Haus([g for g in geraete if _art(g["entity_id"]) in DIENSTE])
+    satz = haus.trennen(satz)
+    aktionen = [{k: [haus.trennen(x) if isinstance(x, str) else x for x in v] if k in ("geraete", "ausser") and isinstance(v, list)
+                 else v for k, v in a.items()} if isinstance(a, dict) else a for a in aktionen]
     if satz and all(isinstance(a, dict) for a in aktionen):
         _namen_pruefen(satz, aktionen, haus)
     fertig = [_aktion_lesen(a, haus, erlaubt, satz, auswahl) for a in aktionen]
@@ -815,7 +860,9 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
     plan = Plan(schritte, {e: g["name"].strip() for e, g in haus.alle.items()}, betroffen=betroffen)
     schalter_alle = any(a.alle and a.domain == "switch" for a in fertig)     # da hängt auch der Gefrierschrank dran
     tore = any(_tor(haus.alle[e]) for s in schritte if s.domain == "cover" and s.dienst != "stop_cover" for e in s.ids)
-    if (rueckfrage_ab and len(betroffen) >= rueckfrage_ab) or schalter_alle or tore \
+    strom_weg = any(_heikler_name(haus.alle[e]["name"], rueckfrage_namen) for s in schritte
+                    if s.domain == "switch" and s.dienst == "turn_off" for e in haus.einzeln(s.ids))
+    if (rueckfrage_ab and len(betroffen) >= rueckfrage_ab) or schalter_alle or tore or strom_weg \
             or any(s.domain in rueckfrage_arten for s in schritte):
         plan.frage = f"Soll ich wirklich {plan.text()}?"
     return plan

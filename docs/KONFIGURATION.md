@@ -199,6 +199,11 @@ Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 `homeassistant.trockenmodus` (Standard `true`): Home Assistant nur lesen und ansagen, was geschaltet würde. Erst `false` schaltet
 wirklich. Sperrt auch die Einkaufsliste in Home Assistant und die Schalter in der App.
 
+`homeassistant.trockenmodus_ausser` (Standard leer): Räume, in denen trotz Trockenmodus wirklich geschaltet wird, z. B. `[Büro]`.
+
+`homeassistant.rueckfrage_namen`: Schalter mit einem dieser Wörter im Namen werden erst nach einem Ja ausgeschaltet
+(Standard: PC, Computer, Server, NAS, Router, Fritzbox, Gefrier…, Kühl…).
+
 `homeassistant.rueckfrage_ab` (Standard 8): ab so vielen Geräten kommt erst „Soll ich wirklich …?“, 0 = nie wegen der Anzahl.
 `homeassistant.rueckfrage_arten` (Standard `[climate]`): Gerätearten, bei denen immer nachgefragt wird. Mehr dazu in
 [HOME_ASSISTANT.md](HOME_ASSISTANT.md).

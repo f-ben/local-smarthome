@@ -169,3 +169,14 @@ def test_genauer_name_geht_vor_aehnlichem_in_der_erwarteten_geraeteart():
     assert plan.betroffen == ["switch.tasmota_1"]
     plan = planen([A("media_player", AUS, geraete=["Fire TV"])], [*Haus().geraete(), fire], ERLAUBT, "Fire TV aus")
     assert plan.betroffen == ["media_player.fire"]
+
+
+@pytest.mark.parametrize("satz, name, erwartet", [
+    ("Mach das Rollo an der Bürotür zu", "Rollo an der Bürotür", ["cover.eg_buro_tur"]),
+    ("Mach das Bürofenster-Rollo zu", "Bürofenster-Rollo", ["cover.eg_buro_fenster"]),
+])
+def test_raum_und_geraet_in_einem_wort(satz, name, erwartet):
+    assert plane(Haus(), [A("cover", ZU, geraete=[name])], satz).betroffen == erwartet
+    assert plane(Haus(), [A("cover", ZU, ["Büro"], [name])], satz).betroffen == erwartet
+    with pytest.raises(SchaltFehler):       # den Namen weggelassen: nicht beide schließen
+        plane(Haus(), [A("cover", ZU, ["Büro"], alle=True)], satz)

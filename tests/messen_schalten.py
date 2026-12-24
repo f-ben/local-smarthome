@@ -41,7 +41,7 @@ logging.basicConfig(level=logging.CRITICAL)
 cfg = config.laden()
 cfg["gehirn"] = "lokal"
 cfg["lokal"].update({k: v for k, v in (("modell", a.modell), ("url", a.url)) if v})
-cfg["homeassistant"].update(url="http://ha.invalid", token="attrappe", trockenmodus=False)
+cfg["homeassistant"].update(url="http://ha.invalid", token="attrappe", trockenmodus=False, rueckfrage_namen=[])
 cfg["einkaufsliste"]["quelle"] = "lokal"
 cfg["daten_ordner"] = Path(tempfile.mkdtemp())
 werkzeuge = Werkzeuge(cfg, ansage=lambda t: None)

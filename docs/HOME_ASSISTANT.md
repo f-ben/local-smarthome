@@ -26,6 +26,20 @@ und sagt dann „Trockenmodus: Ich würde jetzt …“. Die Sperre sitzt an der 
 (`Werkzeuge._ha`). Gesperrt sind damit auch **Schreiben auf die Einkaufsliste in Home Assistant** und die Schalter in der App.
 Im Log steht bei jedem gesperrten Aufruf `Trockenmodus: … nicht gesendet`.
 
+**Raum für Raum freigeben:** Mit `trockenmodus_ausser` wird in einzelnen Räumen schon wirklich geschaltet, überall sonst bleibt es
+beim Trockenmodus:
+
+```yaml
+homeassistant:
+  trockenmodus: true
+  trockenmodus_ausser: [Büro]  # Name wie der Bereich in Home Assistant
+```
+
+- Es zählt der Bereich in Home Assistant. Bei Gruppen müssen auch alle Mitglieder in dem Raum liegen.
+- Betrifft ein Satz auch etwas außerhalb („Licht im Büro und im Flur aus“), wird gar nichts geschaltet.
+- Szenen und Skripte bleiben gesperrt, weil nicht zu sehen ist, was sie alles schalten. Die Einkaufsliste auch.
+- Die Zeile löschen und neu starten: Der Trockenmodus gilt wieder überall.
+
 ## Schalten
 
 `smarthome_schalten` bekommt den Auftrag als ganzen Satz. Danach:
@@ -38,8 +52,8 @@ Im Log steht bei jedem gesperrten Aufruf `Trockenmodus: … nicht gesendet`.
 3. **Prüfen:** erlaubte Geräteart, erlaubter Dienst, Wertgrenzen (Heizung 5 bis 30 Grad) und ob Richtung, Räume, Zahlen, Namen und
    Ausnahmen zum gesprochenen Satz passen. Passt etwas nicht, bekommt die KI den Grund und **einen** zweiten Versuch. Passt es
    dann immer noch nicht, wird nichts geschaltet, auch nicht ein Teil davon.
-4. **Nachfragen**, wenn es heikel ist: ab 8 Geräten (`rueckfrage_ab`), bei der Heizung (`rueckfrage_arten`), bei Toren und bei „alle
-   Schalter“. Das Mikrofon bleibt für die Antwort einmal offen, auch bei `nachfrage_modus: aus`. Nur ein klares „Ja“ schaltet;
+4. **Nachfragen**, wenn es heikel ist: ab 8 Geräten (`rueckfrage_ab`), bei der Heizung (`rueckfrage_arten`), bei Toren, bei „alle
+   Schalter“ und beim Ausschalten von PC, Server, Router, Gefrier- und Kühlschrank (`rueckfrage_namen`). Das Mikrofon bleibt für die Antwort einmal offen, auch bei `nachfrage_modus: aus`. Nur ein klares „Ja“ schaltet;
    „Ja, aber nicht im Bad“ ist ein neuer Auftrag. Nach 60 Sekunden, „Stopp“ oder einer anderen Frage verfällt der Plan.
 5. **Schalten**, ein Aufruf je Dienst, dann der Bestätigungston.
 

@@ -1348,7 +1348,8 @@ class Werkzeuge:
         """Jeder Zugriff auf Home Assistant geht hier durch – deshalb sitzt auch die Sperre des Trockenmodus hier."""
         ha = self.cfg["homeassistant"]
         if ha.get("trockenmodus", True) and methode.upper() != "GET" and not _NUR_LESEN.fullmatch(pfad) \
-                and not (pfad == "/api/conversation/process" and self._nur_frage((kwargs.get("json") or {}).get("text") or "")):
+                and not (pfad == "/api/conversation/process" and self._nur_frage((kwargs.get("json") or {}).get("text") or "")) \
+                and not (set(kwargs) == {"json"} and methode == "POST" and self._raum_frei(pfad, kwargs["json"])):
             log.warning("Trockenmodus: %s %s nicht gesendet: %s", methode, pfad, kwargs.get("json"))
             raise Trockenmodus("Trockenmodus: An Home Assistant wird nichts geändert (homeassistant.trockenmodus).")
         r = self.ha_http.request(
@@ -1361,6 +1362,21 @@ class Werkzeuge:
             raise httpx.HTTPStatusError(f"Home Assistant {r.status_code} bei {pfad}: {grund or r.reason_phrase}",
                                         request=r.request, response=r)
         return r.json() if "json" in r.headers.get("content-type", "") else r.text
+
+    def _raum_frei(self, pfad: str, daten: dict) -> bool:
+        """trockenmodus_ausser: Liegt alles, was dieser Aufruf schaltet, in einem freigegebenen Raum? Im Zweifel nein."""
+        raeume = self.cfg["homeassistant"].get("trockenmodus_ausser")
+        dienst = re.fullmatch(r"/api/services/([a-z_]+)/([a-z_]+)", pfad)
+        if not raeume or not dienst:
+            return False
+        stand, geraete = self._geraetestand
+        if stand is None or time.monotonic() - stand > 10:
+            try:
+                geraete = self.schaltgeraete()
+            except Exception as e:  # noqa: BLE001
+                log.warning("Räume nicht prüfbar, deshalb nichts geschaltet: %s", e)
+                return False
+        return schalten.freigegeben(dienst[1], dienst[2], daten, geraete, raeume)
 
     @staticmethod
     def _nur_frage(satz) -> bool:
@@ -1378,6 +1394,8 @@ class Werkzeuge:
         "{%- endfor -%}{{ ns.l | to_json }}"
     )
 
+    _geraetestand: tuple[float | None, list[dict]] = (None, [])     # letzte Geräteliste, siehe _raum_frei
+
     def schalt_arten(self) -> list[str]:
         return schalten.erlaubte_arten(self.cfg["homeassistant"]["erlaubte_domains"])
 
@@ -1388,6 +1406,7 @@ class Werkzeuge:
         daten = json.loads(daten) if isinstance(daten, str) else daten
         geraete = [g for g in daten if isinstance(g, dict) and g.get("entity_id")] if isinstance(daten, list) else []
         self._raeume = (time.monotonic(), schalten.raumliste(geraete))
+        self._geraetestand = (time.monotonic(), geraete)
         return geraete
 
     def raeume(self) -> list[str]:
@@ -1406,7 +1425,8 @@ class Werkzeuge:
         schalten.gesagt_pruefen(satz, aktionen)
         return schalten.planen(aktionen, self.schaltgeraete(), self.schalt_arten(), satz, auswahl,
                                rueckfrage_ab=int(ha.get("rueckfrage_ab", 8) or 0),
-                               rueckfrage_arten=ha.get("rueckfrage_arten") or [])
+                               rueckfrage_arten=ha.get("rueckfrage_arten") or [],
+                               rueckfrage_namen=ha.get("rueckfrage_namen") or [])
 
     def smarthome_schalten(self, aktionen, satz: str = "", auswahl=None, bestaetigt: bool = False) -> tuple[dict, schalten.Plan | None]:
         """→ (Ergebnis, Plan). "typ": action_done · rueckfrage (Plan aufheben, nach „Ja“ schalt_ausfuehren) · trocken ·
@@ -1429,13 +1449,15 @@ class Werkzeuge:
 
     def schalt_ausfuehren(self, plan: schalten.Plan) -> dict:
         namen = [plan.namen[e] for e in plan.betroffen]
-        if self.cfg["homeassistant"].get("trockenmodus", True):
+        aufrufe = [(f"/api/services/{s.domain}/{s.dienst}", {**s.werte, "entity_id": s.ids}) for s in plan.schritte]
+        # Ganz oder gar nicht: „Licht im Büro und im Flur aus“ schaltet auch im freigegebenen Büro nichts
+        if self.cfg["homeassistant"].get("trockenmodus", True) and not all(self._raum_frei(p, d) for p, d in aufrufe):
             log.info("Schalten %s: Trockenmodus, nichts gesendet", plan.id)
             return {"typ": "trocken", "id": plan.id, "sagen": f"Trockenmodus: Ich würde jetzt {plan.text()}.", "geraete": namen}
         fertig = 0
         try:
-            for s in plan.schritte:
-                self._ha("POST", f"/api/services/{s.domain}/{s.dienst}", json={**s.werte, "entity_id": s.ids})
+            for pfad, daten in aufrufe:
+                self._ha("POST", pfad, json=daten)
                 fertig += 1
         except Exception as e:  # noqa: BLE001
             log.warning("Schalten %s: nach %d von %d Aufrufen fehlgeschlagen: %s", plan.id, fertig, len(plan.schritte), e)

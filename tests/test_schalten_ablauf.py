@@ -246,6 +246,99 @@ def test_ausgeliefert_ist_der_trockenmodus_an():
     assert werte == [True]
 
 
+# ---------------------------------------------------------------- Trockenmodus, nur ein Raum frei
+
+@pytest.fixture
+def buero(trocken):
+    trocken["homeassistant"]["trockenmodus_ausser"] = ["Büro"]
+    return trocken
+
+
+def test_im_freigegebenen_raum_wird_geschaltet(buero):
+    g, haus, _ = _bauen(buero, [_ki(L("turn_off", "Büro"))])
+    assert _sag(g, "Licht im Büro aus") == "" and g.quittung
+    assert [d for d, _ in haus.gesendet] == ["light.turn_off"]
+    raum = {x["entity_id"]: x["bereich"] for x in haus.geraete()}
+    assert {raum[e] for e in haus.beruehrt} == {"Büro"}
+
+
+@pytest.mark.parametrize("satz, aktion", [
+    ("Licht im Flur aus", L("turn_off", "Flur")),
+    ("Licht im Büro und im Flur aus", L("turn_off", "Büro", "Flur")),          # ganz oder gar nicht
+    ("Aktiviere die Szene Entspannen im Wohnzimmer", {"domain": "scene", "dienst": "turn_on", "bereiche": ["Wohnzimmer"],
+                                                      "geraete": ["Entspannen"]}),
+])
+def test_ausserhalb_bleibt_es_beim_trockenmodus(buero, satz, aktion):
+    g, haus, _ = _bauen(buero, [_ki(aktion)])
+    assert _sag(g, satz).startswith("Trockenmodus:") and not haus.gesendet
+
+
+@pytest.mark.parametrize("satz, aktion", [("Alles Licht aus", L("turn_off")), ("Mach alle Rollos zu", ALLE_ROLLOS_ZU)])
+def test_ja_zum_ganzen_haus_schaltet_auch_das_buero_nicht(buero, satz, aktion):
+    g, haus, _ = _bauen(buero, [_ki(aktion)])
+    assert _sag(g, satz).startswith("Soll ich wirklich")
+    assert _sag(g, "Ja").startswith("Trockenmodus:") and not haus.gesendet
+
+
+GERAETE = [{"entity_id": e, "name": e, "zustand": "on", "bereich": b, "etage": "", "klasse": "", "mitglieder": m} for e, b, m in (
+    ("light.b", "Büro", []), ("light.gruppe", "Büro", ["light.b"]), ("light.flur", "Flur", []), ("light.ohne", "", []),
+    ("light.gemischt", "Büro", ["light.b", "light.flur"]), ("light.fremd", "Büro", ["light.unbekannt"]),
+    ("light.kreis", "Büro", ["light.kreis"]), ("switch.b", "Büro", []), ("scene.b", "Büro", []))]
+
+
+@pytest.mark.parametrize("pfad, daten, frei", [
+    ("light/turn_on", {"entity_id": ["light.b"], "brightness_pct": 30}, True), ("light/turn_off", {"entity_id": "light.gruppe"}, True),
+    ("switch/turn_off", {"entity_id": ["switch.b"]}, True),
+    ("light/turn_off", {"entity_id": ["light.b", "light.flur"]}, False), ("light/turn_off", {"entity_id": ["light.ohne"]}, False),
+    ("light/turn_off", {"entity_id": ["light.gemischt"]}, False), ("light/turn_off", {"entity_id": ["light.fremd"]}, False),
+    ("light/turn_off", {"entity_id": ["light.kreis"]}, False), ("light/turn_off", {"entity_id": "all"}, False),
+    ("light/turn_off", {"entity_id": []}, False), ("light/turn_off", {}, False),
+    ("light/turn_off", {"entity_id": ["light.b"], "area_id": "flur"}, False), ("scene/turn_on", {"entity_id": ["scene.b"]}, False),
+    ("homeassistant/turn_off", {"entity_id": ["light.b"]}, False), ("switch/turn_off", {"entity_id": ["light.b"]}, False),
+    ("light/../lock/unlock", {"entity_id": ["light.b"]}, False), ("todo/add_item", {"entity_id": "todo.x", "item": "Mehl"}, False),
+])
+def test_sperre_laesst_nur_den_freigegebenen_raum_durch(buero, pfad, daten, frei):
+    gesendet = []
+
+    def http(req):
+        if req.url.path == "/api/template":
+            return httpx.Response(200, text=json.dumps(GERAETE))
+        gesendet.append(req.url.path)
+        return httpx.Response(200, json=[])
+    w = Werkzeuge(buero, ansage=print)
+    w.ha_http = httpx.Client(transport=httpx.MockTransport(http))
+    if frei:
+        w._ha("POST", f"/api/services/{pfad}", json=daten)
+    else:
+        with pytest.raises(Trockenmodus):
+            w._ha("POST", f"/api/services/{pfad}", json=daten)
+    assert bool(gesendet) is frei
+
+
+def test_ohne_geraeteliste_bleibt_alles_gesperrt(buero):
+    w = Werkzeuge(buero, ansage=print)
+    w.ha_http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+    with pytest.raises(Trockenmodus):
+        w._ha("POST", "/api/services/light/turn_off", json={"entity_id": ["light.b"]})
+
+
+def test_pc_erst_nach_einem_ja(buero):
+    """Am PC im Büro hängt eine Steckdose: Ausschalten nimmt ihm sofort den Strom."""
+    pc = {"domain": "switch", "dienst": "turn_off", "bereiche": ["Büro"], "geraete": ["PC"]}
+    g, haus, _ = _bauen(buero, [_ki(pc)])
+    assert _sag(g, "Schalt den PC im Büro aus").startswith("Soll ich wirklich") and not haus.gesendet
+    _sag(g, "Ja")
+    assert [d for d, _ in haus.gesendet] == ["switch.turn_off"]
+
+
+@pytest.mark.parametrize("name, heikel", [("Tasmota_PC", True), ("Gefrierschrank Keller", True), ("Kühlschrank", True), ("NAS", True),
+                                          ("Nasszelle", False), ("Stehlampe", False), ("Spülmaschine", False)])
+def test_woran_ein_heikler_schalter_erkannt_wird(name, heikel):
+    from assistent.schalten import _heikler_name
+
+    assert _heikler_name(name, STANDARD["homeassistant"]["rueckfrage_namen"]) is heikel
+
+
 # ---------------------------------------------------------------- geplant und mit Claude
 
 def test_geplantes_schalten_wird_sofort_geprueft(cfg):
