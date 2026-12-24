@@ -9,6 +9,7 @@ from types import SimpleNamespace as N
 import httpx
 import pytest
 
+from assistent import schalten
 from assistent.config import STANDARD, _mischen
 from assistent.gehirn import Gehirn, GehirnLokal, bedingt
 from assistent.werkzeuge import Werkzeuge
@@ -92,6 +93,54 @@ def test_wenn_dann_eins_nach_dem_anderen(tmp_path, an):
 def test_die_ki_bekommt_die_reihenfolge_auch_gesagt(tmp_path):
     g, *_ = _bauen(tmp_path, [])
     assert "Erst nachsehen, dann handeln" in g._system_texte()[0]
+
+
+def _assist_kennt_nichts(haus):
+    """So antwortete Bens Home Assistant am 24.12.2026 um 11:25 Uhr."""
+    haus.assist = lambda satz: {"response": {"response_type": "error", "data": {"code": "no_valid_targets"},
+                                             "speech": {"plain": {"speech": "Licht existiert nicht"}}}}
+
+
+@pytest.mark.parametrize("satz, stand, suchen", [
+    ("wenn im Büro gerade das Licht an ist dann such mir bitte im Internet einen Rezept für Apfelkuchen", "on", True),
+    ("wenn im Büro in das Licht gerade an ist dann such mir bitte ein Rezept jetzt für mandarinenkuchen", "off", False),
+    ("wenn im Büro das Licht aus ist dann such mir doch bitte ein Rezept für melonenkuchen", "off", True)])
+def test_buerolicht_kommt_aus_der_eigenen_liste(tmp_path, satz, stand, suchen):
+    frage, suche = ("smarthome_frage", {"satz": "Ist das Licht im Büro an?"}), ("websuche", {"anfrage": "Kuchen"})
+    g, haus, api, _ = _bauen(tmp_path, [_aufrufe(frage, suche)] + ([_aufrufe(suche), _text("Rezept.")] if suchen else
+                                                                   [_text("Es ist aus."), _text("Es ist aus.")]))
+    _assist_kennt_nichts(haus)
+    haus.stand.update({"light.buro_deckenlampe": stand, "light.schreibtisch": "off"})
+    gesucht, alt = [], g.werkzeuge.ausfuehren
+    g.werkzeuge.ausfuehren = lambda n, e: gesucht.append(n) or ("{}" if n == "websuche" else alt(n, e))
+    _sag(g, satz)
+    assert gesucht == ["smarthome_frage"] + ["websuche"] * suchen and haus.gefragt == []
+    assert f'\\"zustand\\": \\"{"an" if stand == "on" else "aus"}\\"' in _alles(api.anfragen[1])
+
+
+def test_unbekannter_zustand_fragt_nach_statt_loszulegen(tmp_path):
+    frage = "Das kann ich nicht abfragen. Willst du trotzdem das Rezept? Dann sag einfach „Ja“ und ich suche es sofort."
+    satz = "Wenn im Gartenhaus das Licht an ist, dann such im Internet ein Rezept"
+    g, haus, api, _ = _bauen(tmp_path, [_aufrufe(("smarthome_frage", {"satz": "Ist das Licht im Gartenhaus an?"})),
+                                        _aufrufe(("websuche", {"anfrage": "Rezept"})), _text(frage)])
+    _assist_kennt_nichts(haus)
+    g.werkzeuge._w_websuche = lambda **k: pytest.fail("Bedingung unbekannt")
+    assert _sag(g, satz) == frage and len(api.anfragen) == 3
+
+
+@pytest.mark.parametrize("satz, zustand", [
+    ("Ist das Licht im Büro an?", "an"), ("Ist das Bürolicht an?", "an"), ("Ist die Schreibtischlampe an?", "aus"),
+    ("Brennt im Büro noch Licht?", "an"), ("Ist das Licht im Bad eingeschaltet?", "an"), ("Wie warm ist es im Büro?", None),
+    ("Ist das Licht im Gartenhaus an?", None), ("Ist die Gartenlampe an?", None), ("Ist das Licht an?", None),
+    ("Welche Lichter sind an?", "an"), ("Sind die Rollos im Büro zu?", "offen"),
+    ("Welche Türen sind offen?", None), ("Ist die Haustür zu?", None), ("Ist die Bürotür offen?", None),
+    ("Ist die Alarmanlage an?", None), ("Läuft der Staubsauger?", None)])
+def test_zustand_aus_der_geraeteliste(satz, zustand):
+    h = Haus()
+    h.stand["light.schreibtisch"] = "off"
+    h.stand.update({e: "open" for e in h.stand if e.startswith("cover.")})
+    erg = schalten.zustand(satz, h.geraete())
+    assert (erg or {}).get("zustand") == zustand
 
 
 def test_wenn_dann_ohne_nachsehen_wird_erinnert(tmp_path):

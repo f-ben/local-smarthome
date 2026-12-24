@@ -126,6 +126,14 @@ _BEDINGT = re.compile(r"\b(wenn|falls|sofern|solange|je nach\w*|nur bei)\b|\bob\
 _KEINE_BEDINGUNG = re.compile(r"\b(was|wie|warum|wieso|weshalb)\b[^.]*\bwenn\b(?!.*\bdann\b)", re.IGNORECASE)
 
 
+ZUSTAND_WERKZEUGE = ("smarthome_frage", "smarthome_geraete")
+
+
+def rueckfrage(text: str) -> bool:
+    """Endet mit einer Frage, auch wenn danach noch ein Satz kommt: „Willst du es trotzdem? Dann sag einfach Ja.“"""
+    return bool(re.search(r"\?[^?]{0,120}$", text.strip()))
+
+
 def bedingt(text: str) -> bool:
     """„Wenn das Licht an ist, dann such …“: eins nach dem anderen, und nach dem Nachsehen wird nichts erzwungen."""
     return bool(_BEDINGT.search(text)) and not _KEINE_BEDINGUNG.search(text)
@@ -260,6 +268,7 @@ class GehirnBasis:
         self._farben_fertig: set[str] = set()   # Lampen, auf die in dieser Antwort schon mehrere Farben verteilt wurden
         self._bild_nachrichten: list[dict] = []   # lokal: Nachrichten mit gefundenem Bild, kommen nicht in den Verlauf
         self._nachgesehen = False               # Bild angehängt oder in dieser Antwort schon etwas nachgesehen
+        self._zustand_unbekannt = False         # „wenn das Licht an ist …“, aber der Zustand ließ sich nicht abfragen
         self._blind = False                     # lokal: Der Server nimmt keine Bilder an
         self._bild: dict | None = None          # gefundenes Bild, das das Modell noch ansehen soll
         self._offen: tuple[float, schalten.Plan] | None = None   # wartet auf „Ja“: geprüfter Plan, noch nichts geschaltet
@@ -278,6 +287,11 @@ class GehirnBasis:
     def _aufruf_pruefen(self, name: str, argumente: dict, text: str,
                         verlauf: list[dict]) -> tuple[dict, str | None]:
         """Vor jedem Werkzeugaufruf, für alle Modelle. Rückgabe: (Argumente, Fehler fürs Modell statt Ausführung)."""
+        if self._zustand_unbekannt and name not in ZUSTAND_WERKZEUGE:
+            log.info("%s nicht ausgeführt: Ob die Bedingung erfüllt ist, ist unbekannt", name)
+            return argumente, json.dumps({"typ": "zurueckgestellt", "hinweis": (
+                "Nicht ausgeführt: Ob die Bedingung erfüllt ist, ist unbekannt. Such das Gerät mit smarthome_geraete, oder sag dem Nutzer, "
+                "dass du den Zustand nicht kennst, und frag, ob du es trotzdem tun sollst.")}, ensure_ascii=False)
         definition = next((d for d in self._definitionen() if d["name"] == name), None)
         kopie = _abgeschrieben(definition, argumente, text) if definition else None
         if kopie and name in ("video_zeigen", "bild_suchen", "websuche"):
@@ -306,7 +320,7 @@ class GehirnBasis:
         zugleich auf und schaltete „auf Farben“, bevor es das Bild gab (24.12.2026)."""
         nachsehen = [i for i, n in enumerate(namen) if n in NACHSEHEN]
         if bedingt(self._frage_jetzt or ""):        # „wenn …, dann …“: immer nur eins, auch eine Suche kann von der Bedingung abhängen
-            haus = [i for i in nachsehen if namen[i] in ("smarthome_frage", "smarthome_geraete")]
+            haus = [i for i in nachsehen if namen[i] in ZUSTAND_WERKZEUGE]
             return set(range(len(namen))) - {(haus or nachsehen or [0])[0]}
         return {i for i, n in enumerate(namen) if n in HANDELN} if nachsehen else set()
 
@@ -347,6 +361,8 @@ class GehirnBasis:
         if name == "aktion_planen":
             eingabe = self._plan_vorbereiten(eingabe or {})
         ausgabe = self.werkzeuge.ausfuehren(name, eingabe)
+        if name in ZUSTAND_WERKZEUGE and bedingt(self._frage_jetzt or ""):
+            self._zustand_unbekannt = ausgabe.startswith(("Keine passenden", "Fehler")) or '"typ": "error"' in ausgabe
         if name == "webseite_lesen" and self.app:
             ausgabe = self._video_zur_seite(eingabe or {}, ausgabe)
         if name == "websuche":
@@ -710,6 +726,7 @@ class GehirnBasis:
         self._schaltsaetze = []
         self._farben_fertig = set()
         self._nachgesehen = mit_anhang
+        self._zustand_unbekannt = False
         self._bild = None
         self._ton_moeglich = self._mit_ton() and not _AUSKUNFT.search(text)
 
@@ -2470,7 +2487,7 @@ class GehirnLokal(GehirnBasis):
                             and not self.denken_websuche():   # dort nur für diese Antwort ohne Denken
                         self._denken_aus = True   # hat geholfen: ab jetzt immer so (spart den ersten, leeren Versuch)
                         log.info("Ohne Denkphase kam eine Antwort – bleibt für %s ab jetzt aus", self.beschreibung)
-                if not aufrufe and wenn_dann and not aufgerufen and not gehalten.rstrip().endswith("?"):
+                if not aufrufe and wenn_dann and not aufgerufen and not rueckfrage(gehalten):
                     wenn_dann = False
                     log.warning("Bedingung ohne Nachsehen beantwortet (%r) – erinnere daran", gehalten)
                     runde.append({"role": "assistant", "content": gehalten or "…"})
@@ -2478,7 +2495,7 @@ class GehirnLokal(GehirnBasis):
                         "[Hinweis vom System: Du hast noch nichts nachgesehen. Prüf zuerst die Bedingung mit dem passenden Werkzeug und "
                         "erledige den Rest danach nur, wenn sie erfüllt ist.]")})
                     continue
-                if not aufrufe and zurueck and not gehalten.rstrip().endswith("?"):
+                if not aufrufe and zurueck and not rueckfrage(gehalten):
                     if not zurueck_erinnert:
                         zurueck_erinnert = True
                         namen = ", ".join(dict.fromkeys(a["function"]["name"] for a in zurueck))
@@ -2496,7 +2513,8 @@ class GehirnLokal(GehirnBasis):
                         gesamt.append(gehalten)
                         bei_text(gehalten)
                         text_teil = gehalten
-                elif not aufrufe and gehalten and (fehlt or zurueck or pruefen or wenn_dann) and gehalten.rstrip().endswith("?"):
+                elif not aufrufe and gehalten and (fehlt or zurueck or pruefen or wenn_dann) and \
+                        (rueckfrage(gehalten) if zurueck or wenn_dann else gehalten.rstrip().endswith("?")):
                     # Rückfrage ("Welches Licht meinst du?"): gleich durchlassen, ohne Erinnerungsrunde
                     gesamt.append(gehalten)
                     bei_text(gehalten)
@@ -2608,6 +2626,8 @@ class GehirnLokal(GehirnBasis):
                             nr not in spaeter:
                         timer_saetze.append("Das mit dem Timer hat leider nicht geklappt."
                                             if ausgabe.startswith(("Ungültig", "Fehler")) else ausgabe)
+                if self._zustand_unbekannt:     # an nichts erinnern, was von der unbekannten Bedingung abhängt
+                    zurueck = []
                 fertig = self._quittung_pruefen(erledigt)
                 if fertig and self._weggelassen:
                     # Es stand noch mehr in der Antwort: kein „Erledigt“-Ton, das Modell macht weiter

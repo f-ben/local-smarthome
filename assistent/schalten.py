@@ -997,6 +997,61 @@ def _schritt_text(s: Schritt, plan: Plan) -> str:
     return f"{was} {VERBEN[s.dienst]}"
 
 
+_ZUSTANDSFRAGE = re.compile(r"\b(an|aus|auf|zu|offen|geschlossen|brennt|brennen|läuft|laufen|\w*geschaltet|eingeschalten)\b", re.IGNORECASE)
+_MESSWERT = re.compile(r"\b(warm|kalt|heiß|hell|laut|grad|temperatur\w*|feucht\w*|prozent|viel|verbrauch\w*|uhr|spät|wann|seit|wer|warum)\b", re.IGNORECASE)
+_FRAGE_FUELL = re.compile(r"\b(ist|sind|war|steht|stehen|brennt|brennen|läuft|laufen|hat|haben|welche[rsnm]?|was|wie|der|die|das|den|dem|ein|eine[rsnm]?|im|in|am"
+                          r"|an|aus|auf|zu|offen|geschlossen|\w*geschaltet|eingeschalten|gerade|noch|schon|jetzt|aktuell|momentan|derzeit|denn|da|es|und|oder|alle"
+                          r"|irgendwo|irgendwelche|irgendein\w*|überhaupt|haus|zustand)\b", re.IGNORECASE)
+_ZUSTAND_DEUTSCH = {"on": "an", "off": "aus", "open": "offen", "opening": "offen", "closed": "zu", "closing": "zu", "playing": "an",
+                    "paused": "an", "idle": "an", "standby": "aus"}
+
+
+def zustandsfrage(satz: str) -> bool:
+    return bool(_ZUSTANDSFRAGE.search(satz)) and not _MESSWERT.search(satz)
+
+
+def zustand(satz: str, geraete: list[dict]) -> dict | None:
+    """„Ist das Licht im Büro an?“ aus der eigenen Geräteliste. Assist kannte Bens Bürolicht nicht („Licht existiert nicht“),
+    geschaltet werden konnte es aber (24.12.2026). None: nicht sicher zuzuordnen oder nach einem Messwert gefragt."""
+    if not zustandsfrage(satz):
+        return None
+    haus = _Haus([g for g in geraete if _art(g["entity_id"]) in ("light", "switch", "fan", "media_player", "cover")])
+    satz = haus.trennen(satz)
+    gesagt = haus.w(satz)
+    arten = {_ART_WORT[w] for w in gesagt & set(_ART_WORT)}
+    if len(arten) > 1 or not arten <= {"light", "switch", "fan", "cover"}:
+        return None
+    # „Welche Türen sind offen?“ meint nicht den Rollladen „Büro Tür“: Rollos zählen nur, wenn sie so genannt werden
+    pool = [e for e in haus.alle if (_art(e) in arten if arten else _art(e) != "cover")]
+    if arten != {"cover"} and re.search(r"\b(offen|geschlossen|zu|auf)\b", satz, re.IGNORECASE):
+        return None
+    raeume = sorted({g.get("bereich") for g in haus.alle.values() if g.get("bereich") and _raum_gesagt(g["bereich"], satz, haus)})
+    genau = [r for r in raeume if haus.w(r) <= gesagt]
+    raeume = genau or raeume
+    raumworte = set().union(*(haus.w(n) for r in raeume for n in (r, *haus.raum_aliase.get(r, ()))))
+    if raeume:
+        pool = [e for e in pool if haus.alle[e].get("bereich") in raeume]
+    rest = " ".join(re.findall(r"[^\W_]+", _FRAGE_FUELL.sub(" ", satz)))
+    if haus.w(rest) - raumworte - _ALLGEMEIN - set(_ART_WORT):       # ein bestimmtes Gerät ist genannt
+        pool = haus.finden(rest, pool)
+    elif not arten or not (raeume or re.search(r"\b(welche\w*|alle|irgend\w*|noch)\b", satz, re.IGNORECASE)):
+        return None
+    einzeln = sorted({x for x in haus.einzeln(set(pool)) if x in haus.alle}, key=lambda e: haus.alle[e]["name"])
+    staende: dict[str, list[str]] = {}
+    for e in einzeln:
+        z = haus.alle[e].get("zustand")
+        name = "nicht erreichbar" if _weg(haus.alle[e]) else _ZUSTAND_DEUTSCH.get(z, "")
+        if name:
+            staende.setdefault(name, []).append(haus.alle[e]["name"].strip())
+    if not set(staende) - {"nicht erreichbar"}:
+        return None
+    if len(weg := staende.pop("nicht erreichbar", [])) > 0:
+        staende["nicht erreichbar"] = weg if len(weg) <= 3 else [f"{len(weg)} Geräte"]
+    staende = {z: staende[z] for z in ("an", "offen", "aus", "zu", "nicht erreichbar") if z in staende}
+    gesamt = next(iter(staende))      # eine Lampe an heißt: Es ist Licht an
+    return {"typ": "query_answer", "zustand": gesamt, "geraete": staende}
+
+
 def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Auswahl | None = None,
            rueckfrage_ab: int = 8, rueckfrage_arten=("climate",), rueckfrage_namen=()) -> Plan:
     """Absicht der KI → geprüfter Plan. geraete: [{"entity_id", "name", "zustand", "bereich", "etage", "klasse", "mitglieder"}].

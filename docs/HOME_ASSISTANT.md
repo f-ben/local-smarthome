@@ -74,7 +74,11 @@ länger, reine Schaltbefehle sind so schnell wie zuvor. Welche Werkzeuge dazugeh
 
 **„Wenn …, dann …“:** Bei „wenn“ oder „falls“ läuft immer nur ein Werkzeug nach dem anderen, das Nachsehen im Haus zuerst: „Wenn in der
 Küche das Licht an ist, dann such im Internet ein Kuchenrezept“. Ist die Bedingung nicht erfüllt, erzwingt das Programm nichts, auch
-keine Websuche. Geprüft wird sofort und einmal; auf ein späteres Ereignis wartet der Assistent nicht.
+keine Websuche. Lässt sich der Zustand nicht abfragen, tut der Assistent nichts und fragt nach. Geprüft wird sofort und einmal; auf ein späteres Ereignis wartet der Assistent nicht.
+
+**Zustandsfragen** („Ist das Licht im Büro an?“) beantwortet zuerst die eigene Geräteliste, dieselbe wie beim Schalten. Nur wenn dort
+nichts eindeutig passt, und bei Messwerten wie Temperaturen, geht die Frage an Assist. Assist kennt nur Geräte, die in Home Assistant
+für Sprachassistenten freigegeben sind.
 
 **Bilder aus der Suche** (nur App): „Such ein Bild von einem Papagei und stell das Badlicht auf die Farben ein“ – kommt nach dem Bild noch
 ein Auftrag, bekommt die KI das erste Bild zu sehen. Das braucht ein Modell mit Bildverständnis und `app.anhaenge_bilder: true`; der

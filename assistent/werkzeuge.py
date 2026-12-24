@@ -1562,6 +1562,13 @@ class Werkzeuge:
         if not self._nur_frage(satz):
             return {"typ": "error", "fehler": "smarthome_frage nimmt nur eine einzelne, einfache Frage wie „Wie warm ist es im "
                                               "Bad?“. Zum Schalten nimm smarthome_schalten mit demselben Satz."}
+        try:        # erst die eigene Geräteliste: Assist kennt nur, was dort für Sprachassistenten freigegeben ist
+            eigene = schalten.zustand(satz, self.schaltgeraete()) if schalten.zustandsfrage(satz) else None
+        except Exception as e:  # noqa: BLE001
+            log.info("Zustand nicht aus der Geräteliste lesbar: %s", e)
+            eigene = None
+        if eigene:
+            return eigene
         antwort = self._ha("POST", "/api/conversation/process", json={
             "text": satz, "language": ha.get("sprache", "de"), "agent_id": ha.get("assist_agent"),
         })
@@ -1582,6 +1589,8 @@ class Werkzeuge:
             ergebnis["fehlgeschlagen"] = [x.get("name") for x in daten["failed"]]
         if daten.get("code"):
             ergebnis["fehlercode"] = daten["code"]
+        if ergebnis["typ"] == "error":
+            ergebnis["hinweis"] = "Der Zustand ist unbekannt. Rate nicht. Hängt etwas davon ab, tu es nicht, sag das und frag nach."
         return ergebnis
 
     _GERAETE_TEMPLATE = (

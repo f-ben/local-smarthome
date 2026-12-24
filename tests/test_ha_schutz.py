@@ -68,7 +68,9 @@ def test_fragen_gehen_an_assist(cfg, satz, trocken):
     w = Werkzeuge(cfg, ansage=print)
     gesendet = _haus(w)
     w.ausfuehren("smarthome_frage", {"satz": satz})
-    assert [d["text"] for _, d in gesendet] == [satz]
+    # Die eigene Geräteliste (hier leer) darf vorher gelesen werden, geschaltet wird nichts
+    assert [d["text"] for p, d in gesendet if p == "/api/conversation/process"] == [satz]
+    assert {p for p, _ in gesendet} <= {"/api/conversation/process", "/api/template"}
 
 
 def test_weggelassene_aufrufe_sind_kein_erledigt(cfg):

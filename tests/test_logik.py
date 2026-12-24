@@ -229,10 +229,12 @@ def test_homeassistant_frage_ueber_assist(cfg):
     w, aufrufe = _ha_attrappe(cfg)
     namen = [d["name"] for d in w.definitionen()]
     assert {"smarthome_schalten", "smarthome_frage", "smarthome_geraete"} <= set(namen)
-    erg = json.loads(w.ausfuehren("smarthome_frage", {"satz": "Welche Lichter sind an?"}))
+    erg = json.loads(w.ausfuehren("smarthome_frage", {"satz": "Welche Lichter sind an?"}))     # weiß die eigene Geräteliste
+    assert erg == {"typ": "query_answer", "zustand": "aus", "geraete": {"aus": ["Deckenlicht"]}}
+    erg = json.loads(w.ausfuehren("smarthome_frage", {"satz": "Wie warm ist es im Bad?"}))
     assert erg == {"typ": "action_done", "antwort_von_home_assistant": "Licht ausgeschaltet",
                    "erfolgreich": ["Deckenlicht"]}
-    assert json.loads(aufrufe[-1][2])["text"] == "Welche Lichter sind an?"
+    assert json.loads(aufrufe[-1][2])["text"] == "Wie warm ist es im Bad?"
 
 
 def test_homeassistant_geraete_mit_raeumen(cfg):
