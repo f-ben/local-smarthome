@@ -69,6 +69,12 @@ AKTIONEN = {"timer_stellen", "timer_loeschen", "notiz_merken", "notiz_loeschen",
             "bluetooth_koppeln", "bluetooth_trennen", "ausgabe_waehlen", "box_neu_koppeln",
             "musik_abspielen", "musik_steuern"}
 
+# Erst nachsehen, dann handeln: Verlangt das Modell beides in einem Schritt, laufen nur die nachsehenden Werkzeuge. Die Aktion soll
+# es danach mit dem Ergebnis neu formulieren, bei „wenn …, dann …“ läuft immer nur eins (siehe GehirnBasis._zurueckstellen)
+HANDELN = AKTIONEN | {"smarthome_schalten"}
+NACHSEHEN = {"wetter", "wechselkurs", "websuche", "webseite_lesen", "bild_suchen", "smarthome_frage", "smarthome_geraete",
+             "strom_ueberschuss_pruefen", "einkaufsliste_anzeigen", "timer_auflisten", "ausgaben_zeigen", "bluetooth_geraete"}
+
 # Reserve-Suchmaschinen für ddgs, falls "auto" nichts liefert (ddgs ≥ 9.6: brave, mojeek, yahoo, startpage …)
 DDGS_RESERVE = "brave, mojeek, yahoo, startpage, duckduckgo"
 
@@ -469,7 +475,8 @@ class Werkzeuge:
             "description": "Schaltet oder verstellt etwas im Haus: Licht, Steckdosen, Geräte, Rollos, Heizung, Szenen. Übergib den "
                            "Auftrag als einen ganzen deutschen Satz mit allen Geräten, Räumen, Werten und Ausnahmen, so wie er "
                            "gesagt wurde. Bezieht er sich auf etwas von vorher, setz Gerät und Raum ein. Ein Aufruf reicht, auch "
-                           "für mehrere Geräte. Geräte musst du nicht vorher suchen.",
+                           "für mehrere Geräte. Geräte musst du nicht vorher suchen. Mehrere Farben nennst du zusammen in "
+                           "einem Satz, sie werden auf die Lampen verteilt.",
             "input_schema": {
                 "type": "object",
                 "properties": {"satz": {"type": "string", "description": "Der ganze Auftrag"}},
@@ -798,6 +805,46 @@ class Werkzeuge:
                                              max_results=anzahl * 2)
         return [{"bild": x.get("image", ""), "vorschau": x.get("thumbnail", ""), "titel": x.get("title", ""),
                  "seite": x.get("url", "")} for x in ergebnisse or []]
+
+    def bild_laden(self, bilder: list[dict], versuche: int = 3, sekunden: float = 6.0, max_bytes: int = 2_000_000) -> dict | None:
+        """Das erste ladbare Bild aus bilder_suchen, damit das Modell es ansehen kann → {typ, b64}. Vorschau zuerst: klein und genug,
+        um Farben und Motiv zu erkennen. Aus dem Heimnetz nur vom eigenen SearXNG (Bild-Proxy)."""
+        import base64
+
+        ende = time.monotonic() + sekunden
+        for url in dict.fromkeys(b[k] for k in ("vorschau", "bild") for b in bilder[:versuche]):
+            if time.monotonic() > ende:
+                break
+            try:
+                daten = self._bild_bytes(url, max_bytes, ende)
+            except Exception as e:  # noqa: BLE001
+                log.info("Bild %s nicht ladbar: %s", url[:120], e)
+                continue
+            typ = "image/jpeg" if daten.startswith(b"\xff\xd8\xff") else "image/png" if daten.startswith(b"\x89PNG") else ""
+            if typ:
+                return {"typ": typ, "b64": base64.b64encode(daten).decode("ascii")}
+        return None
+
+    def _bild_bytes(self, url: str, max_bytes: int, ende: float) -> bytes:
+        eigene = str(self.cfg["websuche"].get("searxng_url") or "").rstrip("/") + "/"
+        for _ in range(4):
+            teile = urlparse(url)
+            erlaubt = teile.scheme in ("http", "https") and teile.hostname
+            if not erlaubt or not ((len(eigene) > 1 and url.startswith(eigene)) or self._oeffentlich(teile.hostname)):
+                return b""
+            with self.http.stream("GET", url, follow_redirects=False, timeout=4,
+                                  headers={"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) local-smarthome"}) as r:
+                if r.is_redirect and r.headers.get("location"):
+                    url = urljoin(url, r.headers["location"])
+                    continue
+                r.raise_for_status()
+                daten = b""
+                for stueck in r.iter_bytes():
+                    daten += stueck
+                    if len(daten) > max_bytes or time.monotonic() > ende:
+                        return b""
+                return daten
+        return b""
 
     # Videos (nur App und Web-Chat zeigen sie – das Werkzeug bietet ihr Gehirn an, siehe gehirn.VIDEO_WERKZEUG)
 
@@ -1457,20 +1504,27 @@ class Werkzeuge:
                                rueckfrage_arten=ha.get("rueckfrage_arten") or [],
                                rueckfrage_namen=ha.get("rueckfrage_namen") or [])
 
-    def smarthome_schalten(self, aktionen, satz: str = "", auswahl=None, bestaetigt: bool = False) -> tuple[dict, schalten.Plan | None]:
+    def smarthome_schalten(self, aktionen, satz: str = "", auswahl=None, bestaetigt: bool = False,
+                           fertig: set[str] = frozenset()) -> tuple[dict, schalten.Plan | None]:
         """→ (Ergebnis, Plan). "typ": action_done · rueckfrage (Plan aufheben, nach „Ja“ schalt_ausfuehren) · trocken ·
-        error. Steht "sagen" dabei, ist das die fertige Antwort; ohne "sagen" soll das Modell es neu versuchen."""
+        error. Steht "sagen" dabei, ist das die fertige Antwort; ohne "sagen" soll das Modell es neu versuchen.
+        fertig: Lampen, deren Farben in dieser Antwort schon verteilt sind – die bleiben, wie sie sind."""
         try:
             plan = self.schalt_plan(aktionen, satz, auswahl)
         except schalten.SchaltFehler as e:
             log.info("Schalten abgelehnt: %s – Absicht: %s", e, json.dumps(aktionen, ensure_ascii=False))
-            return {"typ": "error", "fehler": f"{e} Es wurde nichts geschaltet.", **({"sagen": str(e)} if e.endgueltig else {})}, None
+            return {"typ": "error", "fehler": f"{e} Es wurde nichts geschaltet.", **({"sagen": str(e)} if e.endgueltig else {"sonst_sagen": e.sagen} if e.sagen else {})}, None
         except Exception as e:  # noqa: BLE001 – vor allem: Home Assistant antwortet nicht
             log.warning("Geräteliste nicht abrufbar: %s", e)
             return {"typ": "error", "fehler": str(e), "sagen": "Ich erreiche Home Assistant gerade nicht."}, None
         log.info("Schalten %s: %r → %s → %s%s", plan.id, satz, json.dumps(aktionen, ensure_ascii=False),
                  "; ".join(f"{s.domain}.{s.dienst} {s.werte or ''} {', '.join(s.ids)}" for s in plan.schritte),
                  " (erst nachfragen)" if plan.frage else "")
+        if fertig.intersection(plan.betroffen):
+            # Ornith wollte die übrige Farbe noch unterbringen und stellte dafür schon fertige Lampen wieder um (24.12.2026)
+            log.info("Schalten %s: nicht ausgeführt, die Farben sind schon verteilt", plan.id)
+            return {"typ": "schon_fertig", "hinweis": "Nicht ausgeführt: Diese Lampen sind schon richtig eingestellt und bleiben so. "
+                                                      "Es gibt nicht genug Lampen für alle Farben. Schalte sie nicht noch einmal."}, None
         if plan.frage and not bestaetigt:
             return {"typ": "rueckfrage", "id": plan.id, "sagen": plan.frage,
                     "geraete": [plan.namen[e] for e in plan.betroffen]}, plan

@@ -44,7 +44,7 @@ def _gehirn(cfg, antworten, modell=None, werkzeuge=None, ha=False):
 
 def nur_werkzeug(g, saetze, ergebnis=None):
     """Hier geht es um den Weg bis zum Werkzeugaufruf. Was smarthome_schalten daraus macht, prüft test_schalten_ablauf.py."""
-    def schalten(aktionen, satz="", auswahl=None):
+    def schalten(aktionen, satz="", auswahl=None, **_):
         saetze.append(satz)
         return ergebnis or {"typ": "action_done", "erfolgreich": ["Büro"]}, None
     g._direkt_schalten = lambda text: []

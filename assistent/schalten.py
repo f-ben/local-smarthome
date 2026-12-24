@@ -32,7 +32,7 @@ GRENZEN = {"brightness_pct": (0, 100), "brightness_step_pct": (-100, 100), "perc
 FARBEN = {"rot": "red", "grün": "green", "blau": "blue", "gelb": "yellow", "orange": "orange", "lila": "purple",
           "violett": "violet", "rosa": "pink", "pink": "pink", "türkis": "turquoise", "weiß": "white", "gold": "gold"}
 WEISS = {"warmweiß": 2700, "warm": 2700, "neutralweiß": 4000, "kaltweiß": 5500, "kalt": 5500, "tageslicht": 5500}
-_FARBWORT = r"\b(?<!ich )(?<!wer )(" + "|".join(sorted([*FARBEN, "warmweiß", "neutralweiß", "kaltweiß"], key=len, reverse=True)) + r")(?:e[nmrs]?|n)?\b"
+_FARBWORT = r"\b(?<!ich )(?<!wer )(" + "|".join(sorted([*FARBEN, "warmweiß", "neutralweiß", "kaltweiß"], key=len, reverse=True)).replace("weiß", "wei(?:ß|ss)") + r")(?:e[nmrs]?|n)?\b"
 # „gelb, grün und weiß“: eine Aufzählung, also mehrere Farben zugleich gewünscht
 _FARBREIHE = re.compile(rf"{_FARBWORT}(?:\s*(?:,\s*und|,|und|sowie|&|/)\s*{_FARBWORT})+", re.IGNORECASE)
 # An/aus gibt es bei mehreren Arten: Der Weihnachtsbaum ist ein Schalter, die Modelle halten ihn für eine Lampe
@@ -320,9 +320,10 @@ def _aehnlich(wunsch: str, name: str) -> bool:
 class SchaltFehler(ValueError):
     """Es wird nichts geschaltet. endgueltig: der Satz kann so vorgelesen werden; sonst soll es die KI neu versuchen."""
 
-    def __init__(self, text: str, endgueltig: bool = True):
+    def __init__(self, text: str, endgueltig: bool = True, sagen: str = ""):
         super().__init__(text)
         self.endgueltig = endgueltig
+        self.sagen = sagen          # nicht endgültig: Das hört der Nutzer, wenn auch der zweite Versuch nicht passt
 
 
 @dataclass
@@ -545,7 +546,7 @@ def _werte(domain: str, dienst: str, roh) -> dict:
             erlaubt = ", ".join(DIENSTE[domain][dienst]) or "keine Werte"
             raise SchaltFehler(f"{domain}.{dienst} kennt {k} nicht, erlaubt: {erlaubt}.", endgueltig=False)
         if k == "color_name":
-            farbe = str(v).strip().lower()
+            farbe = str(v).strip().lower().replace("weiss", "weiß")      # Ornith schreibt beides (24.12.2026)
             mehrere = re.findall(_FARBWORT, farbe)
             if len(mehrere) > 1:        # „gelb, grün, weiß“ in einem Feld: _farben_verteilen macht den Rest
                 farbe = mehrere[0]
@@ -554,7 +555,9 @@ def _werte(domain: str, dienst: str, roh) -> dict:
             elif farbe in FARBEN or farbe in FARBEN.values():
                 aus[k] = FARBEN.get(farbe, farbe)
             else:
-                raise SchaltFehler(f"Die Farbe {v} kenne ich nicht.")
+                raise SchaltFehler(f"Die Farbe {v} kenne ich nicht. Möglich sind {', '.join([*FARBEN, 'warmweiß', 'kaltweiß'])}. "
+                                   "Ist im Satz keine bestimmte Farbe genannt, bleibt aktionen leer.", endgueltig=False,
+                                   sagen=f"Die Farbe {v} kenne ich nicht.")
             continue
         try:
             zahl = float(str(v).replace(",", ".").replace("%", "").replace("°", "").strip())
@@ -668,7 +671,7 @@ def _farben_verteilen(satz: str, fertig: list["_Aktion"], haus: "_Haus") -> str:
         if gesagt and not _UNKLARE_RICHTUNG.search(satz) and not gesetzt & {_farbe(_werte("light", "turn_on", {"color_name": f})) for f in gesagt}:
             raise SchaltFehler(f"Im Satz steht die Farbe „{gesagt[0]}“, sie fehlt in werte als color_name.", endgueltig=False)
         return ""
-    farben = list(dict.fromkeys(f.lower() for f in re.findall(_FARBWORT, reihe[0], re.IGNORECASE)))
+    farben = list(dict.fromkeys(f.lower().replace("weiss", "weiß") for f in re.findall(_FARBWORT, reihe[0], re.IGNORECASE)))
     werte = {f: _werte("light", "turn_on", {"color_name": f}) for f in farben}
     einzeln = [haus.einzeln(a.ids) for a in lichter]
     getrennt = sum(map(len, einzeln)) == len(set().union(*einzeln))

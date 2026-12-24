@@ -249,7 +249,7 @@ def test_claude_gehirn_bild_als_block_und_verlauf_klein(tmp_path):
     g._tools = lambda: []
     g._verlauf_vorbereiten = lambda: None
     g._verlauf = lambda: []
-    g._quittung_beginnen = lambda t: None
+    g._quittung_beginnen = lambda t, mit_anhang=False: None
     v = vorbereiten([datei("p.jpg", PNG, "image/jpeg")])
     g.fragen("Was ist das?", lambda t: None, anhang=v)
     assert gesehen[0][0]["type"] == "image" and gesehen[0][-1]["text"] == "Was ist das?"

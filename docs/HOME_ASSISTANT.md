@@ -65,6 +65,21 @@ Jeder Vorgang hat im Log eine Nummer: `Schalten 3f9a1c: 'Licht im Büro aus' →
 es mehr Farben als Lampen, sagt der Assistent, welche übrig ist. Einzeln geht auch: „Badstrip1 gelb und Badstrip2 grün“. Vergisst die
 KI eine genannte Farbe, wird nicht einfach nur eingeschaltet. Ob eine Lampe Farben kann, prüft das Programm nicht.
 
+Sind die Farben verteilt, bleiben diese Lampen für den Rest der Antwort so; die KI kann sie nicht für eine übrige Farbe umstellen.
+
+**Erst nachsehen, dann handeln:** So steht es in der eingebauten Vorlage des Systemprompts, und das Programm sichert es ab: Verlangt die KI in einem Schritt etwas zum Nachsehen (Wetter, Websuche, Bildersuche, Gerätestatus …)
+und eine Aktion (Schalten, Timer, Einkaufsliste, Musik …), läuft zuerst nur das Nachsehen. Die Aktion ruft sie danach mit dem Ergebnis
+neu auf. Vergisst sie das, wird sie einmal erinnert; danach führt das Programm die Aktion so aus, wie sie zuerst verlangt war. „Licht aus und wie wird das Wetter?“ dauert dadurch 1 bis 2 Sekunden
+länger, reine Schaltbefehle sind so schnell wie zuvor. Welche Werkzeuge dazugehören: `HANDELN` und `NACHSEHEN` in `werkzeuge.py`.
+
+**„Wenn …, dann …“:** Bei „wenn“ oder „falls“ läuft immer nur ein Werkzeug nach dem anderen, das Nachsehen im Haus zuerst: „Wenn in der
+Küche das Licht an ist, dann such im Internet ein Kuchenrezept“. Ist die Bedingung nicht erfüllt, erzwingt das Programm nichts, auch
+keine Websuche. Geprüft wird sofort und einmal; auf ein späteres Ereignis wartet der Assistent nicht.
+
+**Bilder aus der Suche** (nur App): „Such ein Bild von einem Papagei und stell das Badlicht auf die Farben ein“ – kommt nach dem Bild noch
+ein Auftrag, bekommt die KI das erste Bild zu sehen. Das braucht ein Modell mit Bildverständnis und `app.anhaenge_bilder: true`; der
+Kompaktmodus kleiner Modelle bekommt keine Bilder. Lehnt der Server das Bild ab, geht es ohne weiter.
+
 **Gruppen:** Hue-Räume sind Gruppen. Bei „alles aus außer der Stehlampe“ schaltet das Programm die übrigen Lampen einzeln,
 damit die Stehlampe nicht über die Gruppe mit ausgeht.
 
