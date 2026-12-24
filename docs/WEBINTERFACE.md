@@ -46,7 +46,7 @@ steht – auch einen selbst eingetragenen, den die Liste sonst nicht kennt.
 
 Im Log (Reiter Logs oder `journalctl -u local-smarthome -u local-smarthome-web`) steht:
 
-- beim Start, womit gearbeitet wird: `Einstellung Spracherkennung: Eigener Server → 192.168.1.30:8090, Modell …`,
+- beim Start, womit gearbeitet wird: `Einstellung Spracherkennung: Eigener Server → 192.168.1.30:8190, Modell …`,
   ebenso Gehirn, Sprachausgabe, Wake Word, Mikrofon, Aufnahme, Lautsprecher;
 - je Frage: `STT …: 0.6s für 3.1s Ton`, `Gehirn …: erstes Wort nach …`, `Sprachausgabe <Engine → Rechner (IP)>, Stimme …`
   (bei Ausfall des Servers `Piper … (Reserve für Sprachserver)`) und eine Zeile
@@ -89,7 +89,7 @@ ohne Eintrag in `config.yaml`. Die Stimme lädt der Pi selbst aus dem frei zugä
 
 ## Stimme vom eigenen Server
 
-„Eigener Server“ unter „Stimme“: Serveradresse eintragen (`http://<server>:8091/v1`), Stimme wählen, speichern – der
+„Eigener Server“ unter „Stimme“: Serveradresse eintragen (`http://<server>:8191/v1`), Stimme wählen, speichern – der
 Server wird dabei getestet. Einrichtung des Servers: [SPRACHSERVER.md](SPRACHSERVER.md). Ist der Server aus, spricht Piper.
 
 ## Gradium Cloud

@@ -162,7 +162,7 @@ def test_webinterface_schickt_schluessel_und_erkennt_falsche_antwort(tmp_path):
     m, _ = _modelle(tmp_path, netz)
     m._env = lambda: {"TTS_API_KEY": "k"}
     wav, fehler = m.probe("server:Henrik", "", url="http://vm:8080")
-    assert wav is None and "Port 8091" in fehler
+    assert wav is None and "Port 8191" in fehler
     assert anfragen[-1].get_header("Authorization") == "Bearer k"
 
 
@@ -183,9 +183,9 @@ def test_webinterface_reicht_adresse_durch(web):  # noqa: F811
 def test_einrichtungsskript_ist_gueltig():
     skript = WURZEL / "stt_server" / "einrichten_debian.sh"
     assert b"\r\n" not in skript.read_bytes()
-    # Regression: beide Dienste teilen /var/lib/sprachserver – mit verschiedenen Nutzern würde systemd den Ordner
+    # Regression: beide Dienste teilen /var/lib/local-smarthome-sprachserver – mit verschiedenen Nutzern würde systemd den Ordner
     # beim Start des zweiten Dienstes umschreiben, und der erste dürfte nicht mehr hinein
-    assert skript.read_text(encoding="utf-8").count("User=sprachserver\nStateDirectory=sprachserver") == 2
+    assert skript.read_text(encoding="utf-8").count("User=$NAME\nStateDirectory=$NAME") == 2
     if sys.platform == "win32" or not shutil.which("bash"):
         pytest.skip("braucht bash (unter Windows ist das oft nur der WSL-Platzhalter)")
     r = subprocess.run(["bash", "-n", str(skript)], capture_output=True)

@@ -13,7 +13,7 @@ Der Pi schickt die Aufnahme dann an `stt_server/server.py` auf deinem PC statt i
 werden dort weder gespeichert noch protokolliert. Ist der PC aus, versteht der Assistent nichts – er weicht
 bewusst nicht heimlich auf die Cloud aus.
 
-Auf einem Debian-Server (z. B. Proxmox-Container) als Dienst, mit Parakeet oder Vosk: [SPRACHSERVER.md](SPRACHSERVER.md).
+Als Dienst, auf dem Assistenten selbst oder auf einem Server: [SPRACHSERVER.md](SPRACHSERVER.md).
 
 ## Auf dem PC (Windows)
 
@@ -24,9 +24,9 @@ powershell -ExecutionPolicy Bypass -File stt_server\\starten.ps1
 - Standard ist **Parakeet v3** (int8, Prozessor, ca. 670 MB, braucht etwa 2 GB RAM). Erkennt die Sprache selbst.
 - `--motor whisper` nimmt Whisper large-v3-turbo mit fest eingestelltem Deutsch.
 - `--motor vosk` nimmt das kleine Vosk-Modell wie auf dem Pi (braucht `pip install vosk`, lädt das Modell selbst).
-- Port 8090. Beim ersten Start fragt die Windows-Firewall: im privaten Netz zulassen.
+- Port 8190. Beim ersten Start fragt die Windows-Firewall: im privaten Netz zulassen.
 - Soll er einen Schlüssel verlangen: vorher die Umgebungsvariable `STT_API_KEY` setzen.
 
 ## Auf dem Pi
 
-Webinterface → Einstellungen → Spracherkennung → „Eigener Server“ → `http://<PC>:8090/v1` → Testen und übernehmen.
+Webinterface → Einstellungen → Spracherkennung → „Eigener Server“ → `http://<PC>:8190/v1` → Testen und übernehmen.

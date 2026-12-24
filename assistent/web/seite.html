@@ -366,7 +366,7 @@
       </select>
       <div id="sttfeld" hidden>
         <label class="klein" for="stturl" style="display:block;margin-top:12px">Serveradresse</label>
-        <input type="text" id="stturl" placeholder="http://192.168.1.10:8090/v1" autocapitalize="off" autocomplete="off" spellcheck="false">
+        <input type="text" id="stturl" placeholder="http://192.168.1.10:8190/v1" autocapitalize="off" autocomplete="off" spellcheck="false">
       </div>
       <div class="klein" id="sttinfo" style="margin-top:6px"></div>
       <div class="laden" id="laden-stt" hidden>
@@ -407,7 +407,7 @@
       <select id="stimmewahl"></select>
       <div id="stimmeurlfeld" hidden>
         <label class="klein" for="stimmeurl" style="display:block;margin-top:12px">Serveradresse</label>
-        <input type="text" id="stimmeurl" placeholder="http://192.168.1.30:8091/v1" autocapitalize="off" autocomplete="off" spellcheck="false">
+        <input type="text" id="stimmeurl" placeholder="http://192.168.1.30:8191/v1" autocapitalize="off" autocomplete="off" spellcheck="false">
       </div>
       <div class="klein" id="stimmeinfo" style="margin-top:6px"></div>
       <div class="reihe" style="margin-top:12px">
@@ -1257,7 +1257,7 @@ function zeigeStimme() {
   $("stimmeurlfeld").hidden = art !== "server";
   if (art === "server") {
     $("stimmeprobe").disabled = !url;
-    $("stimmeinfo").textContent = "Die Stimme kommt von deinem Server im Heimnetz (stt_server/tts_server.py, Port 8091). Beim Speichern wird er erst getestet. Ist er aus, spricht der Pi mit Piper. Das Sprechtempo gilt nur für Piper.";
+    $("stimmeinfo").textContent = "Die Stimme kommt von deinem Server im Heimnetz (stt_server/tts_server.py, Port 8191). Beim Speichern wird er erst getestet. Ist er aus, spricht der Pi mit Piper. Das Sprechtempo gilt nur für Piper.";
   } else if (art !== "piper") {
     $("stimmeprobe").disabled = false;
     $("stimmeinfo").textContent = art === "phonon"

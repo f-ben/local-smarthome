@@ -120,26 +120,26 @@ Runde 3D-Druck-Gehäuse für Mikrofon-Array (XVF3800) und Lautsprecher, wahlweis
 
 ## Schnellstart
 
-**Ein Befehl für alles** (Pi mit Raspberry Pi OS 64-bit, Projekt nach `~/local-smarthome` kopiert):
+Projekt auf den Pi kopieren (Raspberry Pi OS 64-bit), dann ein Befehl für alles:
 
 ```bash
-bash oneclickinstall.sh   # führt alle Installationsskripte aus und zeigt am Ende die Adresse des Webinterfaces
-```
-
-Danach im Browser anmelden und die Adressen der Server im Heimnetz (Gehirn, Spracherkennung, SearXNG) eintragen. Oder Schritt für Schritt:
-
-```bash
-# auf dem Pi (Raspberry Pi OS 64-bit Lite), Projekt nach ~/local-smarthome kopieren
 cd ~/local-smarthome
-EINGANG_KARTE=Series AUSGANG_KARTE=J65 ./install.sh   # Kartennamen aus /proc/asound/cards
-nano .env              # nur falls nötig: LOKAL_API_KEY (eigener Server); Cloud-Schlüssel (GROQ_API_KEY, ANTHROPIC_API_KEY) nur für die Alternativen
-nano config.yaml       # Name, Ort, Wake Word, Gehirn (lokal), Server für Spracherkennung/-ausgabe, SearXNG
-.venv/bin/python -m assistent --test-sprache "Hallo"
-.venv/bin/python -m assistent --test-mikro
-sudo systemctl start local-smarthome && journalctl -u local-smarthome -f
-./web_einrichten.sh    # Webinterface → http://<pi>.local:8180
-./pipewire_einrichten.sh   # optional: Bluetooth-Boxen und Handy als Quelle
+bash oneclickinstall.sh
 ```
+
+Das Skript fragt, was hier laufen soll und was auf einem anderen Server, und zeigt am Ende die Adresse des
+Webinterfaces. Dort trägst du KI-Modell und Home Assistant ein und startest den Assistenten.
+
+| Teil | Wofür | Wo | Skript |
+|---|---|---|---|
+| Assistent, Webinterface, Bluetooth, Musik | hören, antworten, schalten, einstellen | Gerät mit Mikrofon und Lautsprecher | `install.sh`, `web_einrichten.sh`, `pipewire_einrichten.sh`, `musik_einrichten.sh` |
+| Spracherkennung (Parakeet, Vosk) | aus Sprache wird Text | hier oder anderer Server | `stt_server/einrichten_debian.sh --parakeet` |
+| Sprachausgabe (Phonon) | natürlichere Stimme als Piper | hier oder anderer Server | `stt_server/einrichten_debian.sh --sprachausgabe` |
+| Websuche (SearXNG) | eigene Suchmaschine | hier oder anderer Server | `searxng_einrichten.sh` |
+| KI-Modell, Home Assistant | verstehen, Geräte schalten | bringst du mit | nur Adresse eintragen |
+
+**Auslagern:** Auf dem anderen Server dasselbe Paket entpacken und `bash oneclickinstall.sh --nur spracherkennung`
+ausführen. Ein Pi mit 1 GB RAM schafft nur die erste Zeile selbst, ab etwa 4 GB passt alles außer dem KI-Modell.
 
 Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
@@ -148,14 +148,14 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 | Datei | Inhalt |
 |---|---|
 | [docs/HARDWARE.md](docs/HARDWARE.md) | Teile, getestete Kombination, Mikrofon-Varianten, Kühlung, Gehäuse |
-| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Schritt für Schritt vom leeren Pi bis zum laufenden Dienst |
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Alle Dienste im Überblick, Installer, Auslagern auf andere Server, Updates |
 | [docs/KONFIGURATION.md](docs/KONFIGURATION.md) | Alle Abschnitte der `config.yaml` und `.env` erklärt |
 | [docs/FUNKTIONEN.md](docs/FUNKTIONEN.md) | Was man sagen kann, alle Werkzeuge des Gehirns |
 | [docs/GEHIRN_UND_WEBSUCHE.md](docs/GEHIRN_UND_WEBSUCHE.md) | Lokaler Server (empfohlen) vs. Claude, Websuche mit SearXNG, Systemprompt, Aussprache |
 | [docs/HOME_ASSISTANT.md](docs/HOME_ASSISTANT.md) | Anbindung, Assist, erlaubte Domains, Einkaufsliste, Wäsche/Stromüberschuss |
 | [docs/MUSIK.md](docs/MUSIK.md) | Musik vom NAS: einrichten, Sprachbefehle, App, Fehlersuche |
 | [docs/AUDIO_UND_BLUETOOTH.md](docs/AUDIO_UND_BLUETOOTH.md) | ALSA vs. PipeWire, Halbduplex, Bluetooth-Boxen, Handy als Quelle |
-| [docs/SPRACHSERVER.md](docs/SPRACHSERVER.md) | Spracherkennung, Sprachausgabe (Phonon, Parakeet, Vosk) und SearXNG auf einem Server im Heimnetz |
+| [docs/SPRACHSERVER.md](docs/SPRACHSERVER.md) | Spracherkennung und Sprachausgabe als Dienst (Parakeet, Vosk, Phonon), hier oder auf einem Server |
 | [docs/WEBINTERFACE.md](docs/WEBINTERFACE.md) | Funktionen, Updates per ZIP, Notfall-Hotspot |
 | [docs/API.md](docs/API.md) | HTTP-Schnittstellen: Handy-App und eigene Skripte, Verwaltung, intern |
 | [docs/ANDROID_APP.md](docs/ANDROID_APP.md) | Android-App: Plan, Stand, Koppeln, bauen und installieren |
@@ -173,7 +173,7 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 | Befehl | Zweck |
 |---|---|
-| `.venv/bin/python -m assistent` | Normalbetrieb (läuft als Dienst `assistent`) |
+| `.venv/bin/python -m assistent` | Normalbetrieb (läuft als Dienst `local-smarthome`) |
 | `… --text` / `… --text --laut` | Chat im Terminal, ohne Mikrofon (optional mit Sprachausgabe) |
 | `… --test-mikro` | Pegel und Wake-Word-Score live |
 | `… --test-sprache "Text"` | Sprachausgabe testen |

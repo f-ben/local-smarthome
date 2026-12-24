@@ -114,7 +114,7 @@ Die Websuche läuft wie beim eigenen Server über SearXNG oder DuckDuckGo (Absch
 |---|---|---|
 | `engine` | piper | **lokal:** `piper` (auf dem Pi), `phonon` (auf dem Pi), `server` (Phonon im Heimnetz). **Cloud (Alternative):** `gradium`, `elevenlabs`. Geht die Wahl nicht, spricht Piper |
 | `elevenlabs_stimme`, `elevenlabs_modell`, `elevenlabs_url` | Rachel, eleven_flash_v2_5, api.elevenlabs.io | braucht `ELEVENLABS_API_KEY` in `.env`. Flash kostet 0,5 Credit je Zeichen, `eleven_multilingual_v2` 1 Credit. Im Gratis-Tarif 10.000 Credits im Monat, nur nicht-kommerziell und mit Namensnennung |
-| `server_url` | leer | nur `server`, z. B. `http://192.168.1.30:8091/v1`, optional `TTS_API_KEY` in `.env`; siehe [SPRACHSERVER.md](SPRACHSERVER.md) |
+| `server_url` | leer | nur `server`, z. B. `http://192.168.1.30:8191/v1`, optional `TTS_API_KEY` in `.env`; siehe [SPRACHSERVER.md](SPRACHSERVER.md) |
 | `gradium_stimme`, `gradium_url` | Jule, api.gradium.ai | braucht `GRADIUM_API_KEY` in `.env` |
 | `stimme` | de_DE-thorsten-medium | Piper-Stimme in `stimmen/` – auf dem CM4 kein `high` |
 | `phonon_stimme` | Henrik | deutsche Stimme, Auswahl im Webinterface |
@@ -134,7 +134,7 @@ Pi selbst um. Das Modell soll Zahlen deshalb als **Ziffern** schreiben (steht so
 |---|---|---|
 | `anbieter` | duckduckgo | `searxng` (eigene Suchmaschine im Heimnetz, empfohlen), `duckduckgo`, `aus` oder Reserve-Kette `"searxng, duckduckgo"` |
 | `vorab` | true | Fakten-Fragen (Personen, Daten, Zahlen, Lotto, Öffnungszeiten …) **immer** erst suchen |
-| `searxng_url` | | z. B. `http://192.168.1.100:8888` – dort `json` als Format erlauben. Auch im Webinterface unter Einstellungen → Websuche |
+| `searxng_url` | | z. B. `http://192.168.1.100:8988` – dort `json` als Format erlauben. Auch im Webinterface unter Einstellungen → Websuche |
 | `max_ergebnisse`, `region`, `seite_max_zeichen` | 5, de-de, 6000 | |
 
 ## bluetooth, web, steuerung

@@ -439,7 +439,7 @@ class Modelle:
         except Exception as e:  # noqa: BLE001
             return None, f"Der Server antwortet nicht ({e}). Läuft er, und stimmt die Adresse?"
         if not wav.startswith(b"RIFF"):
-            return None, "Der Server hat keinen Ton geliefert. Stimmt die Adresse (Port 8091, endet auf /v1)?"
+            return None, "Der Server hat keinen Ton geliefert. Stimmt die Adresse (Port 8191, endet auf /v1)?"
         return wav, ""
 
     def _server_starten(self, wid: str, url: str, anwenden: bool) -> dict:

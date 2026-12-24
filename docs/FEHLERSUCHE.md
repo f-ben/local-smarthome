@@ -8,9 +8,11 @@ Ohne SSH, z. B. vom PC oder per VPN von unterwegs: mit dem Schlüssel eines geko
 | Symptom | Ursache / Lösung |
 |---|---|
 | `Unit local-smarthome.service not found` | Dienst nie eingerichtet → `./install.sh` erneut (oder Schritt „Autostart“ daraus) |
-| Startet nicht nach Neustart | `systemctl is-enabled assistent` muss `enabled` sein: `sudo systemctl enable local-smarthome` |
+| Startet nicht nach Neustart | `systemctl is-enabled local-smarthome` muss `enabled` sein: `sudo systemctl enable local-smarthome` |
 | `Stimme fehlt: …onnx` | Stimme nicht in `stimmen/` → im Webinterface laden oder `STIMME=… ./install.sh` |
 | `config.yaml: 'assistent' steht doppelt` | zwei Blöcke gleichen Namens → zu einem zusammenfassen |
+| Installer: „Zu wenig Arbeitsspeicher“ | Dienst auf einem anderen Rechner installieren: `bash oneclickinstall.sh --nur spracherkennung`, dann die Adresse eintragen ([INSTALLATION.md](INSTALLATION.md#4-dienste-auf-einem-anderen-server)) |
+| Installer: „nicht alles hat geklappt“ | das am Ende genannte Skript einzeln wiederholen |
 | `pip: command not found` | nicht das System-pip nehmen: `.venv/bin/pip install …` |
 
 ## Wake Word und Aufnahme

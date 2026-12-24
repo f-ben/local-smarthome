@@ -58,7 +58,7 @@ STANDARD: dict = {
     },
     "stt": {
         "anbieter": "groq",      # groq | openai | server (eigener Rechner) | vosk | lokal (beide auf dem Pi)
-        "server_url": "",        # nur server: z. B. http://192.168.1.100:8090/v1
+        "server_url": "",        # nur server: z. B. http://192.168.1.100:8190/v1
         "server_modell": "",     # nur server: falls er einen Modellnamen verlangt
         "modell": "",
         "url": "",
@@ -108,7 +108,7 @@ STANDARD: dict = {
         "elevenlabs_stimme": "21m00Tcm4TlvDq8ikWAM",   # Rachel (Standardstimme von ElevenLabs); Auswahl im Webinterface
         "elevenlabs_modell": "eleven_flash_v2_5",      # schnell und günstig (0,5 Credit je Zeichen); eleven_multilingual_v2 klingt voller
         "elevenlabs_url": "https://api.elevenlabs.io",
-        "server_url": "",                   # nur server: z. B. http://192.168.1.30:8091/v1 (siehe stt_server/)
+        "server_url": "",                   # nur server: z. B. http://192.168.1.30:8191/v1 (siehe stt_server/)
         "gradium_stimme": "MxhgvuHuUER7qjmL",   # Jule
         "gradium_url": "https://api.gradium.ai/api",
         "stimme": "de_DE-thorsten-medium",  # Piper-Stimme
@@ -249,7 +249,7 @@ def phonon_modell(tts: dict, basis) -> str:
 
 
 def stt_server_adresse(url: str) -> str:
-    """http://pc:8090/v1 → …/v1/audio/transcriptions (eine volle Adresse bleibt, wie sie ist)."""
+    """http://pc:8190/v1 → …/v1/audio/transcriptions (eine volle Adresse bleibt, wie sie ist)."""
     url = str(url or "").strip().rstrip("/")
     if not url or url.endswith(("/audio/transcriptions", "/inference")):
         return url
@@ -257,7 +257,7 @@ def stt_server_adresse(url: str) -> str:
 
 
 def tts_server_adresse(url: str) -> str:
-    """http://server:8091/v1 → …/v1/audio/speech (eine volle Adresse bleibt, wie sie ist)."""
+    """http://server:8191/v1 → …/v1/audio/speech (eine volle Adresse bleibt, wie sie ist)."""
     url = str(url or "").strip().rstrip("/")
     if not url or url.endswith("/audio/speech"):
         return url

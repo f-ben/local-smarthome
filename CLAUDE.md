@@ -14,8 +14,9 @@ daneben in `../wohnzimmer-assistent`, läuft auf dem Pi und funktioniert gut.
 - **Auf dem Pi des heutigen Assistenten nichts installieren.** Dienste (`local-smarthome`, `local-smarthome-web`), Ports (8180,
   intern 8866), Pfade, Cookie und App-Kennung sind eigene. Gemeinsam blieben aber Mikrofon, Lautsprecher, 1 GB RAM und die
   Bluetooth- und PipeWire-Einrichtung (`bluetooth.sh`, `bt_empfaenger.sh`, `pipewire_einrichten.sh`).
-- **`stt_server/einrichten_debian.sh` nicht auf Bens Sprachserver (192.168.1.186) ausführen**: gleiche Dienstnamen und Pfade
-  wie beim heutigen Assistenten, es würde dessen Sprachserver überschreiben (Punkt 28 in `docs/OFFENE_PUNKTE.md`).
+- **Sprachdienste:** eigene Namen, Pfade und Ports (`local-smarthome-spracherkennung` 8190, `local-smarthome-sprachausgabe`
+  8191, SearXNG 8988). Bens heutiger Sprachserver (192.168.1.186, Ports 8090/8091) gehört zum heutigen Assistenten:
+  mitbenutzen ja, nichts daran ändern.
 - **Am echten Home Assistant nur lesen**, bis Ben das Schalten ausdrücklich freigibt.
 - Kopiert vom Stand `6df5682` des heutigen Assistenten (24.12.2026). Plan: `docs/PLAN_SCHALTEN.md`; nach jedem Schritt
   anhalten und Ben entscheiden lassen.
@@ -67,8 +68,10 @@ Android-App (`android/`, gehört nicht ins Pi-Paket): in Android Studio öffnen.
   macht daraus Wörter). Systemprompt: `SYSTEM_VORLAGE` in `assistent/gehirn.py`.
 - **Neues Werkzeug**: Definition in `Werkzeuge.definitionen()` + Methode `_w_<name>`; ggf. `AKTIONEN`,
   `PLANBARE_WERKZEUGE`, Hinweis im Systemprompt. Siehe `docs/ENTWICKLUNG.md`.
+- **Neuer Dienst oder neues Installationsskript**: in `oneclickinstall.sh` (Übersicht und Ablauf), in der Dienste-Tabelle
+  von `docs/INSTALLATION.md` und in `tests/test_installer.py` ergänzen.
 - Shell-Skripte (`oneclickinstall.sh`, `install.sh`, `pipewire_einrichten.sh`, `web_einrichten.sh`, `musik_einrichten.sh`,
-  `musik_einhaengen.sh`) müssen **mehrfach ausführbar** sein
+  `musik_einhaengen.sh`, `searxng_einrichten.sh`, `stt_server/einrichten_debian.sh`) müssen **mehrfach ausführbar** sein
   und dürfen bestehende Einstellungen nicht überschreiben (vorher sichern). Mit `bash -n` prüfen.
   Kein `bluetoothctl` direkt nach `systemctl restart bluetooth` (Segfault) – `busctl` nehmen.
 - **3D-Modelle** (`hardware/`): nach jeder Änderung `pruefen.py` laufen lassen – jede STL muss im Slicer als

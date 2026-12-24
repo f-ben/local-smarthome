@@ -75,7 +75,7 @@ GRUPPEN: list[dict] = [
                       ["searxng, duckduckgo", "SearXNG, sonst DuckDuckGo"], ["aus", "aus"]],
          "text": "Womit der KI-Agent auf dem eigenen Server im Netz sucht."},
         {"schluessel": "websuche.searxng_url", "titel": "SearXNG-Adresse", "art": "adresse",
-         "platzhalter": "http://192.168.1.10:8888", "text": "Adresse deiner SearXNG-Suchmaschine im Heimnetz. "
+         "platzhalter": "http://192.168.1.10:8988", "text": "Adresse deiner SearXNG-Suchmaschine im Heimnetz. "
          "Dort muss das Format json erlaubt sein. Leer = SearXNG wird übersprungen."},
         {"schluessel": "websuche.vorab", "titel": "Vorab suchen", "art": "schalter",
          "text": "Bei Fragen zu Personen, Daten und Zahlen immer erst suchen, statt dem Modellwissen zu trauen."},

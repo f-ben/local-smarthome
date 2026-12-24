@@ -89,7 +89,7 @@ echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="2886", ATTR{idProduct}=="001a", MODE="0
   sudo tee /etc/udev/rules.d/60-respeaker-xvf3800.rules >/dev/null
 sudo udevadm control --reload-rules && sudo udevadm trigger
 
-schritt "Autostart (systemd-Dienst 'assistent')"
+schritt "Autostart (systemd-Dienst 'local-smarthome')"
 sed -e "s|@NUTZER@|$NUTZER|g" -e "s|@DIR@|$DIR|g" "$DIR/local-smarthome.service" |
   sudo tee /etc/systemd/system/local-smarthome.service >/dev/null
 sudo systemctl daemon-reload

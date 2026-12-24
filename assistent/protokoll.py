@@ -30,7 +30,7 @@ def _ip(host: str, aufloesen) -> str:
 
 
 def ziel(url: str, aufloesen=socket.getaddrinfo) -> str:
-    """http://sprachserver:8091/v1/audio/speech → "sprachserver:8091 (192.168.1.30)"."""
+    """http://sprachserver:8191/v1/audio/speech → "sprachserver:8191 (192.168.1.30)"."""
     teile = urlparse(str(url or ""))
     host = teile.hostname or ""
     if not host:

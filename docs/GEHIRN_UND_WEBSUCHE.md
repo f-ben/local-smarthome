@@ -294,19 +294,21 @@ Am besten läuft sie über **SearXNG im Heimnetz**: keine Cloud, keine Drosselun
   antwortete Nemotron E4B „Ich kann Videos nicht einbetten, da ich ein Textassistent bin“ (21.12.2026). Der Lautsprecher
   bekommt diesen Satz und das Werkzeug nie: Er hat keinen Bildschirm.
 
-### SearXNG einrichten (Docker auf dem Server)
+### SearXNG einrichten
+
+Auf dem Assistenten selbst (ab etwa 2 GB RAM) oder auf einem anderen Rechner im Heimnetz, im Projektordner:
 
 ```bash
-mkdir -p ~/searxng && cd ~/searxng
-docker run -d --name searxng --restart unless-stopped -p 8888:8080 \
-  -v "$PWD:/etc/searxng" searxng/searxng
-# in ~/searxng/settings.yml unter search: → formats: [html, json]  eintragen, dann
-docker restart searxng
-curl "http://localhost:8888/search?q=test&format=json" | head -c 300
+bash oneclickinstall.sh --nur websuche       # oder direkt: sudo bash searxng_einrichten.sh
 ```
 
-Dann in `config.yaml`: `websuche.anbieter: "searxng, duckduckgo"`, `searxng_url: http://<server>:8888` – oder im
-Webinterface unter Einstellungen → Websuche (Suchmaschine und SearXNG-Adresse).
+Das startet den Docker-Container `local-smarthome-searxng` auf Port 8988 und erlaubt gleich das Format `json`, das der
+Assistent braucht. Einstellungen: `/etc/local-smarthome-searxng/settings.yml`, danach
+`sudo docker restart local-smarthome-searxng`. Prüfen: `curl "http://<server>:8988/search?q=test&format=json" | head -c 300`.
+
+Dann im Webinterface unter Einstellungen → Websuche Suchmaschine und Adresse eintragen, oder in `config.yaml`:
+`websuche.anbieter: "searxng, duckduckgo"`, `searxng_url: http://<server>:8988`. Ein schon vorhandenes SearXNG geht
+genauso; dort muss in der `settings.yml` unter `search:` die Zeile `formats: [html, json]` stehen.
 Ein Treffer kommt typischerweise in 1–2 s.
 
 ### Vorab-Suche

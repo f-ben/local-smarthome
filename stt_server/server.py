@@ -1,6 +1,6 @@
-"""Kleiner Spracherkennungs-Server für einen Rechner im Heimnetz (ersetzt Groq). Läuft NICHT auf dem Pi.
+"""Kleiner Spracherkennungs-Server (ersetzt Groq). Läuft auf einem eigenen Server oder auf dem Assistenten selbst.
 
-    python server.py                      # Parakeet v3 auf dem Prozessor, Port 8090
+    python server.py                      # Parakeet v3 auf dem Prozessor, Port 8190
     python server.py --motor whisper      # stattdessen Whisper (large-v3-turbo)
     python server.py --motor vosk         # kleines deutsches Vosk-Modell wie auf dem Pi (lädt es beim ersten Start)
 
@@ -88,7 +88,7 @@ VOSK_BLOCK = 4000   # Abtastwerte je Schritt (0,25 s), wie auf dem Pi
 
 
 def vosk_ordner() -> Path:
-    """Unter systemd der Zustandsordner des Dienstes (/var/lib/sprachserver), sonst neben diesem Skript."""
+    """Unter systemd der Zustandsordner des Dienstes (/var/lib/local-smarthome-sprachserver), sonst neben diesem Skript."""
     basis = os.environ.get("STATE_DIRECTORY", "").split(os.pathsep)[0]   # systemd trennt mehrere mit ":"
     return (Path(basis) if basis else Path(__file__).resolve().parent / "modelle") / "vosk-de"
 
@@ -204,7 +204,7 @@ def main():
     p = argparse.ArgumentParser(description="Lokale Spracherkennung mit OpenAI-Schnittstelle")
     p.add_argument("--motor", choices=sorted(MOTOREN), default="parakeet")
     p.add_argument("--modell", default="", help="anderes Modell desselben Motors")
-    p.add_argument("--port", type=int, default=8090)
+    p.add_argument("--port", type=int, default=8190)
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--threads", type=int, default=6)
     a = p.parse_args()

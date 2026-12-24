@@ -44,20 +44,6 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
     ohne brauchbare Tags ein akustischer Fingerabdruck (AcoustID/MusicBrainz, wie bei MusicBrainz Picard) –
     beides ist verlässlicher als eine KI. Die KI nur für den Rest einsetzen, einmalig (auf Basalt statt dem Pi)
     und mit gespeichertem Ergebnis.
-- **28.** Installation und Doku überarbeiten (Ben, 24.12.2026).
-  - **Übersicht der Dienste** in `docs/INSTALLATION.md`: welcher Dienst wofür da ist, mit welchem Skript er installiert
-    wird und wo er laufen kann.
-  - **`oneclickinstall.sh` installiert alles**, auch Parakeet (Spracherkennung), Phonon (Sprachausgabe) usw. Heute ruft
-    es nur `install.sh`, `web_einrichten.sh`, `pipewire_einrichten.sh` und `musik_einrichten.sh` auf; der Sprachserver
-    ist ein eigenes Skript (`stt_server/einrichten_debian.sh`), SearXNG nur ein Docker-Befehl in
-    `GEHIRN_UND_WEBSUCHE.md`.
-  - **Auslagern sichtbar machen**: Im Installer und in der Doku muss erkennbar sein, dass einzelne Dienste auch auf
-    anderen Servern laufen können.
-  - Dabei zu klären: Parakeet braucht rund 2 GB RAM und passt nicht auf den CM4 mit 1 GB. Der Installer muss den
-    Speicher prüfen und dann das Auslagern anbieten.
-  - Dabei zu trennen: Der Sprachserver benutzt noch dieselben Namen wie beim heutigen Assistenten (`/opt/sprachserver`,
-    `/etc/sprachserver.env`, Dienste `sprachausgabe` und `spracherkennung`, Ports 8090/8091).
-
 ## Als Nächstes
 
 - **Schalten über Home Assistant neu aufbauen (Version 2)**: Plan mit Messwerten in [PLAN_SCHALTEN.md](PLAN_SCHALTEN.md).
@@ -106,6 +92,12 @@ Klingeln der Handy-Timer noch nicht auf dem echten Handy geprüft):
 - **1a.** Musik vom NAS (`\\192.168.1.250\public\Musik`, SMB): abspielen mit mpv, per Sprache steuern („nächstes
   Lied“, „das letzte Lied nochmal“, „lauter“ …), Reiter „Musik“ in der App, Freigabe und Zugangsdaten im Webinterface.
   Siehe [MUSIK.md](MUSIK.md). Noch nicht auf dem Pi geprüft: vorher einmal `bash musik_einrichten.sh`.
+
+Umgesetzt am 24.12.2026:
+
+- **28.** Installation und Doku überarbeitet: Übersicht der Dienste ([INSTALLATION.md](INSTALLATION.md)), `oneclickinstall.sh`
+  installiert auch Parakeet, Phonon und SearXNG und bietet je Dienst das Auslagern an; eigene Namen und Ports für die
+  Sprachdienste. **Noch auf keinem echten Gerät gelaufen**, nur mit nachgebauten Systembefehlen getestet.
 
 Laut Ben, Stand 20.12.2026:
 

@@ -1,6 +1,6 @@
-"""Sprachausgabe-Server mit Phonon für einen Rechner im Heimnetz (z. B. eine Debian-VM). Läuft NICHT auf dem Pi.
+"""Sprachausgabe-Server mit Phonon. Läuft auf einem eigenen Server oder auf dem Assistenten selbst.
 
-    python tts_server.py                        # Port 8091, Modell hf://gradium/phonon-40m-de (HF_TOKEN nötig)
+    python tts_server.py                        # Port 8191, Modell hf://gradium/phonon-40m-de (HF_TOKEN nötig)
     python tts_server.py --modell /pfad/ordner  # Modell aus einem Ordner, dann ohne HF_TOKEN
 
 POST /v1/audio/speech  {"input": "Text", "voice": "Henrik"}  → WAV (16 Bit, Mono)
@@ -182,7 +182,7 @@ def handler_fuer(sprechen, rate: int, name: str, schluessel: str = "", strom=Non
 def main():
     p = argparse.ArgumentParser(description="Lokale Sprachausgabe (Phonon) mit OpenAI-ähnlicher Schnittstelle")
     p.add_argument("--modell", default=os.environ.get("PHONON_MODELL", ""), help="Ordner oder hf://…")
-    p.add_argument("--port", type=int, default=8091)
+    p.add_argument("--port", type=int, default=8191)
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--threads", type=int, default=4)
     a = p.parse_args()
