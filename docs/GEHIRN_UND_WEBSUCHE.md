@@ -171,17 +171,30 @@ Prüfstand mit echten Modellen (Dezember 2026) – einfache Frage, Websuche mit 
 
 ### Modellvergleich kleiner Modelle (24.12.2026)
 
+**Gesamturteil (25.12.2026): Nemotron ist die erste Wahl, Ornith liegt knapp dahinter.**
+
+- **Nemotron** für den Lautsprecher im Alltag: schaltet am zuverlässigsten (99 %) und antwortet schneller als Ornith.
+  Schwächer bei Nachrichten und längeren Gesprächen. „Musik in 30 Minuten aus“ macht es meist zu einem bloßen Timer
+  ([offener Punkt 38](OFFENE_PUNKTE.md)).
+- **Ornith**, wenn Gespräche, Websuche und Musik wichtiger sind: beste Werkzeugwahl und beste Antworten, dafür langsamer. Beim
+  Schalten liegt es nur wenig zurück (rund 97 % über acht Läufe). Seit der Zutaten-Regel taugt es auch für Rezepte.
+- **Gemma** und **Qwen3.5-4B** sind brauchbarer Ersatz, Qwen3.5-4B vor allem bei wenig Grafikspeicher (3,6 GB). Es schaltet aber
+  öfter das Falsche (9 von 226). **Qwen3.5-2B** ist für den Alltag zu ungenau.
+- **Einschränkung:** Das Schalten wurde vor allem mit Nemotron verbessert, Radio und Musik mit Nemotron und Ornith. Das kann ihnen einen
+  Vorsprung geben. Alle Messungen liefen in nachgebauten Häusern, nicht im echten.
+
 Fünf Modelle auf Unsloth Studio (llama.cpp), Version 2 mit den ausgelieferten Einstellungen (`denken: auto`): bei allen
 Kompaktmodus ohne Denkphase, nur Ornith (9 B) läuft mit vollem Prompt und denkt, wie der Server es vorgibt. Haus und
-Einkaufsliste waren nachgebaut, die Websuche echt. Alles zweimal gemessen, nur der Weg „ohne kurzen Weg“ einmal.
+Einkaufsliste waren nachgebaut, die Websuche echt. Alles zweimal gemessen, nur der Weg „ohne kurzen Weg“ einmal. Radio und Musik
+kamen am 25.12.2026 dazu, die übrigen Zahlen sind vom Stand davor.
 
-| Platz | Modell | Größe | Schalten | davon falsch geschaltet | Werkzeugwahl | Rezept → Liste | Zeit Schalten / Gespräch |
-|---|---|---|---|---|---|---|---|
-| 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` (UD-Q3_K_XL) | 5,6 GB | **224/226** | 2 | 93/100 | 31/32 | 0,2 s / 0,2–3,1 s |
-| 2 | `Ornith-1.5-9B-GGUF` (Q4_K_M) | 6,4 GB | 218/226 | **0** ¹ | **97/100** ² | 29/32 ² | 0,3 s / 0,5–6,1 s |
-| 3 | `gemma-4-E4B-it-GGUF` (UD-Q4_K_XL) | 6,2 GB | 219/226 | 2 | 90/100 | **32/32** | 0,2 s / 0,2–1,3 s |
-| 4 | `Qwen3.5-4B-GGUF` (UD-Q4_K_XL) | 3,6 GB | 207/226 | 9 | 93/100 | 31/32 | 0,3 s / 0,3–3,5 s |
-| 5 | `Qwen3.5-2B-GGUF` (UD-Q4_K_XL) | 2,0 GB | 123/226 | 17 | 75/100 | 26/32 | 0,4 s / 0,2–2,5 s |
+| Platz | Modell | Größe | Schalten | davon falsch geschaltet | Werkzeugwahl | Rezept → Liste | Radio, Musik | Zeit Schalten / Gespräch |
+|---|---|---|---|---|---|---|---|---|
+| 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` (UD-Q3_K_XL) | 5,6 GB | **224/226** | 2 | 93/100 | 31/32 | 79/84 | 0,2 s / 0,2–3,1 s |
+| 2 | `Ornith-1.5-9B-GGUF` (Q4_K_M) | 6,4 GB | 218/226 | **0** ¹ | **97/100** ² | 29/32 ² | **83/84** | 0,3 s / 0,5–6,1 s |
+| 3 | `gemma-4-E4B-it-GGUF` (UD-Q4_K_XL) | 6,2 GB | 219/226 | 2 | 90/100 | **32/32** | 74/84 | 0,2 s / 0,2–1,3 s |
+| 4 | `Qwen3.5-4B-GGUF` (UD-Q4_K_XL) | 3,6 GB | 207/226 | 9 | 93/100 | 31/32 | 81/84 | 0,3 s / 0,3–3,5 s |
+| 5 | `Qwen3.5-2B-GGUF` (UD-Q4_K_XL) | 2,0 GB | 123/226 | 17 | 75/100 | 26/32 | 65/84 | 0,4 s / 0,2–2,5 s |
 
 ¹ In weiteren Läufen kam es vor, siehe Anmerkungen. ² Mit der [Zutaten-Regel](#websuche-eigener-server-und-openai), Lauf 1 und 2;
 vorher 98/100 und 22/32.
@@ -190,6 +203,10 @@ vorher 98/100 und 22/32.
   wurde etwas anderes geschaltet als gewünscht; bei den übrigen Fehlern blieb alles, wie es war.
 - **Werkzeugwahl:** 50 Fragen, richtig ist das erste Werkzeug. **Rezept → Liste:** 16 gespeicherte Rezeptseiten, Maßstab wie unter
   [Websuche](#websuche-eigener-server-und-openai).
+- **Radio, Musik:** 42 Sätze (`tests/messen_radio.py`), richtig ist, was danach läuft. Klare Wünsche wie „Spiel SWR3“ erledigt das Programm
+  ohne Modell. Deshalb trennen vor allem die 24 „frischen“ Sätze, mit denen die Regeln nicht verbessert wurden: Ornith 47/48,
+  Qwen3.5-4B 45/48, Nemotron 43/48, Gemma 38/48, Qwen3.5-2B 35/48. Nemotron und Gemma fragen bei „Ich hätte gern Radio“ nach dem
+  Sender, statt es einzuschalten; „Spiel Super drei von den Ärzten“ schafften nur Qwen3.5-4B (beide Male) und Ornith (einmal).
 - **Die Reihenfolge ist eine Abwägung:** Schalten zählt am meisten, weil es die häufigste Aufgabe ist. Wem Gespräche und
   Websuche wichtiger sind, der nimmt Ornith. Abstände von wenigen Punkten sagen bei zwei Läufen nichts.
 
