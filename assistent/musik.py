@@ -1,9 +1,13 @@
-"""Musik vom NAS abspielen: mpv als eigener Prozess, gesteuert über seinen JSON-IPC-Socket.
+"""Musik vom NAS und Internetradio abspielen: mpv als eigener Prozess, gesteuert über seinen JSON-IPC-Socket.
 
 mpv spielt über PipeWire auf derselben Ausgabe wie der Assistent (USB oder Bluetooth-Box). Die Abspielliste kommt
 aus der Bibliothek (bibliothek.py); hier wird sie als .m3u an mpv gegeben. Sobald der Assistent zuhört oder spricht,
 pausiert die Musik (oder wird leiser) und läuft danach weiter. Gestoppt wird mpv ganz beendet, damit es keinen RAM
 belegt; „weiter“ startet es an derselben Stelle wieder.
+
+Internetradio (Senderliste: radio.py) teilt sich mpv mit der Sammlung, eins ersetzt das andere. Ein Sender hat keine
+Abspielliste und keine Stelle: Nach einer längeren Pause wird neu verbunden (sonst käme altes Programm), und bricht der
+Strom ab, verbindet der Wachhund neu.
 """
 from __future__ import annotations
 
@@ -18,15 +22,25 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from .radio import Senderliste, finden, genau_finden, sprechschluessel
+
 log = logging.getLogger(__name__)
 
 AKTIONEN = ("pause", "weiter", "stopp", "naechstes", "vorheriges", "nochmal", "lauter", "leiser", "lautstaerke",
             "mischen", "info")
 # So beginnen die Antworten von steuern(), wenn es geklappt hat und ein Bestätigungston reicht
 ERLEDIGT = ("Musik pausiert.", "Musik gestoppt.", "Musik läuft weiter.", "Weiter mit ", "Nächster Titel: ",
-            "Noch einmal", "Musik auf ", "Die nächsten Titel sind gemischt.")
+            "Noch einmal", "Musik auf ", "Die nächsten Titel sind gemischt.",
+            "Radio: ", "Radio pausiert.", "Radio gestoppt.", "Radio läuft weiter.", "Radio auf ")
+# Ergebnisse eines Radiowunsches: Das spricht das Programm selbst (gehirn._radio_antwort)
+RADIO_SAETZE = ("Radio: ", "Den Sender ", "Welchen Sender meinst du", "Es ist noch kein Radiosender",
+                "Radio spiele ich nur hier")
 LEERLAUF_BEENDEN_S = 300      # mpv beenden, wenn so lange nichts mehr zu spielen ist
 AUSGABE_PRUEFEN_S = 2.0       # so lange nach dem Start prüfen, ob mpv eine Audioausgabe geöffnet hat
+RADIO_WARTEN_S = 8.0          # so lange darf ein Sender brauchen, bis er sich meldet
+RADIO_LIVE_S = 10.0           # nach einer längeren Pause neu verbinden, damit wieder das laufende Programm kommt
+RADIO_VERSUCHE = 8            # Abbruch: so oft neu verbinden (nach 5, 10, 20, 40, dann je 60 s), dann aufgeben
+WACHHUND_S = 5.0
 
 
 def mpv_lautstaerke(prozent: float) -> float:
@@ -87,6 +101,8 @@ class Mpv:
                   "--ao=pipewire,pulse,alsa", "--gapless-audio=weak",
                   # wenig RAM: nur ein paar MB vorauslesen (Standard wären bis zu 150 MB)
                   "--cache=no", "--demuxer-max-bytes=4MiB", "--demuxer-max-back-bytes=1MiB",
+                  # nur fürs Radio von Belang: tote Sender schnell merken, kurze Abbrüche selbst überbrücken
+                  "--network-timeout=10", "--stream-lavf-o=reconnect_streamed=1,reconnect_delay_max=5",
                   *([f"--log-file={self.log_pfad}"] if self.log_pfad else []), *self.optionen]
         try:
             self._proz = self._oeffnen(befehl, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -178,7 +194,8 @@ def _titel_text(e: dict | None) -> str:
 
 class Musik:
     def __init__(self, cfg: dict, bibliothek=None, mpv: Mpv | None = None, zufall: random.Random | None = None,
-                 zeit: Callable[[], float] = time.monotonic, beobachten: bool = True):
+                 zeit: Callable[[], float] = time.monotonic, beobachten: bool = True,
+                 schlafen: Callable[[float], None] = time.sleep, sender: Senderliste | None = None):
         self.cfg = cfg
         self.m = cfg.get("musik") or {}
         daten = Path(cfg.get("daten_ordner", "daten"))
@@ -194,6 +211,8 @@ class Musik:
         self._pruefen_nach = AUSGABE_PRUEFEN_S if beobachten else None
         self._zufall = zufall or random.Random()
         self._zeit = zeit
+        self._schlafen = schlafen
+        self.senderliste = sender or Senderliste(daten / "radio.json")
         self._datei = daten / "musik.json"
         self._liste_datei = daten / "warteschlange.m3u"
         self._lock = threading.RLock()
@@ -204,7 +223,14 @@ class Musik:
         self._vom_assistenten = False      # danach weiterspielen
         self._geduckt = False
         self._leer_seit: float | None = None
+        self._radio: dict | None = None    # der Sender, der läuft oder zuletzt lief; None = Sammlung
+        self._radio_start = 0              # zählt Radiostarts: ein neuer Start bricht das Warten auf den alten ab
+        self._radio_verbindet = False      # radio_abspielen wartet gerade noch auf den Sender
+        self._pause_seit: float | None = None
+        self._versuche = 0                 # Neuverbindungen seit dem Abbruch
+        self._naechster_versuch = 0.0
         gespeichert = self._laden()
+        self._letzter_sender = str(gespeichert.get("sender") or "")     # Kennung; für „mach das Radio an“
         self.lautstaerke = int(gespeichert.get("lautstaerke", self.m.get("lautstaerke", 40)))
         if beobachten:
             threading.Thread(target=self._wachhund, name="musik-wachhund", daemon=True).start()
@@ -220,30 +246,56 @@ class Musik:
     def _speichern(self):
         try:
             self._datei.parent.mkdir(parents=True, exist_ok=True)
-            self._datei.write_text(json.dumps({"lautstaerke": self.lautstaerke}), encoding="utf-8")
+            self._datei.write_text(json.dumps({"lautstaerke": self.lautstaerke, "sender": self._letzter_sender}),
+                                   encoding="utf-8")
         except OSError as e:
             log.warning("musik.json nicht schreibbar: %s", e)
 
     def eingerichtet(self) -> bool:
-        """Werkzeuge nur anbieten, wenn es überhaupt Musik gibt."""
-        return bool(self.m.get("aktiv", True)) and (bool(self.m.get("freigabe")) or self.bibliothek.anzahl() > 0)
+        """Werkzeuge nur anbieten, wenn es überhaupt Musik gibt: eine Sammlung oder einen Radiosender."""
+        return bool(self.m.get("aktiv", True)) and (self.hat_sammlung() or bool(self.senderliste.liste()))
+
+    def hat_sammlung(self) -> bool:
+        return bool(self.m.get("freigabe")) or self.bibliothek.anzahl() > 0
 
     def _position(self) -> int | None:
         pos = self.mpv.lesen("playlist-pos") if self.mpv.laeuft() else None
         return pos if isinstance(pos, int) and pos >= 0 else None
 
+    def _radio_an(self) -> bool:
+        """Ein Sender ist eingeschaltet – auch pausiert oder während neu verbunden wird."""
+        return self._radio is not None and self.mpv.laeuft()
+
+    def _radio_eintrag(self) -> dict:
+        return {"pfad": "", "kuenstler": "", "album": "", "titel": self._radio["name"], "nummer": 0, "dauer": 0.0}
+
+    def _radio_titel(self) -> str:
+        """Was der Sender gerade spielt („Toto - Africa“), falls er es mitschickt."""
+        daten = self.mpv.lesen("metadata") if self._radio_an() else None
+        if not isinstance(daten, dict):
+            return ""
+        werte = {str(k).lower(): " ".join(str(v).split()) for k, v in daten.items()}
+        text = werte.get("icy-title") or " - ".join(w for w in (werte.get("artist"), werte.get("title")) if w)
+        return "" if text == self._radio["name"] else text.strip(" -")[:200]
+
     def aktueller(self) -> dict | None:
+        if self._radio is not None:
+            return self._radio_eintrag() if self._radio_an() else None
         pos = self._position()
         return self.liste[pos] if pos is not None and pos < len(self.liste) else None
 
     def spielt(self) -> bool:
         """Läuft gerade Musik hörbar (nicht pausiert, nicht am Ende)?"""
+        if self._radio is not None:
+            return self._radio_an() and not self.mpv.lesen("pause", True)
         if not self.mpv.laeuft() or self._position() is None:
             return False
         return not self.mpv.lesen("pause", True) and not self.mpv.lesen("idle-active", True)
 
     def status(self) -> dict:
         with self._lock:
+            if self._radio is not None:
+                return self._radio_status()
             pos = self._position()
             e = self.liste[pos] if pos is not None and pos < len(self.liste) else None
             zustand = "aus"
@@ -254,6 +306,7 @@ class Musik:
             zeit = self.mpv.lesen("time-pos") if e is not None else None
             dauer = self.mpv.lesen("duration") if e is not None else None
             return {
+                "art": "sammlung", "sammlung": self.hat_sammlung(), "sender": None, "laeuft": "",
                 "zustand": zustand, "name": self.name, "position": pos if pos is not None else self._pos,
                 "anzahl": len(self.liste), "lautstaerke": self.lautstaerke,
                 "titel": e or (self.liste[self._pos] if zustand == "gestoppt" else None),
@@ -261,6 +314,18 @@ class Musik:
                 "dauer_s": round(float(dauer), 1) if isinstance(dauer, (int, float)) else None,
                 "bibliothek": self.bibliothek.info(),
             }
+
+    def _radio_status(self) -> dict:
+        """Wie bei der Sammlung, damit auch ältere Apps den Sender anzeigen; ohne Zeit und Dauer, es ist live."""
+        an = self._radio_an()
+        pause = an and (self.mpv.lesen("pause", False) or self._vom_assistenten)
+        return {
+            "art": "radio", "sammlung": self.hat_sammlung(),
+            "sender": {"id": self._radio["id"], "name": self._radio["name"]}, "laeuft": self._radio_titel(),
+            "zustand": "pause" if pause else "spielt" if an else "gestoppt", "name": self._radio["name"],
+            "position": 0, "anzahl": 1, "lautstaerke": self.lautstaerke, "titel": self._radio_eintrag(),
+            "zeit_s": None, "dauer_s": None, "bibliothek": self.bibliothek.info(),
+        }
 
     def kontext(self) -> str:
         """Für den Systemprompt: läuft Musik? (Dann gelten „lauter“/„leiser“ der Musik.)"""
@@ -270,6 +335,9 @@ class Musik:
                 if e is None:
                     return ""
                 pause = self.mpv.lesen("pause", False) and not self._vom_assistenten
+                if self._radio is not None:
+                    return (f"Radio {'pausiert' if pause else 'läuft'}: {self._radio['name']}, "
+                            f"Musiklautstärke {self.lautstaerke} Prozent.")
                 return (f"Musik {'pausiert' if pause else 'läuft'}: {_titel_text(e)}, "
                         f"Musiklautstärke {self.lautstaerke} Prozent.")
         except Exception:  # noqa: BLE001
@@ -284,6 +352,10 @@ class Musik:
         zeilen = [str(self.ordner / e["pfad"]) for e in liste]
         self._liste_datei.write_text("\n".join(zeilen) + "\n", encoding="utf-8")
         self.mpv.setzen("pause", self._gespraech)
+        self._puffern(False)
+        self._radio = None
+        self._radio_start += 1
+        self._pause_seit = None
         self.mpv.befehl("loadlist", str(self._liste_datei), "replace")
         if start:
             self.mpv.setzen("playlist-pos", int(start))
@@ -291,6 +363,16 @@ class Musik:
         self._pos = start
         self._leer_seit = None
         self._vom_assistenten = self._gespraech
+        self._ausgabe_spaeter_pruefen()
+
+    def _puffern(self, an: bool):
+        """Das Radio braucht einen Puffer gegen Aussetzer; die Sammlung läuft ohne (weniger RAM)."""
+        try:
+            self.mpv.setzen("cache", "yes" if an else "no")
+        except MpvFehler as e:
+            log.warning("Musik: Puffer nicht umstellbar (%s)", e)
+
+    def _ausgabe_spaeter_pruefen(self):
         if self._pruefen_nach is not None:
             t = threading.Timer(self._pruefen_nach, self.ausgabe_pruefen)
             t.daemon = True
@@ -321,6 +403,14 @@ class Musik:
         return self.lautstaerke
 
     def abspielen(self, suche: str = "", art: str = "auto", mischen: bool = False) -> str:
+        """Ein gesprochener Wunsch: Musik aus der Sammlung oder ein Radiosender (art „radio“)."""
+        sender = self.senderliste.liste()
+        gemeint = genau_finden(suche, sender)
+        # Kleine Modelle lassen die Art gern weg: Steht der Name in der Senderliste, ist der Sender gemeint. Bei
+        # „Album …“ und „Künstler …“ zuerst die Sammlung. Ohne Sammlung bleibt nur das Radio.
+        if art == "radio" or (sender and not self.hat_sammlung()) or (gemeint and art not in ("album", "kuenstler")) \
+                or (suche and art != "alles" and sprechschluessel(suche) in ("radio", "internetradio")):
+            return self.radio_wunsch(suche)
         if not self.ordner.is_dir() and not self.bibliothek.anzahl():
             return "Die Musiksammlung ist nicht erreichbar. Ist das NAS an?"
         if not self.bibliothek.anzahl():
@@ -330,6 +420,8 @@ class Musik:
             return "Ich kenne die Musiksammlung noch nicht und lese sie jetzt ein. Versuch es gleich nochmal."
         ergebnis = self.bibliothek.suchen(suche, art, int(self.m.get("max_titel", 500)), bool(mischen), self._zufall)
         if not ergebnis["titel"]:
+            if gemeint:
+                return self._radio_starten(gemeint)[1]
             return f"Zu '{suche}' habe ich in der Musiksammlung nichts gefunden."
         with self._lock:
             try:
@@ -355,8 +447,133 @@ class Musik:
             self.name = name or _titel_text(eintraege[0])
         return self.status()
 
+    # ------------------------------------------------------------ Radio
+
+    def radio_abspielen(self, kennung: str) -> tuple[bool, str]:
+        """Einen Sender aus der Liste spielen → (läuft, Text). Kehrt erst zurück, wenn er sich gemeldet hat."""
+        sender = self.senderliste.nach_id(kennung)
+        if sender is None:
+            return False, "Den Sender gibt es nicht mehr."
+        return self._radio_starten(sender)
+
+    def radio_wunsch(self, name: str = "") -> str:
+        """„Spiel SWR drei“, „mach das Radio an“ (ohne Namen: der zuletzt gehörte Sender, sonst der erste)."""
+        sender = self.senderliste.liste()
+        if not sender:
+            return "Es ist noch kein Radiosender eingetragen. Das geht im Webinterface unter Musik."
+        if sprechschluessel(name, True) in ("", "auto", "alles", "zufall", "irgendwas", "egal", "musik"):
+            treffer = [self.senderliste.nach_id(self._letzter_sender) or sender[0]]
+        else:
+            treffer = finden(name, sender)
+        if not treffer:
+            namen = ", ".join(s["name"] for s in sender[:8])
+            return f"Den Sender {name} kenne ich nicht. Eingetragen {'ist' if len(sender) == 1 else 'sind'}: {namen}."
+        if len(treffer) > 1:
+            namen = [s["name"] for s in treffer[:5]]
+            return f"Welchen Sender meinst du: {', '.join(namen[:-1])} oder {namen[-1]}?"
+        with self._lock:
+            if self._radio_an() and not self._radio_verbindet and self._radio["id"] == treffer[0]["id"] \
+                    and self._radio["url"] == treffer[0]["url"] and not self.mpv.lesen("idle-active", False):
+                self._abspielen_lassen()         # läuft schon: nicht unterbrechen
+                return f"Radio: {treffer[0]['name']}."
+        return self._radio_starten(treffer[0])[1]
+
+    def _radio_starten(self, sender: dict) -> tuple[bool, str]:
+        """Darf nicht mit gehaltenem Lock laufen: Während des Wartens müssen Gespräch und Anzeige weiter gehen."""
+        with self._lock:
+            self._radio_start += 1
+            nummer = self._radio_start
+            try:
+                self.mpv.starten(mpv_lautstaerke(self._ziel_lautstaerke()))
+                self._radio, self._radio_verbindet = sender, True
+                self.liste, self._pos, self.name = [], 0, sender["name"]
+                self._versuche, self._leer_seit = 0, None
+                self._vom_assistenten = self._gespraech
+                self._puffern(True)
+                self._radio_laden(pause=self._gespraech)
+            except Exception as e:  # noqa: BLE001
+                log.warning("Radio %s: %s", sender["name"], e)
+                self._radio, self._radio_verbindet, self._vom_assistenten = None, False, False
+                return False, f"Abspielen geht gerade nicht: {e}"
+        erreicht = self._radio_abwarten(nummer)
+        with self._lock:
+            if nummer != self._radio_start:
+                return False, "Abgebrochen."        # gestoppt oder etwas anderes gestartet
+            self._radio_verbindet = False
+            if erreicht:
+                log.info("Radio: %s", sender["name"])
+                self._letzter_sender = sender["id"]
+                self._speichern()
+                self._ausgabe_spaeter_pruefen()
+                return True, f"Radio: {sender['name']}."
+            log.warning("Radio: %s ist nicht erreichbar (%s) – Einzelheiten in %s", sender["name"], sender["url"],
+                        self._log_pfad)
+            self.mpv.beenden()
+            self._radio, self._vom_assistenten = None, False
+            return False, f"Den Sender {sender['name']} erreiche ich gerade nicht."
+
+    def _radio_laden(self, pause: bool):
+        """(Neu) verbinden. Pausiert geladen zählt die Pause ab jetzt."""
+        self.mpv.setzen("pause", pause)
+        self._pause_seit = self._zeit() if pause else None
+        self.mpv.befehl("loadfile", self._radio["url"], "replace")
+
+    def _radio_abwarten(self, nummer: int) -> bool:
+        """Meldet sich der Sender? Pausiert (im Gespräch) lädt mpv trotzdem, deshalb zählt nicht erst der Ton."""
+        leer = 0
+        for _ in range(int(RADIO_WARTEN_S / 0.25)):
+            with self._lock:
+                if nummer != self._radio_start or not self.mpv.laeuft():
+                    return False
+                if self.mpv.lesen("audio-codec-name") or isinstance(self.mpv.lesen("time-pos"), (int, float)):
+                    return True
+                # Leerlauf = mpv hat aufgegeben; zweimal hintereinander, falls er gerade erst mit dem Laden beginnt
+                leer = leer + 1 if self.mpv.lesen("idle-active", False) else 0
+            if leer >= 2:
+                return False
+            self._schlafen(0.25)
+        return False
+
+    def _radio_wechseln(self, jetzt: str, schritt: int) -> str:
+        """Nächster oder vorheriger Sender der Liste, am Ende wieder von vorn."""
+        sender = self.senderliste.liste()
+        ids = [s["id"] for s in sender]
+        if not sender or ids == [jetzt]:
+            return "Es ist nur ein Sender eingetragen."
+        # Der laufende Sender kann inzwischen aus der Liste gelöscht sein: dann der erste
+        return self._radio_starten(sender[(ids.index(jetzt) + schritt) % len(ids)] if jetzt in ids else sender[0])[1]
+
+    def radio_pruefen(self):
+        """Wachhund: Ist der Strom abgebrochen, neu verbinden – mit wachsendem Abstand, irgendwann nicht mehr."""
+        with self._lock:
+            if not self._radio_an() or self._radio_verbindet or self.mpv.lesen("pause", False):
+                return
+            jetzt = self._zeit()
+            if not self.mpv.lesen("idle-active", False):
+                if self._versuche and self.mpv.lesen("audio-codec-name"):
+                    log.info("Radio: %s läuft wieder", self._radio["name"])
+                    self._versuche = 0
+                return
+            if self._versuche and jetzt < self._naechster_versuch:
+                return
+            if self._versuche >= RADIO_VERSUCHE:
+                log.warning("Radio: %s bleibt weg – aufgegeben", self._radio["name"])
+                self.mpv.beenden()
+                return
+            self._versuche += 1
+            self._naechster_versuch = jetzt + min(60, 5 * 2 ** (self._versuche - 1))
+            log.info("Radio: %s abgebrochen, verbinde neu (Versuch %d)", self._radio["name"], self._versuche)
+            self._radio_laden(pause=False)
+
     def steuern(self, aktion: str, wert: int | None = None) -> str:
         aktion = (aktion or "").lower().strip()
+        # Ein Sender muss sich erst melden – das Warten darauf nicht unter dem Lock
+        radio = self._radio
+        if radio is not None:
+            if aktion in ("naechstes", "vorheriges") and self._radio_an():
+                return self._radio_wechseln(radio["id"], 1 if aktion == "naechstes" else -1)
+            if aktion == "weiter" and not self._radio_an():
+                return self._radio_starten(self.senderliste.nach_id(radio["id"]) or radio)[1]
         with self._lock:
             try:
                 return self._steuern(aktion, wert)
@@ -365,11 +582,13 @@ class Musik:
                 return f"Das ging gerade nicht: {e}"
 
     def _steuern(self, aktion: str, wert) -> str:
+        radio = self._radio is not None
+        was = "Radio" if radio and self._radio_an() else "Musik"
         if aktion in ("lauter", "leiser", "lautstaerke"):
             schritt = int(self.m.get("schritt", 10))
             if aktion == "lautstaerke":
                 if wert is None:
-                    return f"Die Musik steht auf {self.lautstaerke} Prozent."
+                    return f"{'Das' if was == 'Radio' else 'Die'} {was} steht auf {self.lautstaerke} Prozent."
                 neu = int(wert)
             else:
                 neu = self.lautstaerke + (1 if aktion == "lauter" else -1) * int(wert or schritt)
@@ -377,28 +596,33 @@ class Musik:
             self._speichern()
             if self.mpv.laeuft():
                 self.mpv.setzen("volume", mpv_lautstaerke(self._ziel_lautstaerke()))
-            return f"Musik auf {self.lautstaerke} Prozent."
+            return f"{was} auf {self.lautstaerke} Prozent."
         if aktion == "info":
             e = self.aktueller()
             if e is None:
                 return "Es läuft gerade keine Musik."
             pause = self.mpv.lesen("pause", False) and not self._vom_assistenten
+            if radio:
+                titel = self._radio_titel()
+                return f"{'Pausiert' if pause else 'Gerade läuft'}: {self._radio['name']}{f', {titel}' if titel else ''}."
             album = f" aus dem Album {e['album']}" if e.get("album") else ""
             return f"{'Pausiert' if pause else 'Gerade läuft'}: {_titel_text(e)}{album}."
 
-        laeuft = self.mpv.laeuft() and self._position() is not None
+        laeuft = self._radio_an() if radio else self.mpv.laeuft() and self._position() is not None
         if aktion == "pause":
             if not laeuft:
                 return "Es läuft gerade keine Musik."
-            self.mpv.setzen("pause", True)
+            self._pausieren()
             self._vom_assistenten = False
-            return "Musik pausiert."
+            return f"{was} pausiert."
         if aktion == "stopp":
             if laeuft:
                 self._pos = self._position() or 0
             self.mpv.beenden()
             self._vom_assistenten = False
-            return "Musik gestoppt."
+            self._radio_start += 1               # wartet noch jemand auf einen Sender: nicht mehr nötig
+            self._radio_verbindet = False
+            return f"{was} gestoppt."
         if aktion == "weiter":
             if not laeuft:
                 if not self.liste:
@@ -407,9 +631,11 @@ class Musik:
                 self._abspielen_lassen()
                 return f"Weiter mit {_titel_text(self.liste[self._pos])}."
             self._abspielen_lassen()
-            return "Musik läuft weiter."
+            return f"{was} läuft weiter."
         if not laeuft:
             return "Es läuft gerade keine Musik."
+        if radio:
+            return "Das geht beim Radio nicht." if aktion in AKTIONEN else f"Unbekannte Aktion '{aktion}'."
         pos = self._position() or 0
         if aktion == "naechstes":
             if pos + 1 >= len(self.liste):
@@ -446,7 +672,22 @@ class Musik:
         """Weiterspielen – im Gespräch erst, wenn der Assistent fertig ist."""
         if self._gespraech:
             self._vom_assistenten = True
-            self.mpv.setzen("pause", True)
+            self._pausieren()
+        else:
+            self._fortsetzen()
+
+    def _pausieren(self):
+        self.mpv.setzen("pause", True)
+        if self._pause_seit is None:
+            self._pause_seit = self._zeit()
+
+    def _fortsetzen(self):
+        """Pause aus. Beim Radio nach einer längeren Pause neu verbinden, damit wieder das laufende Programm kommt."""
+        lange = self._pause_seit is not None and self._zeit() - self._pause_seit > RADIO_LIVE_S
+        self._pause_seit = None
+        if self._radio is not None and lange:
+            self._versuche = 0
+            self._radio_laden(pause=False)
         else:
             self.mpv.setzen("pause", False)
 
@@ -466,7 +707,7 @@ class Musik:
                     self._geduckt = True
                     self.mpv.setzen("volume", mpv_lautstaerke(self._ziel_lautstaerke()))
                 else:
-                    self.mpv.setzen("pause", True)
+                    self._pausieren()
                     self._vom_assistenten = True
             except Exception as e:  # noqa: BLE001
                 log.warning("Musik pausieren fehlgeschlagen: %s", e)
@@ -479,7 +720,7 @@ class Musik:
                 return False
             try:
                 if self._geduckt and self.mpv.laeuft():
-                    self.mpv.setzen("pause", True)     # „leiser“-Modus: lief noch, jetzt anhalten
+                    self._pausieren()                  # „leiser“-Modus: lief noch, jetzt anhalten
             except Exception as e:  # noqa: BLE001
                 log.warning("Musik anhalten fehlgeschlagen: %s", e)
             self._vom_assistenten = False
@@ -497,7 +738,7 @@ class Musik:
                     if self.mpv.laeuft():
                         self.mpv.setzen("volume", mpv_lautstaerke(self.lautstaerke))
                 if self._vom_assistenten and self.mpv.laeuft():
-                    self.mpv.setzen("pause", False)
+                    self._fortsetzen()
             except Exception as e:  # noqa: BLE001
                 log.warning("Musik fortsetzen fehlgeschlagen: %s", e)
             finally:
@@ -506,17 +747,22 @@ class Musik:
     # ------------------------------------------------------------ Hintergrund
 
     def _wachhund(self):
-        """mpv beenden, wenn die Liste zu Ende ist; die Bibliothek regelmäßig neu einlesen."""
+        """Abgebrochenes Radio neu verbinden; mpv beenden, wenn die Liste zu Ende ist; die Bibliothek neu einlesen."""
+        runde = 0
         while True:
-            time.sleep(30)
+            time.sleep(WACHHUND_S)
+            runde += 1
             try:
-                self.pruefen()
+                self.radio_pruefen()
+                if runde % 6 == 0:                # alle 30 s
+                    self.pruefen()
             except Exception as e:  # noqa: BLE001
                 log.debug("Musik-Wachhund: %s", e)
 
     def pruefen(self):
         with self._lock:
-            if self.mpv.laeuft() and self.mpv.lesen("idle-active", False) and not self._gespraech:
+            if self._radio is None and self.mpv.laeuft() and self.mpv.lesen("idle-active", False) \
+                    and not self._gespraech:
                 if self._leer_seit is None:
                     self._leer_seit = self._zeit()
                 elif self._zeit() - self._leer_seit > LEERLAUF_BEENDEN_S:

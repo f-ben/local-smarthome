@@ -95,6 +95,7 @@ Mikrofon ─► Wake Word (openWakeWord, lokal) ─► Aufnahme bis zur Pause (W
 - **„Kann ich jetzt Wäsche waschen?“** – Stromüberschuss aus Home Assistant; auch „Wie viel Strom verbrauchen wir gerade?“
 - **Notizen** über den Haushalt, die er sich dauerhaft merkt
 - **Musik vom NAS** – „Spiel Queen“, „nächstes Lied“, „das letzte Lied nochmal“, „lauter“; auch im Reiter „Musik“ der Handy-App
+- **Internetradio** – „Spiel SWR3“, „Mach das Radio an“, „nächster Sender“; Sender im Webinterface oder in der App eintragen
 - **Bluetooth**: Handy koppeln und Musik zuspielen; Ton wahlweise über USB-Lautsprecher oder eine Bluetooth-Box
 - **Webinterface** – Status, Unterhaltung wie in der App, Logs live, Einstellungen (ein „Speichern“ für alles), Wake Word und Stimme wählen, WLAN, Bluetooth, Updates
 

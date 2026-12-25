@@ -119,13 +119,14 @@ Berechtigung, zeigt die App „Pi nicht erreichbar – VPN starten“ und öffne
 1. **Unterhaltung** – Chatverlauf, großer Mikrofon-Knopf, Texteingabe (wächst bei langem Text oder langem Gesprochenem
    bis 6 Zeilen in die Höhe, kein seitliches Scrollen; Eingabetaste = senden), Bilder in der Antwort (Vollbild mit
    Zoom). „Antwort auch auf dem Gerät im Raum ausgeben“ steht in den Einstellungen.
-   Antwort erscheint Wort für Wort (SSE). Kopfzeile zeigt den Zustand des Assistenten (bereit/hört zu/spricht).
+   Langes Tippen auf eine Nachricht kopiert ihren Text. Antwort erscheint Wort für Wort (SSE). Kopfzeile zeigt den Zustand des Assistenten (bereit/hört zu/spricht).
 2. **Einkaufsliste** – offene Einträge (einzeilig, lange Texte seitlich wischen), Antippen = abhaken (wird
    `entfernen`, steht dann als erledigt), aufklappbar „Erledigte anzeigen“ mit Zurücklegen und ✕ = ganz löschen,
    Feld „Hinzufügen“ mit Spracheingabe; im Offline-Modus roter Balken „OFFLINE MODUS“ und „2 Änderungen warten“.
-3. **Musik** – Musik vom NAS, die im Wohnzimmer läuft: Titel, Fortschritt, Zurück/Stopp/Abspielen/Weiter/Mischen,
-   Lautstärke; Suche nach Künstlern, Alben, Playlists und Titeln, Antippen spielt ab; „Zufall aus der ganzen
-   Sammlung“. Aktualisiert sich alle 2 s, solange der Reiter offen ist (siehe [MUSIK.md](MUSIK.md)).
+3. **Musik** – was im Wohnzimmer läuft: Titel bzw. Sender, Fortschritt, Zurück/Stopp/Abspielen/Weiter/Mischen,
+   Lautstärke. Darunter der Schalter **Radio / Sammlung**: Radio = Senderliste (Antippen spielt, Stift bearbeitet, ✕
+   löscht, „Sender hinzufügen“); Sammlung = Suche nach Künstlern, Alben, Playlists und Titeln, Antippen spielt ab,
+   „Zufall aus der ganzen Sammlung“. Aktualisiert sich alle 2 s, solange der Reiter offen ist (siehe [MUSIK.md](MUSIK.md)).
 4. **Befehle** – Kacheln aus `app.befehle`, darunter letzte Antwort; langes Drücken = Satz bearbeiten (lokal).
 5. **Einstellungen** – Koppeln per QR, Verbindung testen, KI-Modell umstellen (nur das Modell des eingestellten Anbieters; Anbieter und Server bleiben dem Webinterface vorbehalten; der Assistent startet dabei neu), Vorlesen ein/aus, Farbschema Tag/Nacht (Nacht = dunkel, Standard; Tag = helles Schema der Webseite), Abmelden.
 
@@ -172,7 +173,7 @@ Adresse und Code eintippen.
 
 **Bauen und installieren:** `android/` in Android Studio öffnen, Handy per USB (Entwickleroptionen → USB-Debugging)
 anschließen, ▶ drücken. Ohne Android Studio: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`.
-Tests: `./gradlew testDebugUnitTest` (121 Tests, auch Offline-Logik und Verbindungswächter: API samt Streaming gegen einen nachgebauten Server, Kopplungslink, Listen- und Unterhaltungslogik, WAV, Sprachende, Vorlesen).
+Tests: `./gradlew testDebugUnitTest` (133 Tests, auch Offline-Logik und Verbindungswächter: API samt Streaming gegen einen nachgebauten Server, Kopplungslink, Listen- und Unterhaltungslogik, WAV, Sprachende, Vorlesen).
 
 Im Emulator geprüft (Android 17, gegen das echte Webinterface mit nachgebautem Assistenten auf dem PC, Adresse
 `http://10.0.2.2:…`): Erlaubnis-Abfrage, Koppeln per Link, Liste laden, schnelles Abhaken, Hinzufügen mit Komma,
@@ -385,6 +386,26 @@ nach oben.
   (Browser) – dieselbe Erkennung wie in der Einkaufsliste.
 - **Einstellungen → „Log anzeigen“** (`ui/LogDialog.kt`): die letzten 500 Zeilen aus `GET /api/app/logs`, mit Suche
   (filtert auf dem Pi), „Neu laden“ und „Teilen“; Text lässt sich markieren.
+
+**Nachträge vom 25.12.2026 (Radio, [PLAN_RADIO.md](PLAN_RADIO.md)):**
+
+- **Schalter Radio / Sammlung** (`ui/MusikBildschirm.kt`, Logik in `daten/Musik.kt`; Entwurf:
+  [android/mockup_radio.png](android/mockup_radio.png)): Die Stellung bleibt gespeichert (`Vorlieben.musikRadio`). Wer noch
+  nie umgeschaltet hat, sieht Radio, wenn gerade Radio läuft oder es keine Sammlung gibt, sonst die Sammlung.
+- **Senderliste:** kommt vom Pi (`GET/POST /api/app/radio`, siehe [API.md](API.md)) und wird bei offenem Reiter alle 10 s
+  neu geholt. Name und Adresse prüft der Pi; ein Fehler steht im Dialog, das Getippte bleibt stehen. Bis sich ein Sender
+  meldet (höchstens etwa 8 s), steht „verbindet …“ in der Zeile und weiteres Antippen ist gesperrt.
+- **Fehler im Reiter „Musik“** bleiben bis zum nächsten Befehl stehen (Antippen räumt sie weg). Vorher löschte sie das
+  Aktualisieren alle 2 s.
+- **Nachricht kopieren** (`ui/Kopieren.kt`): Langes Tippen auf eine Nachricht kopiert ihren ganzen Text, wie Strg+C am PC,
+  auch wenn man dabei einen Link oder ein Bild trifft; kurzes Tippen öffnet beides wie bisher. Ab Android 13 zeigt das
+  System selbst an, was kopiert wurde, darunter erscheint „Kopiert“.
+- Die App braucht dafür den passenden Stand auf dem Pi. Mit einem älteren bleibt die Sammlung bedienbar, die Radio-Seite
+  meldet, dass die Senderliste nicht abrufbar ist.
+
+Im Emulator geprüft (Debug-APK gegen das Webinterface mit nachgebautem Abspieler): Sender anlegen, umbenennen, löschen,
+falsche Adresse, abspielen, toter Sender, Abgleich mit dem Webinterface, gemerkter Schalter nach Neustart, helles und
+dunkles Schema, Kopieren mit und ohne Link. **Nicht geprüft:** Release-APK, echtes Handy, echte Sender.
 
 **Nicht auf einem echten Handy geprüft:** WireGuard-Schalten und das Klingeln der Timer (Weckton, Stopp, Neustart) –
 nur Unit-Tests und Build.

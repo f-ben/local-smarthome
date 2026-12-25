@@ -31,7 +31,12 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 | `test_bt.py` | Handy-Kopplung mit nachgebautem bluetoothctl |
 | `test_audioweg.py` | PipeWire-Ausgaben, Box koppeln/wählen, Wachhund, Box per Sprache |
 | `test_web.py` | echter HTTP-Server mit nachgebauten Systembefehlen: Anmeldung, API, Update-ZIP, WLAN-Rückfall |
+| `test_musik.py`, `test_musik_schnittstellen.py` | Sammlung, Suche und Abspieler mit nachgebautem mpv; Musik in Steuer-Schnittstelle, App und Webinterface |
+| `test_radio.py` | Senderliste, Abspielen mit totem Sender und Neuverbinden, Radio per Sprache, Schnittstellen |
 | `test_modelle.py` | Wake Word/Stimme: Katalog, Download mit Fortschritt, YAML-Zeile setzen, Hochladen |
+
+Kein Test, sondern Messung mit einem echten Sprachmodell: `python tests/messen_schalten.py` (Schalten) und
+`python tests/messen_radio.py` (Radio und Musik). Haus und Abspieler sind nachgebaut, es schaltet und spielt nichts Echtes.
 
 Prinzip: Alles, was Hardware oder Systemprogramme braucht, bekommt eine austauschbare Funktion/Klasse
 (`run`, `oeffnen`, `ausfuehren`, Fake-Klassen in den Tests). **Jeder behobene Fehler bekommt einen Test.**

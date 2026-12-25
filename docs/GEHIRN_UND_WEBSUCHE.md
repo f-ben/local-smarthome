@@ -66,6 +66,10 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
 - **Schalten geht einen kurzen Weg** (`_direkt_schalten`): Handelt der Satz nur vom Schalten, fragt der Assistent gleich mit dem
   kleinen `SCHALT_PROMPT` nach JSON, ohne Denkphase und ohne Werkzeugliste. Mit Nemotron E4B 0,3 statt 0,6 s bei gleicher
   oder besserer Trefferquote (24.12.2026). Alles andere, auch „in 10 Minuten“ oder „und spiel Musik“, geht den normalen Weg.
+- **Klare Musik- und Radiowünsche gehen ohne Modell** (`_direkt_musik`): Nennt der Satz nur einen eingetragenen Sender, nur
+  „Radio“ oder nur „Musik“, ruft das Programm das Werkzeug selbst auf. Nemotron E4B fragte sonst nach dem Künstler, Ornith
+  suchte bei „Mach Bob an“ (Radio Bob) nach einer Lampe (25.12.2026). Sätze mit Titel, Album oder Zeitangabe gehen weiter
+  ans Modell. Nachmessen: `python tests/messen_radio.py`.
 - **Uhrzeiten rechnet das Programm** (`timer_zeit_pruefen`, `timerliste.sekunden_bis`): „Wecker auf 7 Uhr“ geht als
   `uhrzeit` ans Werkzeug. Nemotron E4B rechnete die Sekunden selbst aus und traf 7 Uhr in 12 Versuchen nie; auch
   „Viertelstunde“ (15 statt 900 Sekunden) kommt jetzt aus dem Satz. Sagt das Modell nach dem Timer nichts, wird das

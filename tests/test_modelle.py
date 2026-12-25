@@ -633,7 +633,7 @@ def test_einstellungen_kacheln_untereinander_in_fester_reihenfolge():
     seite = (Path(sprechen.__file__).parent / "web" / "seite.html").read_text(encoding="utf-8")
     einstellungen = seite.split('<section id="einstellungen">')[1].split("</section>")[0]
     assert re.findall(r"<h2>(.*?)</h2>", einstellungen) == [
-        "Wake Word", "Spracherkennung", "KI-Agent", "Stimme", "Musik vom NAS"]
+        "Wake Word", "Spracherkennung", "KI-Agent", "Stimme"]     # Musik hat einen eigenen Reiter
     assert 'class="raster"' not in einstellungen     # sonst stünden sie nebeneinander
     # config.yaml und Schlüssel stehen unter System, ein Knopf speichert alle Einstellungen
     system = seite.split('<section id="system">')[1].split("</section>")[0]

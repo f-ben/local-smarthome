@@ -284,6 +284,7 @@ internal fun MikroKnopf(symbol: Int, beschreibung: String, hoert: Boolean, aus: 
 @Composable
 private fun Blase(n: Nachricht, modell: AppModell) {
     val maxBreite = (LocalConfiguration.current.screenWidthDp * 0.82f).dp
+    val kopie = UnterhaltungLogik.kopierText(n)          // langes Tippen auf die Blase kopiert ihren Text
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (n.vonMir) Arrangement.End else Arrangement.Start) {
         if (n.vonMir && n.anhaenge.isNotEmpty()) {
             // Meine Nachricht mit Dateien: Fotos und Kacheln, darunter der Text; Antippen öffnet die Kopie
@@ -293,7 +294,7 @@ private fun Blase(n: Nachricht, modell: AppModell) {
             var offen by remember { mutableStateOf<Int?>(null) }
             Column(
                 Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.78f).dp).fillMaxWidth(if (n.anhaenge.size > 1) 0.78f else 0.6f)
-                    .clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp))
+                    .clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)).langesTippenKopiert(kopie)
                     .background(MaterialTheme.colorScheme.primary).padding(6.dp),
             ) {
                 AnhangBlock(n.anhaenge, modell.anhangSpeicher, onOeffnen = { a ->
@@ -311,7 +312,7 @@ private fun Blase(n: Nachricht, modell: AppModell) {
             Text(
                 mitLinks(n.text, MaterialTheme.colorScheme.onPrimary),
                 Modifier.widthIn(max = maxBreite)
-                    .clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp))
+                    .clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)).langesTippenKopiert(kopie)
                     .background(MaterialTheme.colorScheme.primary)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp, lineHeight = 19.sp,
@@ -323,7 +324,7 @@ private fun Blase(n: Nachricht, modell: AppModell) {
             var offen by remember { mutableStateOf<Int?>(null) }
             val form = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
             Column(
-                Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.88f).dp).fillMaxWidth(0.88f).clip(form)
+                Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.88f).dp).fillMaxWidth(0.88f).clip(form).langesTippenKopiert(kopie)
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, form)
                     .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
@@ -345,7 +346,7 @@ private fun Blase(n: Nachricht, modell: AppModell) {
             val form = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
             Text(
                 mitLinks(n.text, if (n.fehler) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary),
-                Modifier.widthIn(max = maxBreite).clip(form)
+                Modifier.widthIn(max = maxBreite).clip(form).langesTippenKopiert(kopie)
                     .background(if (n.fehler) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow)
                     .border(1.dp, if (n.fehler) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, form)
                     .padding(horizontal = 14.dp, vertical = 10.dp),

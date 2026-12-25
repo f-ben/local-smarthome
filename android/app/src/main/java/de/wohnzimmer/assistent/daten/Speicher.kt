@@ -37,6 +37,8 @@ data class Vorlieben(
     val tunnel: String = "Zuhause",
     /** Farbschema: true = Nacht (dunkel, bisheriges Schema der App), false = Tag (hell wie die Webseite). */
     val nacht: Boolean = true,
+    /** Reiter „Musik“, Schalter Radio / Sammlung: true = Radio; null = noch nie umgeschaltet. */
+    val musikRadio: Boolean? = null,
 )
 
 /** Gespeicherte Kopplung: wohin und womit sich die App anmeldet. */
@@ -77,6 +79,7 @@ class Speicher(private val context: Context) {
         val VORLESEN_SOFORT = booleanPreferencesKey("vorlesen_sofort")
         val AUTO_VPN = booleanPreferencesKey("auto_vpn")
         val NACHT = booleanPreferencesKey("farbschema_nacht")
+        val MUSIK_RADIO = booleanPreferencesKey("musik_radio")
         val TUNNEL = stringPreferencesKey("tunnel")
         val TUNNEL_VON_APP = booleanPreferencesKey("tunnel_von_app")
         val EINKAUF_CACHE = stringPreferencesKey("einkauf_cache")
@@ -200,6 +203,7 @@ class Speicher(private val context: Context) {
             vorlesenSofort = p[K.VORLESEN_SOFORT] ?: true,
             autoVpn = p[K.AUTO_VPN] ?: true,
             nacht = p[K.NACHT] ?: true,
+            musikRadio = p[K.MUSIK_RADIO],
             tunnel = p[K.TUNNEL] ?: "Zuhause",
         )
     }
@@ -213,6 +217,7 @@ class Speicher(private val context: Context) {
             it[K.VORLESEN_SOFORT] = v.vorlesenSofort
             it[K.AUTO_VPN] = v.autoVpn
             it[K.NACHT] = v.nacht
+            v.musikRadio?.let { r -> it[K.MUSIK_RADIO] = r }
             it[K.TUNNEL] = v.tunnel
         }
     }

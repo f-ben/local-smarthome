@@ -15,7 +15,7 @@ du dort **oder auf einem anderen Server** laufen lassen, zwei bringst du selbst 
 | Assistent | hört zu, versteht, schaltet, antwortet; Piper als Stimme | `install.sh` | `local-smarthome` | intern 8866 |
 | Webinterface | Einstellungen, Logs, Updates, Zugang für die Handy-App | `web_einrichten.sh` | `local-smarthome-web` | 8180 |
 | Ton und Bluetooth | Bluetooth-Boxen, Handy als Musikquelle | `pipewire_einrichten.sh` | PipeWire, `bt-agent` | – |
-| Musik | spielt Musik vom NAS | `musik_einrichten.sh` | keiner, der Assistent spielt sie ab | – |
+| Musik | spielt Musik vom NAS und Internetradio | `musik_einrichten.sh` | keiner, der Assistent spielt sie ab | – |
 
 **Hier oder auf einem anderen Server**
 
@@ -247,7 +247,8 @@ bash musik_einrichten.sh
 ```
 
 Installiert `mpv` und `cifs-utils`, den Einhäng-Helfer und dessen sudo-Regel. Danach im Webinterface unter
-Einstellungen → Musik vom NAS die Freigabe eintragen. Details: [MUSIK.md](MUSIK.md).
+Musik → Musik vom NAS die Freigabe eintragen. Auch wer nur Radio hören will, braucht das Skript (wegen `mpv`) und trägt
+dann unter Musik → Radiostationen die Sender ein. Details: [MUSIK.md](MUSIK.md).
 
 ### stt_server/einrichten_debian.sh
 

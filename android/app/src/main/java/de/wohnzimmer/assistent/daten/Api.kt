@@ -401,7 +401,7 @@ class Api(
         post("/api/app/vergessen", "{}")
     }
 
-    /** Musik vom NAS: was läuft, Lautstärke, Sammlung ({"eingerichtet": false}, wenn keine Musik eingerichtet ist). */
+    /** Musik vom NAS und Radio: was läuft, Lautstärke, Sammlung ({"eingerichtet": false}, wenn keine Musik eingerichtet ist). */
     suspend fun musik(): MusikStatus = json.decodeFromString(MusikStatus.serializer(), get("/api/app/musik"))
 
     /** Passende Künstler, Alben, Titel und Playlists aus der Sammlung. */
@@ -416,6 +416,19 @@ class Api(
     suspend fun musikBefehl(befehl: MusikBefehl): MusikStatus =
         json.decodeFromString(MusikStatus.serializer(),
             post("/api/app/musik", json.encodeToString(MusikBefehl.serializer(), befehl)))
+
+    /** Die Radiostationen (Name und Adresse) in der eingetragenen Reihenfolge – dieselbe Liste wie im Webinterface. */
+    suspend fun radioSender(): List<RadioSender> =
+        json.decodeFromString(RadioListe.serializer(), get("/api/app/radio")).sender
+
+    /** Sender anlegen oder (mit [RadioSender.id]) ändern; Antwort: die neue Liste. */
+    suspend fun radioSetzen(sender: RadioSender): List<RadioSender> =
+        json.decodeFromString(RadioListe.serializer(),
+            post("/api/app/radio", json.encodeToString(RadioSender.serializer(), sender))).sender
+
+    suspend fun radioLoeschen(id: String): List<RadioSender> =
+        json.decodeFromString(RadioListe.serializer(),
+            post("/api/app/radio", json.encodeToString(RadioLoeschen.serializer(), RadioLoeschen(id)))).sender
 
     // ------------------------------------------------------------ intern
 

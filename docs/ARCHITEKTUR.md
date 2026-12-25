@@ -21,6 +21,7 @@
 | `assistent/audioweg.py` | `Audioweg` (PipeWire): Ausgaben aus `pw-dump`, Boxen suchen/koppeln/verbinden, `wpctl set-default`, Diagnose, Wachhund |
 | `assistent/steuerung.py` | interne HTTP-Schnittstelle auf 127.0.0.1 für das Webinterface: `/zustand`, `/sagen`; für die Handy-App `/fragen` (Streaming, eigenes App-Gehirn mit eigenem Verlauf), `/einkauf`, `/hoeren`, `/vergessen`, `/appstatus` |
 | `assistent/musik.py` | `Musik`: Abspielliste, Steuern (weiter, zurück, lauter …), Pause während des Gesprächs, Wachhund; `Mpv`: mpv-Prozess über JSON-IPC |
+| `assistent/radio.py` | `Senderliste`: Radiostationen in `daten/radio.json` (schreibt nur das Webinterface, der Assistent liest mit), Prüfung von Name und Adresse, Erkennen gesprochener Sendernamen („SWR drei“) |
 | `assistent/bibliothek.py` | `Bibliothek`: Musiksammlung einlesen (tinytag → SQLite `daten/musik.db`), Suche nach Künstler, Album, Titel, Playlist |
 | `assistent/leds.py` | LED-Ring der XVF3800 per USB (pyusb) |
 | `assistent/web/` | Webinterface: `server.py` (HTTP, Anmeldung, API), `system.py` (Status, Dienste, Logs), `netz.py` (nmcli, Hotspot), `modelle.py` (Wake Word/Stimme, Downloads), `probe.py`, `aktualisieren.py` (ZIP-Update), `musikquelle.py` (Musik-Freigabe über den sudo-Helfer einhängen), `seite.html` (eine Datei, kein Build) |
@@ -79,7 +80,7 @@ nicht im Verlauf gespeichert. Claude-Variante analog mit dem Anthropic-SDK und s
 
 - `local-smarthome.service` – der Assistent (`Nice=-5`).
 - `local-smarthome-web.service` – Webinterface, eigener Prozess, spricht mit dem Assistenten über 127.0.0.1:8866.
-- `mpv` – nur solange Musik läuft, Kindprozess des Assistenten (Socket `daten/mpv.sock`).
+- `mpv` – nur solange Musik oder Radio läuft, Kindprozess des Assistenten (Socket `daten/mpv.sock`).
 - `mnt-local_smarthome_musik.automount` – hängt die Musik-Freigabe bei Bedarf nach `/mnt/local_smarthome_musik` ein (nur lesend).
 - Mit PipeWire: Nutzer-Dienste `pipewire`, `wireplumber` (linger), System-Dienste `bluetooth`, `bt-agent`;
   Drop-ins setzen `XDG_RUNTIME_DIR`.

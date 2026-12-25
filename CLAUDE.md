@@ -30,6 +30,7 @@ python -m pytest -q tests/test_lokal.py   # einzelne Datei
 python -m assistent --text                # Gehirn + Werkzeuge im Terminal (braucht config.yaml/.env)
 python -m assistent.pruefstand            # feste Testfragen ans echte Modell (schaltet wirklich, wenn trockenmodus aus ist!)
 python tests/messen_schalten.py           # Schalten mit echtem Modell gegen ein nachgebautes Haus (schaltet nichts Echtes)
+python tests/messen_radio.py              # Radio und Musik per Sprache mit echtem Modell, Abspieler nachgebaut (spielt nichts Echtes)
 ```
 
 Setup am PC: `pip install -r requirements.txt -r requirements-dev.txt && pip install --no-deps openwakeword==0.6.0`.

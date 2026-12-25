@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Einmalig für die Musik vom NAS: mpv (Abspieler), cifs-utils (Windows-/NAS-Freigaben), Einhäng-Helfer und die
 # sudo-Regel, mit der das Webinterface die Freigabe einhängen darf. Mehrfach ausführbar.
-# Danach im Webinterface unter Einstellungen → Musik die Freigabe eintragen.
+# Danach im Webinterface im Reiter „Musik“ die Freigabe eintragen.
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 NUTZER="$(id -un)"
@@ -24,7 +24,7 @@ sudo install -m 440 "$REGEL" /etc/sudoers.d/local-smarthome-musik
 rm -f "$REGEL"
 
 echo
-echo "Fertig. Jetzt im Webinterface: Einstellungen → Musik → Freigabe eintragen und „Verbinden“."
+echo "Fertig. Jetzt im Webinterface: Reiter „Musik“ → Freigabe eintragen und „Verbinden“, oder Radiostationen eintragen."
 if systemctl is-active --quiet mnt-local_smarthome_musik.automount 2>/dev/null; then
   echo "Hinweis: Die Freigabe ist schon eingerichtet; der Helfer ist jetzt auf dem neuesten Stand."
 fi

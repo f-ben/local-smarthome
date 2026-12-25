@@ -90,7 +90,11 @@ fun Hauptbildschirm(verbindung: Verbindung, modell: AppModell) {
                         onMikro = { if (u.hoert) modell.zuhoerenBeenden() else mikro() },
                     )
                 }
-                Reiter.Musik -> MusikBildschirm(verbindung, offline = netz.offline)
+                Reiter.Musik -> {
+                    val v by modell.vorlieben.collectAsStateWithLifecycle()
+                    MusikBildschirm(verbindung, offline = netz.offline, radioGemerkt = v.musikRadio,
+                                    onAnsicht = { modell.vorliebenAendern(v.copy(musikRadio = it)) })
+                }
                 Reiter.Einstellungen -> EinstellungenBildschirm(verbindung, modell)
                 Reiter.Unterhaltung -> UnterhaltungBildschirm(modell)
                 Reiter.Befehle -> BefehleBildschirm(modell)

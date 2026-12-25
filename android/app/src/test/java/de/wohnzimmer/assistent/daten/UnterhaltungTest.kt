@@ -259,4 +259,11 @@ class UnterhaltungTest {
         assertEquals(listOf("Wie spät ist es?", "Halb elf."), UnterhaltungLogik.beiGesperrt(z, ab).map { it.text })
         assertEquals("Verlauf noch nicht geladen", emptyList<Nachricht>(), UnterhaltungLogik.beiGesperrt(z, null))
     }
+
+    @Test
+    fun langesTippenKopiertDenText() {
+        val z = UnterhaltungLogik.fertig(UnterhaltungLogik.frage(UnterhaltungZustand(), "Rezept?"), "Hier:\nhttps://a.example/b\n")
+        assertEquals(listOf("Rezept?", "Hier:\nhttps://a.example/b"), z.nachrichten.map { UnterhaltungLogik.kopierText(it) })
+        assertEquals("nur Bilder oder noch leer", null, UnterhaltungLogik.kopierText(z.nachrichten.last().copy(text = " ")))
+    }
 }

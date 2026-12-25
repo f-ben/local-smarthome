@@ -37,6 +37,9 @@ data class UnterhaltungZustand(
 }
 
 object UnterhaltungLogik {
+    /** Was langes Tippen auf eine Nachricht kopiert; null = nichts zu kopieren (nur Bilder, Antwort noch leer). */
+    fun kopierText(n: Nachricht): String? = n.text.trim().ifEmpty { null }
+
     /**
      * Eingabefeld (mehrzeilig, wächst mit): Ein getippter Zeilenumbruch – die Eingabetaste – heißt „senden“, eingefügte
      * Umbrüche werden Leerzeichen. → (neuer Text, jetzt senden)

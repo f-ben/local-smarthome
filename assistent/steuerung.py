@@ -20,10 +20,12 @@ POST /schalten  {"entity": "light.…"} – Licht/Schalter umschalten: an → au
 GET  /geraete   Lichter und Schalter aus Home Assistant (für die Auswahl in der App)
 POST /sprechen  {"text": "...", "strom": true} – Sprachausgabe „Remote“ der App: Ton mit der hier eingestellten Stimme
                 in Stücken (PCM, 16 bit, mono, Rate im Kopf X-Sample-Rate); ohne "strom" als ganzes WAV
-GET  /musik     Musik vom NAS: Zustand, laufender Titel, Lautstärke, Sammlung ({"eingerichtet": false} ohne Musik)
+GET  /musik     Musik vom NAS und Radio: Zustand, laufender Titel bzw. Sender, Lautstärke, Sammlung
+                ({"eingerichtet": false} ohne Musik)
 GET  /musik/suche?q=…  passende Künstler, Alben, Titel und Listen (Reiter „Musik“ der App)
 POST /musik     {"aktion": "naechstes", "wert": …} · {"suche": "Queen", "art": "auto"} · {"album", "kuenstler"} ·
-                {"liste"} · {"pfade": [...], "start": 2} · {"einlesen": true} → {"text", …Zustand}
+                {"liste"} · {"pfade": [...], "start": 2} · {"radio": Kennung des Senders} · {"einlesen": true}
+                → {"text", …Zustand}
 """
 from __future__ import annotations
 
@@ -440,7 +442,7 @@ def musik_lesen(a, pfad: str, q: dict) -> tuple[int, dict]:
 def musik_aendern(a, daten: dict) -> tuple[int, dict]:
     """POST /musik: {"aktion", "wert"} steuern · {"suche", "art", "mischen"} abspielen wie per Sprache ·
     {"album", "kuenstler"} bzw. {"kuenstler"} bzw. {"liste"} genau das aus der Suche ·
-    {"pfade": [...], "start"} diese Titel ab Nummer start · {"einlesen": true}."""
+    {"pfade": [...], "start"} diese Titel ab Nummer start · {"radio": Kennung} einen Radiosender · {"einlesen": true}."""
     w = a.werkzeuge
     if daten.get("einlesen"):
         gestartet = w.musik.bibliothek.im_hintergrund_einlesen()   # legt die Musik auch an, wenn neu eingerichtet
@@ -448,8 +450,14 @@ def musik_aendern(a, daten: dict) -> tuple[int, dict]:
         return 200, {"ok": True, "laeuft": True, "bibliothek": w.musik.bibliothek.info()}
     musik = _musik(a)
     if musik is None:
-        return 400, {"fehler": "Musik ist nicht eingerichtet (Webinterface: Einstellungen → Musik)."}
+        return 400, {"fehler": "Musik ist nicht eingerichtet (Webinterface: Reiter „Musik“)."}
     try:
+        if daten.get("radio"):
+            sender = musik.senderliste.nach_id(str(daten["radio"]))
+            if sender is None:
+                return 404, {"fehler": "Den Sender gibt es nicht mehr."}
+            ok, text = musik.radio_abspielen(sender["id"])
+            return (200, {"text": text, **musik.status(), "eingerichtet": True}) if ok else (502, {"fehler": text})
         auswahl = None
         if isinstance(daten.get("pfade"), list):
             pfade = [str(p) for p in daten["pfade"][:MAX_MUSIK_EINTRAEGE]]

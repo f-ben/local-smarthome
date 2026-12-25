@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from . import nachpruefen, schalten, waehrung
+from .radio import Senderliste
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +133,7 @@ class Werkzeuge:
         self.aktion_ausgefuehrt = False  # wird vor jeder Frage zurückgesetzt
         self._einkauf = None
         self._musik = None
+        self._sender: Senderliste | None = None   # solange es noch keinen Abspieler gibt
         # Eigene Websuche nur, wenn Claude nicht ohnehin über Anthropic sucht
         ws = cfg.get("websuche", {})
         claude_sucht = cfg.get("gehirn", "claude") == "claude" and cfg.get("claude", {}).get("websuche")
@@ -344,6 +346,10 @@ class Werkzeuge:
         if self.musik_moeglich():
             from .musik import AKTIONEN as MUSIK_AKTIONEN
 
+            sender = [s["name"] for s in self.radiosender()]
+            # Nur mit eingetragenen Sendern: Ohne sie sollen kleine Modelle nichts vom Radio lesen
+            radio = " Spielt auch Internetradio: art 'radio', suche = Name des Senders (leer = der zuletzt gehörte). " \
+                    f"Eingetragene Sender: {', '.join(sender)}." if sender else ""
             d += [
                 {
                     "name": "musik_abspielen",
@@ -351,15 +357,16 @@ class Werkzeuge:
                     # suchte dann diese Playlist, die es nicht gibt (19.12.2026)
                     "description": "Spielt Musik aus der eigenen Sammlung: einen Künstler, ein Album, einen Titel oder "
                                    "eine Playlist, die der Nutzer nennt. Nennt er nichts Bestimmtes, art 'alles' "
-                                   "(Zufall). Ersetzt, was gerade läuft.",
+                                   "(Zufall). Ersetzt, was gerade läuft." + radio,
                     "input_schema": {
                         "type": "object",
                         "properties": {
                             "suche": {"type": "string", "description": "Genau der Name aus dem Satz des Nutzers, "
                                       "ohne Füllwörter. Leer bei art 'alles'."},
-                            "art": {"type": "string", "enum": ["auto", "titel", "album", "kuenstler", "liste", "alles"],
+                            "art": {"type": "string", "enum": ["auto", "titel", "album", "kuenstler", "liste", "alles"]
+                                    + (["radio"] if sender else []),
                                     "description": "Was gesucht ist; 'auto', wenn unklar. 'alles' = Zufall aus "
-                                                   "der ganzen Sammlung."},
+                                                   "der ganzen Sammlung." + (" 'radio' = Radiosender." if sender else "")},
                             "mischen": {"type": "boolean", "description": "Zufällige Reihenfolge (Album, Liste)"},
                         },
                         "required": [],             # leer = Zufall (art 'alles')
@@ -370,7 +377,9 @@ class Werkzeuge:
                     "description": "Steuert die laufende Musik: pause, weiter (fortsetzen), stopp, naechstes "
                                    "('nächstes Lied'), vorheriges ('letztes Lied nochmal', 'zurück'), nochmal (den "
                                    "laufenden Titel von vorn), lauter, leiser, lautstaerke (wert = Prozent), mischen, "
-                                   "info ('was läuft gerade?'). Läuft Musik, gelten 'lauter'/'leiser' der Musik.",
+                                   "info ('was läuft gerade?'). Läuft Musik, gelten 'lauter'/'leiser' der Musik."
+                                   + (" Gilt auch fürs Radio: naechstes = nächster Sender, vorheriges = Sender davor, stopp = Radio aus."
+                                      if sender else ""),
                     "input_schema": {
                         "type": "object",
                         "properties": {
@@ -573,7 +582,12 @@ class Werkzeuge:
             if not isinstance(a.get("eingabe"), dict):
                 return f"Für {w} fehlen die Parameter ('eingabe')."
             # „erinner mich um 18 Uhr an den Müll“: Nemotron E4B plante das Schalten ohne Auftrag (22.12.2026)
-            pflicht = next((d["input_schema"].get("required") or [] for d in self.definitionen() if d["name"] == w), [])
+            schema = next((d["input_schema"] for d in self.definitionen() if d["name"] == w), {})
+            pflicht = schema.get("required") or []
+            # Nemotron E4B schrieb {"werkzeug": "musik_abspielen", "suche": …} in die Eingabe: Das wäre erst beim Ausführen
+            # aufgefallen, wenn niemand mehr zuhört (25.12.2026). Nicht beim Schalten: Dort legt das Gehirn die Aktionen dazu.
+            if w.startswith("musik"):
+                a["eingabe"] = {k: v for k, v in a["eingabe"].items() if k in schema["properties"]}
             fehlt = [k for k in pflicht if a["eingabe"].get(k) in (None, "", [])]
             if fehlt:
                 return (f"Nicht geplant: Für {w} fehlt {', '.join(fehlt)}. Für Wecker und Erinnerungen "
@@ -1286,13 +1300,25 @@ class Werkzeuge:
     # Musik -------------------------------------------------------------
 
     def musik_moeglich(self) -> bool:
-        """Musik-Werkzeuge nur, wenn eine Freigabe eingetragen ist oder schon eine Sammlung eingelesen wurde."""
+        """Musik-Werkzeuge nur, wenn eine Freigabe eingetragen ist, schon eine Sammlung eingelesen wurde oder es einen
+        Radiosender gibt."""
         m = self.cfg.get("musik") or {}
         if not m.get("aktiv", True):
             return False
         if self._musik is not None:
             return self._musik.eingerichtet()
-        return bool(m.get("freigabe")) or (Path(self.cfg["daten_ordner"]) / "musik.db").is_file()
+        daten = Path(self.cfg["daten_ordner"])
+        return bool(m.get("freigabe")) or (daten / "musik.db").is_file() or bool(self.radiosender())
+
+    def radiosender(self) -> list[dict]:
+        """Eingetragene Radiosender; leer, wenn Musik abgeschaltet ist."""
+        if not (self.cfg.get("musik") or {}).get("aktiv", True):
+            return []
+        if self._musik is not None:
+            return self._musik.senderliste.liste()
+        if self._sender is None:
+            self._sender = Senderliste(Path(self.cfg["daten_ordner"]) / "radio.json")
+        return self._sender.liste()
 
     @property
     def musik(self):
@@ -1833,7 +1859,8 @@ BEDINGUNGEN = {
     "box_neu_koppeln": "audio.system: pipewire",
     "websuche": "websuche.anbieter (entfällt, wenn Claude selbst im Netz sucht)",
     "webseite_lesen": "websuche.anbieter (entfällt, wenn Claude selbst im Netz sucht)",
-    "musik_abspielen": "Musiksammlung (musik.freigabe)", "musik_steuern": "Musiksammlung (musik.freigabe)",
+    "musik_abspielen": "Musiksammlung (musik.freigabe) oder ein Radiosender",
+    "musik_steuern": "Musiksammlung (musik.freigabe) oder ein Radiosender",
     "strom_ueberschuss_pruefen": "Home Assistant (homeassistant.url + HA_TOKEN)",
     "smarthome_schalten": "Home Assistant (homeassistant.url + HA_TOKEN)",
     "smarthome_frage": "Home Assistant (homeassistant.url + HA_TOKEN)",

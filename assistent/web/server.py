@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from ..config import BASIS, yaml_laden
 from ..protokoll import unterschiede
+from ..radio import Senderliste
 from ..videos import EINBETT_HOSTS
 from . import aktualisieren, qr, schnellzugriff
 from .geraete import Geraete
@@ -67,6 +68,7 @@ def aktion_beschreiben(pfad: str, d: dict) -> str:
         "/api/sprachmodell": f"KI-Agent → {g('gehirn')}, Modell {g('modell')!r} {g('url')}".strip(),
         "/api/schnellzugriff": ("Schnellzugriff: Standard-Kacheln" if d.get("standard") else
                                 f"Schnellzugriff speichern: {len(d.get('befehle') or [])} Kacheln"),
+        "/api/radio": f"Radiostationen speichern: {len(d['sender']) if isinstance(d.get('sender'), list) else 0} Sender",
         "/api/regler": "Regler speichern: " + ", ".join(f"{k}={v}" for k, v in (d.get("werte") or {}).items()),
     }
     if pfad == "/api/ausgabe":
@@ -181,6 +183,7 @@ class App:
                                           lambda: self.system.dienst("restart"),
                                           env=lambda: env_lesen(self.basis / ".env"))
         self.geraete = Geraete(self.basis / "daten" / "app_geraete.json")
+        self.radio = Senderliste(self.basis / "daten" / "radio.json")
         self.sitzungen: dict[str, float] = {}
         self.fehlversuche: list[float] = []
         self._lock = threading.Lock()
@@ -312,7 +315,7 @@ class App:
     # ------------------------------------------------------------ Musik
 
     def musik_einstellungen(self, mit_status: bool = True) -> dict:
-        """Für Einstellungen → Musik: was eingetragen ist, ob eingerichtet, ob eingehängt, die Sammlung."""
+        """Für den Reiter „Musik“: was eingetragen ist, ob eingerichtet, ob eingehängt, die Sammlung."""
         m = self.cfg.get("musik") or {}
         e = {"freigabe": str(m.get("freigabe") or ""), "benutzer": str(m.get("benutzer") or ""),
              "smb_optionen": str(m.get("smb_optionen") or ""), "ordner": str(m.get("ordner") or "/mnt/local_smarthome_musik"),
@@ -494,7 +497,8 @@ class App:
 
 # ---------------------------------------------------------------- HTTP
 
-MUSIK_TEXTFELDER = {"aktion": 20, "suche": 200, "art": 20, "album": 300, "kuenstler": 300, "liste": 300, "name": 200}
+MUSIK_TEXTFELDER = {"aktion": 20, "suche": 200, "art": 20, "album": 300, "kuenstler": 300, "liste": 300, "name": 200,
+                   "radio": 20}
 
 
 def musik_befehl(d: dict) -> dict:
@@ -682,6 +686,8 @@ def handler_fuer(app: App):
                 return self._json(200, app.modelle.regler())
             if p == "/api/musik":
                 return self._json(200, app.musik_einstellungen())
+            if p == "/api/radio":
+                return self._json(200, app.radio.uebersicht())
             if p == "/api/musik/suche":
                 suche = quote(q.get("q", [""])[0].strip()[:100])
                 return self._json(*app.steuerung_anfrage(f"/musik/suche?q={suche}", timeout=10))
@@ -726,6 +732,8 @@ def handler_fuer(app: App):
                 return self._json(*app.steuerung_anfrage("/geraete", timeout=15))
             if p == "/api/app/musik":
                 return self._json(*app.steuerung_anfrage("/musik", timeout=5))
+            if p == "/api/app/radio":
+                return self._json(200, app.radio.uebersicht())
             if p == "/api/app/musik/suche":
                 suche = quote(q.get("q", [""])[0].strip()[:100])
                 return self._json(*app.steuerung_anfrage(f"/musik/suche?q={suche}", timeout=10))
@@ -783,6 +791,8 @@ def handler_fuer(app: App):
                 return self._json(*app.steuerung_anfrage("/vergessen", {}))
             if p == "/api/app/musik":
                 return self._json(*app.steuerung_anfrage("/musik", musik_befehl(d), timeout=15))
+            if p == "/api/app/radio":
+                return self._app_radio(d, str(geraet.get("name", "")))
             if p == "/api/app/sprachmodell":
                 # Nur das Modell – Anbieter und Serveradresse ändert allein das Webinterface
                 gehirn = app.modelle.aktives_gehirn()
@@ -790,6 +800,17 @@ def handler_fuer(app: App):
                 e = app.modelle.sprachmodell_anwenden(gehirn, str(d.get("modell", "")))
                 return self._json(400 if "fehler" in e else 200, e)
             self._json(404, {"fehler": "nicht gefunden"})
+
+        def _app_radio(self, d: dict, geraet: str):
+            """Einen Sender löschen, ändern (mit id) oder anlegen – die Antwort ist die neue Liste."""
+            kennung, name = str(d.get("id") or ""), str(d.get("name") or "")
+            if d.get("loeschen"):
+                self._aktion(f"App {geraet!r}: Radiosender löschen ({str(d['loeschen'])[:20]})")
+                e = app.radio.loeschen(str(d["loeschen"]))
+            else:
+                self._aktion(f"App {geraet!r}: Radiosender {'ändern' if kennung else 'anlegen'}: {name[:40]!r}")
+                e = app.radio.setzen(name, str(d.get("url") or ""), kennung)
+            return self._json(400 if "fehler" in e else 200, e)
 
         def _app_fragen(self, text: str, laut: bool, kachel: bool = False, handy_timer: list | None = None,
                         anhaenge: list | None = None):
@@ -1001,6 +1022,11 @@ def handler_fuer(app: App):
                 return self._json(400 if "fehler" in e else 200, e)
             if p == "/api/regler":
                 e = app.modelle.regler_speichern(d.get("werte"))
+                return self._json(400 if "fehler" in e else 200, e)
+            if p == "/api/radio":
+                e = app.radio.speichern(d.get("sender"), str(d.get("stand") or ""))
+                if "fehler" not in e:
+                    e["hinweis"] = "Radiostationen gespeichert."
                 return self._json(400 if "fehler" in e else 200, e)
             if p == "/api/musik":
                 aktion = str(d.get("aktion", ""))

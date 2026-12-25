@@ -228,6 +228,14 @@
   .szvt { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .szvu { font-size: 12px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .szvk.leer { grid-column: 1 / -1; text-align: center; color: var(--leise); font-size: 13px; }
+  /* Radiostationen */
+  .rdzeile { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linie); }
+  .rdzeile:first-child { border-top: 0; }
+  .rdzeile input { flex: 0 1 230px; min-width: 0; }
+  .rdzeile input.url { flex: 1 1 auto; font: 13px/1.6 var(--mono); }
+  .rdzeile .knopf { flex: none; padding: 8px 12px; }
+  .reihe[hidden] { display: none; }
+  @media (max-width: 560px) { .rdzeile { flex-wrap: wrap; } .rdzeile input, .rdzeile input.url { flex: 1 1 100%; } }
   /* Werkzeuge */
   .wzliste { display: grid; gap: 0; }
   .wz { border-top: 1px solid var(--linie); padding: 12px 0; }
@@ -269,6 +277,7 @@
   </div>
   <nav id="reiter">
     <button data-ziel="uebersicht" class="aktiv">Übersicht</button>
+    <button data-ziel="musik">Musik</button>
     <button data-ziel="schnellzugriff">Schnellzugriff</button>
     <button data-ziel="werkzeuge">Werkzeuge</button>
     <button data-ziel="einstellungen">Einstellungen</button>
@@ -420,6 +429,29 @@
       </div>
       <div class="meldung" id="stimmemeldung"></div>
     </div>
+    <div id="reglerwebsuche"></div>
+
+    <div id="reglerkarten"></div>
+
+    <div class="meldung" id="reglermeldung"></div>
+  </section>
+
+  <!-- Musik: Radiostationen, Freigabe auf dem NAS, Regler -->
+  <section id="musik">
+    <div class="karte" id="karte-radio">
+      <h2>Radiostationen</h2>
+      <div class="klein" style="margin-bottom:10px">Name und Adresse (URL) des Senders eintragen, um Internetradio zu hören. ▶ spielt
+        einen gespeicherten Sender im Wohnzimmer, per Sprache geht es mit „Spiel SWR3“ oder „Radio an“.</div>
+      <div id="radioliste"></div>
+      <div class="reihe" style="margin-top:12px">
+        <button class="knopf zweit" id="radioneu">+ Sender hinzufügen</button>
+        <span class="klein" id="radiostatus"></span>
+      </div>
+      <div class="meldung" id="radiomeldung"></div>
+      <div class="reihe" id="radioveraltet" style="margin-top:10px" hidden>
+        <button class="knopf zweit" id="radioneuladen">Eigene Änderungen verwerfen und neu laden</button>
+      </div>
+    </div>
     <div class="karte" id="karte-musik">
       <h2>Musik vom NAS</h2>
       <div class="klein" id="musikeinrichten" hidden>Einmalig auf dem Pi ausführen: <code>bash musik_einrichten.sh</code>
@@ -448,11 +480,8 @@
       </details>
       <div class="meldung" id="musikmeldung"></div>
     </div>
-    <div id="reglerwebsuche"></div>
-
-    <div id="reglerkarten"></div>
-
-    <div class="meldung" id="reglermeldung"></div>
+    <div id="reglermusik"></div>
+    <div class="meldung" id="reglermusikmeldung"></div>
   </section>
 
   <!-- Schnellzugriff: Kacheln der Handy-App (app.befehle) -->
@@ -691,7 +720,11 @@ document.querySelectorAll("#reiter button").forEach((b) => b.onclick = () => {
   if (reiter === "logs") starteLogs(); else stoppeLogs();
   // Ungespeichertes nie durch Neuladen verwerfen (so ging früher eine eben eingetippte Serveradresse verloren)
   if (reiter === "einstellungen" && !Object.keys(aenderungen()).length) { ladeModelle(); ladeSprachmodell(); ladeStt(); ladeRegler(); }
-  if (reiter === "einstellungen") ladeMusik();
+  if (reiter === "musik") {
+    if (!Object.keys(aenderungen()).length) ladeRegler();
+    if (!radioGeaendert()) ladeRadio();
+    ladeMusik();
+  }
   if (reiter === "schnellzugriff" && szJson() === sz.geladen) ladeSchnellzugriff();   // Ungespeichertes nicht verwerfen
   if (reiter === "wlan") ladeWlan();
   if (reiter === "werkzeuge") ladeWerkzeuge();
@@ -1176,7 +1209,7 @@ function musikStatusText(j) {
       + (b.eingelesen_um ? `, eingelesen ${new Date(b.eingelesen_um * 1000).toLocaleString("de-DE")}` : ""));
     if (b.fehler) teile.push("Einlesen: " + b.fehler);
   } else if (m.fehler) teile.push(m.fehler);
-  if (m.titel && m.zustand !== "aus") teile.push((m.zustand === "spielt" ? "▶ " : "⏸ ") + (m.titel.titel || m.titel.pfad)
+  if (m.titel && m.zustand !== "aus" && m.art !== "radio") teile.push((m.zustand === "spielt" ? "▶ " : "⏸ ") + (m.titel.titel || m.titel.pfad)
     + (m.titel.kuenstler ? " – " + m.titel.kuenstler : ""));
   return teile.join(" · ");
 }
@@ -1189,8 +1222,9 @@ async function ladeMusik() {
     if ($(id).value === (musikGeladen[k] || "")) $(id).value = j[k] || "";
   musikGeladen = j;
   $("musikstatus").textContent = musikStatusText(j);
+  radioZustand(j.musik);
   clearTimeout(musikUhr);
-  if (j.musik && j.musik.bibliothek && j.musik.bibliothek.laeuft && reiter === "einstellungen") musikUhr = setTimeout(ladeMusik, 3000);
+  if (j.musik && j.musik.bibliothek && j.musik.bibliothek.laeuft && reiter === "musik") musikUhr = setTimeout(ladeMusik, 3000);
 }
 $("musikverbinden").onclick = async () => {
   $("musikverbinden").disabled = true;
@@ -1218,6 +1252,79 @@ $("musikspielen").onclick = async () => {
   meldung("musikmeldung", j, j.text); ladeMusik();
 };
 $("musikstopp").onclick = async () => { const j = await api("/api/musik", { aktion: "stopp" }); meldung("musikmeldung", j, j.text); ladeMusik(); };
+
+/* ---------- Radiostationen ---------- */
+const RD_HOECHSTENS = 50;
+const rd = { liste: [], geladen: [], stand: "", laeuft: "", wartet: "" };   // laeuft/wartet: Kennung des Senders
+const rdAusgabe = (l) => l.map((s) => ({ id: s.id, name: s.name.trim(), url: s.url.trim() }));
+const radioGeaendert = () => JSON.stringify(rdAusgabe(rd.liste)) !== JSON.stringify(rdAusgabe(rd.geladen));
+async function ladeRadio() {
+  const j = await api("/api/radio");
+  if (j.fehler) return meldung("radiomeldung", j);
+  rd.geladen = j.sender; rd.liste = j.sender.map((s) => Object.assign({}, s)); rd.stand = j.stand;
+  $("radioveraltet").hidden = true;
+  zeigeRadio();
+}
+function zeigeRadio() {
+  $("radioliste").replaceChildren(...rd.liste.map(rdZeile));
+  if (!rd.liste.length) $("radioliste").append(el("div", { className: "klein", textContent: "Noch keine Sender eingetragen." }));
+  $("radioneu").disabled = rd.liste.length >= RD_HOECHSTENS;
+  zeigeStand();
+}
+function rdZeile(s) {
+  const name = el("input", { type: "text", value: s.name, placeholder: "Name, z. B. SWR3", maxLength: 40, ariaLabel: "Name des Senders" });
+  const url = el("input", { type: "text", className: "url", value: s.url, placeholder: "https://…", maxLength: 500, ariaLabel: "Adresse des Senders",
+                            autocapitalize: "off", autocomplete: "off", spellcheck: false });
+  const spielen = el("button", { className: "knopf zweit" });
+  const zeigen = () => {   // spielen lässt sich nur, was gespeichert ist
+    const an = s.id && s.id === rd.laeuft, alt = rd.geladen.find((x) => x.id === s.id);
+    const gespeichert = alt && alt.name === s.name.trim() && alt.url === s.url.trim();
+    spielen.textContent = an ? "■" : "▶";
+    spielen.disabled = !!rd.wartet || !(an || gespeichert);
+    spielen.title = an ? "Stopp" : gespeichert ? "Im Wohnzimmer spielen" : "Erst speichern, dann spielen";
+    spielen.ariaLabel = spielen.title;
+  };
+  name.oninput = () => { s.name = name.value; zeigen(); zeigeStand(); };
+  url.oninput = () => { s.url = url.value; zeigen(); zeigeStand(); };
+  spielen.onclick = () => s.id === rd.laeuft ? radioStopp() : radioSpielen(s);
+  const weg = el("button", { className: "knopf gefahr", textContent: "✕", title: "Sender entfernen", ariaLabel: "Sender entfernen" });
+  weg.onclick = () => { rd.liste.splice(rd.liste.indexOf(s), 1); zeigeRadio(); };
+  zeigen();
+  const zeile = el("div", { className: "rdzeile" }, name, url, spielen, weg);
+  zeile.zeigen = zeigen;
+  return zeile;
+}
+const rdKnoepfe = () => [...$("radioliste").children].forEach((z) => z.zeigen && z.zeigen());
+function radioZustand(m) {   // m: Zustand der Musik vom Assistenten
+  const an = m && m.art === "radio" && (m.zustand === "spielt" || m.zustand === "pause");
+  rd.laeuft = an ? m.sender.id : "";
+  $("radiostatus").textContent = an ? `${m.zustand === "pause" ? "Pausiert" : "Läuft gerade"}: ${m.sender.name}${m.laeuft ? " – " + m.laeuft : ""}` : "";
+  rdKnoepfe();
+}
+async function radioSpielen(s) {
+  rd.wartet = s.id; rdKnoepfe();
+  meldung("radiomeldung", { hinweis: `Verbinde mit ${s.name} …` });
+  try {
+    const j = await api("/api/musik", { radio: s.id });
+    if (j.fehler) { meldung("radiomeldung", j); return ladeMusik(); }   // was vorher lief, ist jetzt aus
+    $("radiomeldung").className = "meldung"; radioZustand(j);
+  } finally { rd.wartet = ""; rdKnoepfe(); }
+}
+async function radioStopp() {
+  const j = await api("/api/musik", { aktion: "stopp" });
+  if (j.fehler) return meldung("radiomeldung", j);
+  $("radiomeldung").className = "meldung"; radioZustand(j);
+}
+async function radioSpeichern() {
+  const j = await api("/api/radio", { sender: rdAusgabe(rd.liste), stand: rd.stand });
+  $("radioveraltet").hidden = !j.veraltet;
+  return j;
+}
+$("radioneu").onclick = () => {
+  rd.liste.push({ id: "", name: "", url: "" }); zeigeRadio();
+  $("radioliste").lastElementChild.querySelector("input").focus();
+};
+$("radioneuladen").onclick = () => { $("radiomeldung").className = "meldung"; ladeRadio(); };
 
 /* ---------- Wake Word und Stimme ---------- */
 let modelle = null, ladeUhr = null;
@@ -1412,9 +1519,10 @@ async function ladeRegler() {
       return el("div", { className: "regler", id: "regler-" + r.schluessel }, kopf, r.art === "schalter" ? "" : eingabe,
                 el("div", { className: "klein", textContent: r.text }));
     }))]);
-  // Websuche gleich unter „Musik vom NAS“, der Rest darunter
-  $("reglerwebsuche").replaceChildren(...karten.filter(([g]) => g.titel.startsWith("Websuche")).map(([, k]) => k));
-  $("reglerkarten").replaceChildren(...karten.filter(([g]) => !g.titel.startsWith("Websuche")).map(([, k]) => k));
+  // „Musik“ steht im Reiter Musik, die Websuche gleich unter der Stimme, der Rest darunter
+  const ort = (g) => g.titel === "Musik" ? "reglermusik" : g.titel.startsWith("Websuche") ? "reglerwebsuche" : "reglerkarten";
+  for (const id of ["reglermusik", "reglerwebsuche", "reglerkarten"])
+    $(id).replaceChildren(...karten.filter(([g]) => ort(g) === id).map(([, k]) => k));
   zeigeAenderungen();
 }
 function reglerAenderungen() {
@@ -1476,8 +1584,13 @@ function offen() {
   if (configGeaendert()) dazu("config.yaml", true, ladeConfig, () => schrittAusfuehren("configmeldung",
     () => api("/api/config", { text: $("configtext").value })));
   const a = aenderungen();
-  if (a.regler) dazu(`${Object.keys(a.regler).length} Regler`, true, ladeRegler, () => schrittAusfuehren("reglermeldung",
-    () => api("/api/regler", { werte: a.regler })), "regler");
+  if (a.regler) dazu(`${Object.keys(a.regler).length} Regler`, true, ladeRegler, async () => {
+    const ok = await schrittAusfuehren("reglermeldung", () => api("/api/regler", { werte: a.regler }));
+    // Regler stehen in zwei Reitern: die Meldung in beiden zeigen
+    $("reglermusikmeldung").className = $("reglermeldung").className;
+    $("reglermusikmeldung").textContent = $("reglermeldung").textContent;
+    return ok;
+  }, "regler");
   if (a.ww) dazu("Wake Word", true, ladeModelle, () => schrittAusfuehren("wwmeldung", () => api("/api/modelle", { art: "wakeword",
     id: a.ww.id, aktion: a.ww.installiert ? "anwenden" : "laden", anwenden: true, schwelle: $("wwschwelle").value, neustart: false })));
   if (a.stt) dazu("Spracherkennung", true, ladeStt, () => schrittAusfuehren("sttmeldung", () => api("/api/spracherkennung",
@@ -1496,6 +1609,7 @@ function offen() {
       : { klein: true, text: $("kleinvorlage").value })), "promptklein");
   if (szGeaendertSeitLaden()) dazu("Schnellzugriff", false, ladeSchnellzugriff, () => schrittAusfuehren("szmeldung",
     () => api("/api/schnellzugriff", szZumStandard() ? { standard: true } : { befehle: szAusgabe() })));
+  if (radioGeaendert()) dazu("Radiostationen", false, ladeRadio, () => schrittAusfuehren("radiomeldung", radioSpeichern));
   const namen = Object.keys(env.neu);
   if (namen.length) dazu(namen.length === 1 ? "Schlüssel " + namen[0] : namen.length + " Schlüssel", true, ladeEnv, async () => {
     const fehler = [];
@@ -1509,6 +1623,7 @@ function zeigeStand() {
   const liste = offen();
   $("karte-prompt").classList.toggle("geaendert", promptGeaendert());
   $("karte-promptklein").classList.toggle("geaendert", kleinGeaendert());
+  $("karte-radio").classList.toggle("geaendert", radioGeaendert());
   $("stand").textContent = speichertGerade ? "Speichere …"
     : liste.length ? "Ungespeichert: " + liste.map((x) => x.name).join(", ") + "." : "Keine Änderungen.";
   $("speichern").disabled = !liste.length || speichertGerade;

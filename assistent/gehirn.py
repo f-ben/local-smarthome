@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Callable
 
 import httpx
 
-from . import schalten, waehrung
+from . import radio, schalten, waehrung
 from .werkzeuge import AKTIONEN, HANDELN, NACHSEHEN, SMARTHOME_WERKZEUGE, Werkzeuge, ha_erledigt
 
 if TYPE_CHECKING:
@@ -74,6 +74,8 @@ MUSIK_HINWEIS = """Musik:
 - Läuft Musik (siehe "Stand jetzt"), meinen "lauter", "leiser" und jede Lautstärke-Angabe die Musik.
 - "Musik aus", "Pause", "stopp", "halt die Musik an", "nächstes Lied" betreffen immer diese eigene Musik: nimm "musik_steuern", nie "smarthome_schalten" – außer es ist ausdrücklich ein anderes Gerät genannt (z. B. "der Fernseher"). Auch ein einzelnes "Stopp" oder "Pause", während Musik läuft, heißt "musik_steuern".
 - Zum Steuern rufst du das Werkzeug sofort auf, ohne vorher etwas zu sagen. Nach "musik_abspielen" sag nur kurz, was jetzt läuft ("Okay, Queen."). Findet es nichts, sag das ehrlich."""
+
+RADIO_HINWEIS = """- Radio spielst du mit "musik_abspielen", art "radio", suche = Name des Senders, wie er im Werkzeug steht. "Mach das Radio an" ohne Sender: sofort aufrufen, suche leer, nicht nachfragen. Lauter, leiser, Pause, "Radio aus" und "nächster Sender" gehen mit "musik_steuern"."""
 
 APP_HINWEIS = """Diese Unterhaltung läuft über die Handy-App: Deine Antwort wird auf dem Bildschirm gelesen, nicht gehört. Bleib trotzdem kurz. Kurze Aufzählungen sind erlaubt, aber keine Überschriften oder Tabellen."""
 
@@ -321,6 +323,13 @@ class GehirnBasis:
             return links_einsetzen(argumente, verlauf)
         if name == "timer_stellen":
             return timer_zeit_pruefen(argumente, text), None
+        if name == "aktion_planen" and self._sender():
+            return self._radio_im_plan(argumente, text), None
+        if name == "musik_abspielen" and _RADIO_WOANDERS.search(text) and not self._sender_gesagt(text):
+            log.info("Radio in einem anderen Raum gewünscht – Internetradio nicht gestartet")
+            return argumente, ("Radio spiele ich nur hier." if not self.werkzeuge.ha_aktiv else json.dumps({"fehler": (
+                "Nicht gestartet: Das Internetradio spielt nur hier. Gemeint ist ein Gerät in einem anderen Raum, nimm dafür "
+                "smarthome_schalten.")}, ensure_ascii=False))
         if name == "wetter":
             return wetter_ort_pruefen(argumente, text, verlauf), None
         if name == "video_zeigen" and getattr(self.werkzeuge, "bilder_aktiv", False):
@@ -538,6 +547,17 @@ class GehirnBasis:
             return ""
         self._schalt_gesagt = True
         return " ".join(saetze)
+
+    def _radio_antwort(self, aufrufe: list[tuple[str, str]]) -> str:
+        """Radio gestartet, Sender tot, unbekannt oder nicht eindeutig: Auch dieser Satz steht schon fest. Bei toten Sendern sagte
+        Nemotron E4B meistens gar nichts, Ornith probierte denselben Sender bis zu viermal – mit je bis zu 8 s Stille
+        (25.12.2026). Leer: das Modell antwortet selbst, etwa weil noch mehr gewünscht war."""
+        if [n for n, _ in aufrufe] != ["musik_abspielen"] or _MEHRTEILIG.search(self._frage_jetzt or ""):
+            return ""
+        from .musik import RADIO_SAETZE
+
+        satz = str(aufrufe[0][1])
+        return satz if satz.startswith(RADIO_SAETZE) else ""
 
     def _nichts_geschaltet_ansagen(self, runde: list[dict], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
         """Ging kein Schaltauftrag durch, muss die Antwort das sagen. Ornith endete nach sieben Fehlern mit „Ich setze sie alle auf
@@ -812,7 +832,7 @@ class GehirnBasis:
                                                else BESTAETIGUNG_SPRACHE) if self.werkzeuge.ha_aktiv else ""))
         musik = getattr(self.werkzeuge, "musik_moeglich", None)
         if musik is not None and musik():
-            fest += "\n\n" + MUSIK_HINWEIS
+            fest += "\n\n" + MUSIK_HINWEIS + ("\n" + RADIO_HINWEIS if self._sender() else "")
         zusatz = (a.get("zusatz_regeln") or "").strip()
         if zusatz:
             fest += "\n\nZusätzliche Regeln vom Haushalt:\n" + zusatz
@@ -825,6 +845,27 @@ class GehirnBasis:
             fest += "\n" + APP_VIDEO_HINWEIS.replace("{oder_suche}", ", sonst mit \"anfrage\" (Suchbegriff)"
                                                       if suche else "")
         return fest, self._kontext()
+
+    def _sender(self) -> list[dict]:
+        """Eingetragene Radiosender (ohne Musik: keine)."""
+        liste = getattr(self.werkzeuge, "radiosender", None)
+        return liste() if liste is not None else []
+
+    def _sender_gesagt(self, text: str) -> dict | None:
+        """Der Radiosender, den der Satz nennt („SWR drei an“)."""
+        sender = self._sender()
+        return radio.im_satz(text, sender) if sender else None
+
+    def _radio_im_plan(self, argumente: dict, text: str) -> dict:
+        """„Mach in 10 Minuten SWR3 an“: Nemotron E4B plante „Musik abspielen“ ohne den Sender (25.12.2026)."""
+        sender = self._sender_gesagt(text)
+        musik = [a for a in argumente.get("aktionen") or [] if isinstance(a, dict) and a.get("werkzeug") == "musik_abspielen"
+                 and isinstance(a.get("eingabe"), dict)]
+        if len(musik) == 1 and (sender or re.search(r"\bradio\b", text, re.IGNORECASE)):
+            musik[0]["eingabe"]["art"] = "radio"
+            if sender:
+                musik[0]["eingabe"]["suche"] = sender["name"]
+        return argumente
 
     def _kontext(self) -> str:
         """„Stand jetzt“: Uhrzeit, Lautstärke, Timer – bei Fragen aus der App die Timer des Handys.
@@ -1004,7 +1045,7 @@ class Gehirn(GehirnBasis):
                     if self._quittung_pruefen(aufrufe):
                         runde.append({"role": "assistant", "content": "Erledigt."})   # Verlauf vollständig halten
                         break
-                    fester_satz = self._schalt_antwort(aufrufe)
+                    fester_satz = self._schalt_antwort(aufrufe) or self._radio_antwort(aufrufe)
                     if fester_satz:
                         gesamt.append(fester_satz)
                         bei_text(fester_satz)
@@ -1429,13 +1470,16 @@ AUFTRAEGE = [
                 r"|\bwie (sieht|sehen)\b.+\baus\b", re.IGNORECASE), ("bild_suchen",), True),
     # Musik: Nemotron E4B sagte „ich spiele dir The Prodigy an“ und rief nichts auf (19.12.2026)
     (re.compile(r"^\W*((bitte|jetzt|mal|doch)\s+)*spiel\w*\b"
-                r"|\bstarte?\b.{0,15}\b(musik|lied|song|album|playlist)\b"
-                r"|\b(musik|lied|song|album|playlist)\b.{0,20}\b(an|abspielen|starten|spielen)\s*[.!]*$", re.IGNORECASE),
-     ("musik_abspielen",), False),
-    (re.compile(r"\b(nächste[snr]?|vorherige[snr]?|letzte[snr]?)\s+(lied|song|titel|track)\b"
-                r"|\bmusik\b.{0,15}\b(aus|stopp\w*|anhalten|pausier\w*|lauter|leiser|weiter)\b"
+                r"|\bstarte?\b.{0,15}\b(musik|lied|song|album|playlist|radio)\b"
+                r"|\b(musik|lied|song|album|playlist)\b.{0,20}\b(an|abspielen|starten|spielen)\s*[.!]*$"
+                # enger als bei Musik: „das Radio im Bad an“ kann ein Gerät meinen
+                r"|\bradio(\s+(bitte|mal|wieder|jetzt))*\s+(an|ein|anmachen|einschalten|anschalten|hören)\s*(bitte)?\s*[.!]*$",
+                re.IGNORECASE),
+     ("musik_abspielen", "aktion_planen"), False),
+    (re.compile(r"\b(nächste[snr]?|vorherige[snr]?|letzte[snr]?|andere[nr]?)\s+(lied|song|titel|track|(radio)?sender)\b"
+                r"|\b(musik|radio)\b.{0,15}\b(aus|stopp\w*|anhalten|pausier\w*|lauter|leiser|weiter)\b"
                 r"|^\W*(pause|weiter|stopp?|lauter|leiser)\W*$", re.IGNORECASE),
-     ("musik_steuern", "musik_abspielen", "lautstaerke_setzen"), False),
+     ("musik_steuern", "musik_abspielen", "lautstaerke_setzen", "aktion_planen"), False),
 ]
 
 _BILD_FUELLWOERTER = re.compile(
@@ -1729,6 +1773,32 @@ def notweg_name(auftrag: tuple) -> str:
         auftrag[0], "")
 
 
+# Was nach dem Namen eines Senders (im_satz) ein Auftrag ist: „SWR3 an“, „ich will 1LIVE hören“, „schalt auf SWR1 um“
+_SENDER_AUS = re.compile(r"\baus\W*(bitte)?\W*$|\b(ausschalten|ausmachen|stopp\w*|lauter|leiser|pausier\w*)\b", re.IGNORECASE)
+_SENDER_AN = re.compile(r"\b(an|ein)\W*(bitte)?\W*$|\b(spiel\w*|starte?|hören|einschalten|anmachen|anschalten|abspielen|wechsel\w*|wechsle"
+                        r"|schalt\w*|mach\w*|stell\w*|lass)\b", re.IGNORECASE)
+
+
+# „Mach das Radio im Bad an“ meint ein anderes Gerät. Ornith startete darauf das Internetradio (25.12.2026)
+_RADIO_WOANDERS = re.compile(r"\bradio\s+(im|in der|in)\s+(?!wohnzimmer)\w*(zimmer|bad|küche|büro|keller|flur|garage|garten|werkstatt"
+                             r"|dachboden|terrasse|balkon)\b", re.IGNORECASE)
+_SPAETER = re.compile(r"\b(später|nachher|gleich|morgen\w*|heute|übermorgen|sobald|wenn|falls|bevor|nach|um\s+(\d|halb|viertel|\w+\s+uhr)"
+                      r"|uhr|stunden?|minuten?|sekunden?|in\s+(\d+|eine[rmn]?|zwei|drei|fünf|zehn))\b", re.IGNORECASE)
+# Musik ohne jeden Wunsch („Spiel Musik“, „Mach bitte Musik an“): Zufall, ohne nachzufragen
+_NUR_MUSIK = re.compile(r"^\W*((bitte|jetzt|mal|doch)\s+)*(spiel\w*|mach\w*|starte?)(\s+(bitte|mal|doch|jetzt|etwas|ein bisschen|die))*"
+                        r"\s+musik(\s+(bitte|an|ab))*\W*$", re.IGNORECASE)
+
+
+def sender_auftrag(text: str, sender: list[dict]) -> tuple | None:
+    """Der Satz nennt einen eingetragenen Sender: Was soll damit geschehen? Es zählt nur der Satzteil mit dem Sender
+    („Licht aus und SWR3 an“)."""
+    teile = re.split(r"[,;]|\b(?:und|dann|danach)\b", text, flags=re.IGNORECASE)
+    text = next((t for t in teile if radio.im_satz(t, sender)), text)
+    if _SENDER_AUS.search(text):
+        return "musik_steuern", "musik_abspielen", "lautstaerke_setzen", "aktion_planen"
+    return ("musik_abspielen", "aktion_planen") if _SENDER_AN.search(text) or len(text.split()) <= 3 else None
+
+
 def notweg_aufruf(auftrag: tuple, frage: str) -> tuple[str, dict] | None:
     name = notweg_name(auftrag)
     if name == "smarthome_schalten":
@@ -1936,6 +2006,9 @@ KOMPAKT_REGELN = {
                        "(nicht nachfragen). Pause, weiter, stopp, nächstes Lied, lauter und leiser mit musik_steuern.",
 }
 
+KOMPAKT_RADIO = ("Für Radio rufe musik_abspielen mit art radio und suche = Name des Senders auf (ohne Sender leer lassen). "
+                 "Radio aus und nächster Sender mit musik_steuern.")
+
 # Welche Werkzeuge ein kleines Modell zu sehen bekommt: Suche immer, der Rest nur, wenn die Frage danach klingt
 WERKZEUG_GRUPPEN = [
     (None, ("websuche", "webseite_lesen")),
@@ -1956,7 +2029,7 @@ WERKZEUG_GRUPPEN = [
     (re.compile(r"euro|dollar|franken|pfund|kurs|währung|yen|kronen", re.IGNORECASE), ("wechselkurs",)),
     (re.compile(r"merk|notiz|vergiss", re.IGNORECASE), ("notiz_merken", "notiz_loeschen")),
     (re.compile(r"lauter|leiser|lautstärke", re.IGNORECASE), ("lautstaerke_setzen", "musik_steuern")),
-    (re.compile(r"musik|lied|song|titel|album|playlist|\bspiel\w*|pause|weiter|nächste|vorherige|zurück|nochmal|"
+    (re.compile(r"musik|radio|\bsender|lied|song|titel|album|playlist|\bspiel\w*|pause|weiter|nächste|vorherige|zurück|nochmal|"
                 r"stopp|stop\b|\bhör\w*|läuft|mischen", re.IGNORECASE), ("musik_abspielen", "musik_steuern")),
     (re.compile(r"wäsche|waschmaschine|trockner|spülmaschine|solar|überschuss|strom|verbrauch|einspeis|\bspeis\w*\b.*\bein\b|watt",
                 re.IGNORECASE),
@@ -2193,6 +2266,30 @@ class GehirnLokal(GehirnBasis):
         benutzt = {a["function"]["name"] for runde in self.runden for m in runde for a in (m.get("tool_calls") or [])}
         return werkzeuge_fuer(self._frage_jetzt, alle, benutzt)
 
+    def _musik_aufruf(self, auftrag: tuple, text: str) -> tuple[str, dict] | None:
+        """„Spiel Musik“, „Ich will Radio hören“, „SWR3 an“: Der Aufruf lässt sich aus dem Satz ablesen, dafür braucht es kein
+        Modell. Nie, wenn ein Zeitpunkt oder eine Bedingung dabeisteht („in 10 Minuten SWR3 an“)."""
+        if auftrag[0] != "musik_abspielen" or not self._kennt(auftrag[0]) or _SPAETER.search(text):
+            return None
+        if _NUR_MUSIK.match(text):
+            return auftrag[0], {"suche": "", "art": "alles"}
+        if not self._sender():
+            return None
+        sender = self._sender_gesagt(text)
+        if not sender and not radio.nur_radio(text):
+            return None
+        return auftrag[0], {"suche": sender["name"] if sender else "", "art": "radio"}
+
+    def _direkt_musik(self, text: str, offen: list[tuple]) -> list[dict]:
+        """Wie _direkt_schalten: Nennt der Satz nur einen Sender, nur „Radio“ oder nur „Musik“, geht es ohne Modell los. Nemotron
+        E4B fragte sonst nach dem Künstler, Ornith suchte bei „Mach Bob an“ (Radio Bob) nach einer Lampe (25.12.2026)."""
+        if len(offen) != 1 or not (klar := self._musik_aufruf(offen[0], text)):
+            return []
+        if not (klar[1]["art"] == "alles" or radio.nur_radio(text) or radio.nur_sender(text, self._sender())):
+            return []
+        return [{"id": "direkt_0", "type": "function", "function": {
+            "name": klar[0], "arguments": json.dumps(klar[1], ensure_ascii=False)}}]
+
     def _notweg(self, auftrag: tuple, text: str, runde: list[dict]) -> tuple[str, dict] | None:
         if auftrag[0] == "video_zeigen" and self._kennt(auftrag[0]):
             # Erst ein Video, das schon in der Unterhaltung vorkam („poste das hier rein“) – sonst danach suchen
@@ -2202,6 +2299,8 @@ class GehirnLokal(GehirnBasis):
         if auftrag[0] == "einkaufsliste_hinzufuegen" and self._kennt(auftrag[0]):
             artikel = self._artikel_ermitteln(text, runde)
             return (auftrag[0], {"artikel": artikel}) if artikel else None
+        if klar := self._musik_aufruf(auftrag, text):
+            return klar
         if self._kennt(notweg_name(auftrag)):
             return notweg_aufruf(auftrag, text)
         # alle anderen (Musik, Timer …): allgemeine Werkzeugwahl, nur unter den Werkzeugen dieses Auftrags
@@ -2227,8 +2326,8 @@ class GehirnLokal(GehirnBasis):
         """Geht es nur ums Schalten, kommt die Absicht gleich aus dem kurzen Prompt, ohne die Runde mit rund 20 Werkzeugen:
         schneller und bei kleinen Modellen treffsicherer. []: kein Fall dafür. None: klang nach Schalten, die KI sieht aber
         nichts zu tun („mach das Licht lieber nicht aus“) – dann darf auch kein Aufruf erzwungen werden."""
-        if not schalten.nur_schalten(text) or not self._kennt("smarthome_schalten"):
-            return []
+        if not schalten.nur_schalten(text) or not self._kennt("smarthome_schalten") or self._sender_gesagt(text):
+            return []      # auch „SWR3 an“ klingt nach Schalten
         aktionen = self.schalt_absicht(text)
         if not aktionen:
             return None if aktionen == [] else []
@@ -2249,7 +2348,8 @@ class GehirnLokal(GehirnBasis):
         verboten = {n for muster, gruppe in WERKZEUG_GRUPPEN if muster is None for n in gruppe} | NICHT_ERZWINGEN
         if nur_frage(text):
             verboten |= AKTIONEN   # eine Frage darf nachschauen lassen, aber nichts verändern
-        return [d for d in werkzeuge_fuer(text, super()._definitionen(), set()) if d["name"] not in verboten]
+        benutzt = {"musik_abspielen", "musik_steuern"} if self._sender_gesagt(text) else set()
+        return [d for d in werkzeuge_fuer(text, super()._definitionen(), benutzt) if d["name"] not in verboten]
 
     def _werkzeug_waehlen(self, text: str, kandidaten: list[dict]) -> tuple[str, dict] | str | None:
         """Nur nach JSON fragen (ohne Werkzeugliste, ohne Denken) und gegen die echten Werkzeuge prüfen."""
@@ -2330,6 +2430,8 @@ class GehirnLokal(GehirnBasis):
         notizen = self.werkzeuge.notizen()
         namen = {d["name"] for d in super()._definitionen()}
         regeln = "".join(f"\n- {t}" for n, t in KOMPAKT_REGELN.items() if n in namen)
+        if "musik_abspielen" in namen and self._sender():
+            regeln += "\n- " + KOMPAKT_RADIO
         if self.app and "websuche" in namen:
             regeln += "\n- " + LINK_REGEL
         if not getattr(self.werkzeuge, "web_aktiv", False):
@@ -2482,6 +2584,9 @@ class GehirnLokal(GehirnBasis):
             frage = bool(_FRAGE.search(text))
             treffer = [(m.start(), w) for muster, w, bei_frage in AUFTRAEGE
                        if (m := muster.search(text)) and (bei_frage or not frage) and self._kennt(w[0])]
+            gesagt = None if frage else self._sender_gesagt(text)
+            if gesagt and not any(w[0].startswith("musik") for _, w in treffer) and (auftrag := sender_auftrag(text, self._sender())):
+                treffer.append((len(text), auftrag))
             offen = [w for _, w in sorted(treffer)]   # in der Reihenfolge des Satzes (erst suchen, dann Liste)
             self._jetzt_denken = False
             suchfrage = (any("websuche" in w for w in offen) or faktenfrage(text) or bool(_AKTUELL.search(text))) \
@@ -2517,9 +2622,10 @@ class GehirnLokal(GehirnBasis):
                 offen = []
             zurueck: list[dict] = []       # zurückgestellte Aktionen, die das Modell noch nicht neu aufgerufen hat
             zurueck_erinnert = False
+            musik_satz = ""                # letztes Ergebnis der Musik-Werkzeuge, ebenso
             timer_saetze: list[str] = []   # Ergebnisse der Timer-Werkzeuge, falls das Modell danach schweigt
 
-            direkt = [] if anhang else self._direkt_schalten(text)
+            direkt = [] if anhang else self._direkt_musik(text, offen) or self._direkt_schalten(text)
             if direkt is None:
                 direkt, kandidaten = [], []
                 offen = [w for w in offen if "smarthome_schalten" not in w]
@@ -2543,11 +2649,13 @@ class GehirnLokal(GehirnBasis):
                 if ergebnis is None:  # abgebrochen
                     return "".join(gesamt)
                 text_teil, aufrufe, gehalten = ergebnis
-                if timer_saetze and not (fehlt or zurueck or aufrufe or gesamt or text_teil.strip() or gehalten.strip()):
+                if (timer_saetze or musik_satz) and not (fehlt or zurueck or aufrufe or gesamt or text_teil.strip()
+                                                         or gehalten.strip()):
                     # Nemotron E4B stellt den Timer und sagt danach nichts, auch beim zweiten Versuch nicht
                     # (22.12.2026) – dann das Ergebnis des Werkzeugs vorlesen, sonst fehlt die Bestätigung.
-                    text_teil = " ".join(timer_saetze)
-                    log.info("Leere Antwort nach dem Timer – Bestätigung aus dem Ergebnis")
+                    # Ebenso nach „habe ich in der Musiksammlung nichts gefunden“ (25.12.2026).
+                    text_teil = " ".join([*timer_saetze, musik_satz]).strip()
+                    log.info("Leere Antwort nach Timer oder Musik – Bestätigung aus dem Ergebnis")
                     gesamt.append(text_teil)
                     bei_text(text_teil)
                 # Leer heißt: gar nichts – ein verworfener (unbrauchbarer) Aufruf war eine Antwort, kein Denk-Problem
@@ -2565,6 +2673,13 @@ class GehirnLokal(GehirnBasis):
                             and not self.denken_websuche():   # dort nur für diese Antwort ohne Denken
                         self._denken_aus = True   # hat geholfen: ab jetzt immer so (spart den ersten, leeren Versuch)
                         log.info("Ohne Denkphase kam eine Antwort – bleibt für %s ab jetzt aus", self.beschreibung)
+                if not aufrufe and fehlt and (klar := self._musik_aufruf(fehlt[0], text)):
+                    # Nemotron E4B fragte bei „Ich will Radio hören“ nach dem Sender und bei „Spiel Musik“ in 11 von 20 Fällen nach
+                    # dem Künstler, statt anzufangen (25.12.2026)
+                    log.info("Musikwunsch ohne Aufruf beantwortet (%r) – starte es selbst: %s", gehalten, klar[1])
+                    aufrufe = [{"id": f"musik_{schritt}", "type": "function",
+                                "function": {"name": klar[0], "arguments": json.dumps(klar[1], ensure_ascii=False)}}]
+                    text_teil = gehalten = ""
                 if not aufrufe and wenn_dann and not aufgerufen and not rueckfrage(gehalten):
                     wenn_dann = False
                     log.warning("Bedingung ohne Nachsehen beantwortet (%r) – erinnere daran", gehalten)
@@ -2700,6 +2815,8 @@ class GehirnLokal(GehirnBasis):
                     log.info("  %s(%s) -> %s", a["function"]["name"], a["function"]["arguments"], ausgabe[:200])
                     runde.append({"role": "tool", "tool_call_id": a["id"], "content": ausgabe})
                     erledigt.append((a["function"]["name"], ausgabe))
+                    if a["function"]["name"].startswith("musik") and nr not in spaeter:
+                        musik_satz = "Das hat leider nicht geklappt." if ausgabe.startswith(("Ungültig", "Fehler", "{")) else ausgabe
                     if a["function"]["name"] in ("timer_stellen", "timer_auflisten", "timer_loeschen") and \
                             nr not in spaeter:
                         timer_saetze.append("Das mit dem Timer hat leider nicht geklappt."
@@ -2716,7 +2833,7 @@ class GehirnLokal(GehirnBasis):
                 if fertig:
                     runde.append({"role": "assistant", "content": "Erledigt."})   # Verlauf vollständig halten
                     break
-                fester_satz = "" if self._weggelassen else self._schalt_antwort(erledigt)
+                fester_satz = "" if self._weggelassen else self._schalt_antwort(erledigt) or self._radio_antwort(erledigt)
                 if fester_satz:
                     gesamt.append(fester_satz)
                     bei_text(fester_satz)

@@ -47,6 +47,13 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
 - **35.** Ein-Klick-Installation (`oneclickinstall.sh`) nochmal sauber überarbeiten (Ben, 24.12.2026): Texte manuell
   kontrollieren usw. Für Ben funktioniert sie, aber nicht für jemanden, der es nicht selbst gebaut hat.
 - **36.** (`config.yaml`) auf sinnhaftigkeit und kommentare prüfen. "nachfrageliste" nötig wenn es schon "erlaubtliste" gibt?
+- **37.** App (Ben, 24.12.2026): Überlegen, ob ein Links/Rechts-Schalter **„Handy / Smartspeaker“** oben rechts neben der
+  Überschrift sinnvoll ist, der auf jedem Reiter zu sehen ist und das Ausgabegerät umschaltet. Er würde den Schalter
+  „Antwort auch auf dem Gerät im Raum ausgeben“ in den Einstellungen ersetzen. Hängt mit Punkt 26 (Musik dort abspielen,
+  wo sie gestartet wurde) zusammen: Heute gilt die Wahl nur für Antworten, Musik und Radio laufen immer auf dem Pi.
+- **38.** Nemotron E4B stellt bei „Musik in 30 Minuten aus“ und „Radio in 30 Minuten aus“ meistens nur einen Timer, statt das
+  Ausschalten zu planen (gemessen 25.12.2026, Ornith macht es richtig). Und „Spiel Super drei von den Ärzten“ findet es
+  nicht, weil es den ganzen Satz als Titel sucht.
 
 ## Als Nächstes
 
@@ -64,7 +71,7 @@ Training braucht eine GPU (Colab oder eigener Rechner), nicht den Pi.
 
 - Lautstärke der Bluetooth-Box per Sprache über PipeWire (`wpctl set-volume`) statt nur Software-Pegel.
 - Musik vom Handy (Bluetooth) per Sprache steuern (AVRCP: weiter, zurück) – Pause/Fortsetzen gibt es schon.
-  Musik vom NAS lässt sich schon ganz steuern ([MUSIK.md](MUSIK.md)).
+  Musik vom NAS und Radio lassen sich schon ganz steuern ([MUSIK.md](MUSIK.md)).
 - Mehrere Räume / mehrere Geräte mit gemeinsamem Server.
 
 ## Dokumentation

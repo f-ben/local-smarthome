@@ -26,8 +26,8 @@ Die vollständige Liste mit Beschreibungen und Parametern zeigt das Webinterface
 | `wechselkurs` | „Wie viel Euro sind 60 US-Dollar?“ | Referenzkurs der Europäischen Zentralbank, ohne Schlüssel |
 | `notiz_merken`, `notiz_loeschen` | „Merk dir, dass Oma am 12. Mai Geburtstag hat“ | landet dauerhaft im Systemprompt |
 | `lautstaerke_setzen` | „Lauter“, „Lautstärke 40“ | Sprachausgabe; läuft Musik (auch pausiert), gilt es immer der Musik |
-| `musik_abspielen` | „Spiel Queen“, „Spiel das Album Planet Punk“, „Spiel irgendwas“ | Musik vom NAS, siehe [MUSIK.md](MUSIK.md) |
-| `musik_steuern` | „Nächstes Lied“, „Das letzte Lied nochmal“, „Pause“, „Lauter“, „Was läuft gerade?“ | Steuern nur mit Bestätigungston; planbar („Musik in 30 Minuten aus“) |
+| `musik_abspielen` | „Spiel Queen“, „Spiel das Album Planet Punk“, „Spiel irgendwas“, „Spiel SWR3“, „Mach das Radio an“ | Musik vom NAS und Internetradio, siehe [MUSIK.md](MUSIK.md) |
+| `musik_steuern` | „Nächstes Lied“, „Nächster Sender“, „Das letzte Lied nochmal“, „Pause“, „Lauter“, „Was läuft gerade?“ | Steuern nur mit Bestätigungston; planbar („Musik in 30 Minuten aus“) |
 | `einkaufsliste_hinzufuegen/_entfernen/_anzeigen/_leeren` | „Setz Milch und Eier auf die Einkaufsliste“, „Was steht drauf?“ | HA-To-do-Liste oder lokal |
 | `strom_ueberschuss_pruefen` | „Kann ich jetzt Wäsche waschen?“, „Lohnt sich die Spülmaschine?“, „Wie viel Strom verbrauchen wir gerade?“ | braucht Home Assistant; ohne Gerät nur Bezug/Einspeisung am Netzzähler |
 | `smarthome_schalten` | „Alle Lichter im Bad aus, außer der Spiegellampe“, „Rollos hoch und Kaffeemaschine an“ | fragt bei Heiklem nach; ausgeliefert im **Trockenmodus**, siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md) |

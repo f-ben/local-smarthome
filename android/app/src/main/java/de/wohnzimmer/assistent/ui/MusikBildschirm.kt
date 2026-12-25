@@ -16,31 +16,42 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,17 +63,25 @@ import de.wohnzimmer.assistent.daten.MusikLogik
 import de.wohnzimmer.assistent.daten.MusikModell
 import de.wohnzimmer.assistent.daten.MusikStatus
 import de.wohnzimmer.assistent.daten.MusikZustand
+import de.wohnzimmer.assistent.daten.RadioSender
+import de.wohnzimmer.assistent.daten.SenderDialog
 import de.wohnzimmer.assistent.daten.Verbindung
 import kotlinx.coroutines.delay
 
-/** Reiter „Musik“: Musik vom NAS, die im Wohnzimmer läuft – steuern, suchen, abspielen. */
+/**
+ * Reiter „Musik“: was im Wohnzimmer läuft, darunter der Schalter Radio / Sammlung. [radioGemerkt] ist seine letzte Stellung
+ * (null = noch nie umgeschaltet).
+ */
 @Composable
-fun MusikBildschirm(verbindung: Verbindung, offline: Boolean, modell: MusikModell = viewModel()) {
+fun MusikBildschirm(verbindung: Verbindung, offline: Boolean, radioGemerkt: Boolean?, onAnsicht: (Boolean) -> Unit,
+                    modell: MusikModell = viewModel()) {
     LaunchedEffect(verbindung) { modell.verbinden(verbindung) }
     // Solange der Reiter offen ist: alle 2 s nachsehen, was läuft (Sprache und andere Handys steuern mit)
     LaunchedEffect(verbindung, offline) {
+        var runde = 0
         while (!offline) {
             modell.laden()
+            if (runde++ % MusikModell.SENDER_ALLE == 0) modell.senderLaden()
             delay(MusikModell.AKTUALISIEREN_MS)
         }
     }
@@ -73,28 +92,51 @@ fun MusikBildschirm(verbindung: Verbindung, offline: Boolean, modell: MusikModel
         val s = z.status
         when {
             offline -> Box(Modifier.padding(16.dp)) {
-                OfflineKarte("Musik geht nur mit dem Pi", "Die Musik läuft im Wohnzimmer und kommt vom NAS – dafür muss " +
+                OfflineKarte("Musik geht nur mit dem Pi", "Musik und Radio laufen im Wohnzimmer – dafür muss " +
                     "der Pi erreichbar sein.")
             }
-            s != null && !s.eingerichtet -> Box(Modifier.padding(16.dp)) {
-                Meldung("Noch keine Musik eingerichtet. Im Webinterface unter Einstellungen → Musik vom NAS die Freigabe " +
-                    "eintragen.", fehler = false)
-            }
-            else -> MusikInhalt(z, modell)
+            // Bis zur ersten Antwort ist offen, was es gibt: sonst spränge der Schalter um
+            s == null && radioGemerkt == null && z.ladeFehler == null -> Unit
+            else -> MusikInhalt(z, modell, MusikLogik.radioAnsicht(radioGemerkt, s), onAnsicht)
         }
     }
+    z.dialog?.let { SenderDialogFenster(it, modell) }
 }
 
 @Composable
-private fun MusikInhalt(z: MusikZustand, modell: MusikModell) {
+private fun MusikInhalt(z: MusikZustand, modell: MusikModell, radio: Boolean, onAnsicht: (Boolean) -> Unit) {
     val s = z.status
+    var loeschen by remember { mutableStateOf<RadioSender?>(null) }
+    loeschen?.let { sender ->
+        AlertDialog(
+            onDismissRequest = { loeschen = null },
+            title = { Text("Sender löschen?") },
+            text = { Text("„${sender.name}“ verschwindet auch aus dem Webinterface.") },
+            confirmButton = {
+                TextButton(onClick = { modell.senderLoeschen(sender); loeschen = null }) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { loeschen = null }) { Text("Abbrechen") } },
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item(key = "spieler") { Spieler(s, z, modell) }
-        (z.fehler ?: z.meldung)?.let { text ->
+        if (s == null || s.eingerichtet) item(key = "spieler") { Spieler(s, z, modell) }
+        (z.fehler ?: z.ladeFehler ?: z.meldung)?.let { text ->
             item(key = "meldung") {
-                Meldung(text, fehler = z.fehler != null, modifier = Modifier.clickable(onClick = modell::meldungWeg))
+                Meldung(text, fehler = z.fehler != null || z.ladeFehler != null, modifier = Modifier.clickable(onClick = modell::meldungWeg))
             }
+        }
+        item(key = "schalter") { RadioSammlung(radio, onAnsicht) }
+        if (radio) {
+            senderliste(z, modell, onLoeschen = { loeschen = it })
+            return@LazyColumn
+        }
+        if (s != null && (!s.eingerichtet || !s.sammlung)) {
+            item(key = "keine") {
+                Meldung("Noch keine Musiksammlung eingerichtet. Im Webinterface unter Musik → Musik vom NAS die Freigabe " +
+                    "eintragen.", fehler = false)
+            }
+            return@LazyColumn
         }
         item(key = "suche") { Suchfeld(z.suche, modell::sucheAendern) }
         val t = z.treffer
@@ -130,11 +172,18 @@ private fun Spieler(s: MusikStatus?, z: MusikZustand, modell: MusikModell) {
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, form).padding(16.dp),
     ) {
         val titel = s?.titel?.takeIf { s.hatTitel || s.zustand == "gestoppt" }
-        Text(titel?.anzeige ?: "Es läuft nichts", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2,
-             overflow = TextOverflow.Ellipsis)
+        val radio = s?.radio == true
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(titel?.anzeige ?: "Es läuft nichts", Modifier.weight(1f, fill = false), fontSize = 18.sp,
+                 fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (radio && s?.spielt == true) Text(
+                "LIVE", Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp, vertical = 2.dp),
+                fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = MaterialTheme.colorScheme.primary,
+            )
+        }
         val unter = listOfNotNull(titel?.kuenstler?.takeIf { it.isNotBlank() }, titel?.album?.takeIf { it.isNotBlank() })
         Text(
-            if (titel != null) unter.joinToString(" · ") else "Such unten etwas aus oder sag „Alexa, spiel …“",
+            if (radio) s?.laeuft.orEmpty().ifBlank { "Radio" } else if (titel != null) unter.joinToString(" · ") else "Such unten etwas aus oder sag „Alexa, spiel …“",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         if (s != null && s.hatTitel) {
@@ -160,14 +209,14 @@ private fun Spieler(s: MusikStatus?, z: MusikZustand, modell: MusikModell) {
             Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RunderKnopf(R.drawable.ic_vorheriger, "Vorheriger Titel", aktiv && s?.hatTitel == true) { modell.aktion("vorheriges") }
+            RunderKnopf(R.drawable.ic_vorheriger, if (radio) "Vorheriger Sender" else "Vorheriger Titel", aktiv && s?.hatTitel == true) { modell.aktion("vorheriges") }
             RunderKnopf(R.drawable.ic_stopp, "Stopp", s?.hatTitel == true) { modell.aktion("stopp") }
             RunderKnopf(
                 if (s?.spielt == true) R.drawable.ic_pause else R.drawable.ic_abspielen,
                 if (s?.spielt == true) "Pause" else "Abspielen", aktiv, gross = true,
             ) { modell.aktion(if (s?.spielt == true) "pause" else "weiter") }
-            RunderKnopf(R.drawable.ic_naechster, "Nächster Titel", s?.hatTitel == true) { modell.aktion("naechstes") }
-            RunderKnopf(R.drawable.ic_zufall, "Rest mischen", s?.hatTitel == true) { modell.aktion("mischen") }
+            RunderKnopf(R.drawable.ic_naechster, if (radio) "Nächster Sender" else "Nächster Titel", s?.hatTitel == true) { modell.aktion("naechstes") }
+            RunderKnopf(R.drawable.ic_zufall, "Rest mischen", s?.hatTitel == true && !radio) { modell.aktion("mischen") }
         }
         if (s != null) {
             val wert = z.lautstaerkeZiehen ?: s.lautstaerke
@@ -238,6 +287,91 @@ private fun Knopfzeile(text: String, @DrawableRes symbol: Int, onKlick: () -> Un
         Icon(painterResource(symbol), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         Text(text, fontSize = 15.sp)
     }
+}
+
+/** Links/Rechts-Schalter „Radio / Sammlung“. */
+@Composable
+private fun RadioSammlung(radio: Boolean, onAnsicht: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp)) {
+        listOf(true to "Radio", false to "Sammlung").forEach { (wert, text) ->
+            val an = wert == radio
+            Box(
+                Modifier.weight(1f).fillMaxSize().clip(CircleShape)
+                    .background(if (an) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
+                    .selectable(selected = an, role = Role.Tab, onClick = { onAnsicht(wert) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
+                     color = if (an) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Alle Sender: Antippen spielt, der Stift bearbeitet, der Kreis löscht (nach Rückfrage). */
+private fun LazyListScope.senderliste(z: MusikZustand, modell: MusikModell, onLoeschen: (RadioSender) -> Unit) {
+    val sender = z.sender ?: return
+    if (sender.isEmpty()) item(key = "keinsender") {
+        Text("Noch keine Radiostationen eingetragen.", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    else item(key = "sender") {                              // höchstens 50 Zeilen: eine Karte wie die Treffergruppen
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+            sender.forEachIndexed { i, s ->
+                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                Senderzeile(s, z, modell, onLoeschen)
+            }
+        }
+    }
+    item(key = "senderneu") { Knopfzeile("Sender hinzufügen", R.drawable.ic_plus, modell::senderNeu) }
+}
+
+@Composable
+private fun Senderzeile(s: RadioSender, z: MusikZustand, modell: MusikModell, onLoeschen: (RadioSender) -> Unit) {
+    val aktiv = MusikLogik.senderAktiv(s, z)
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = z.verbindet == null, onClickLabel = "Sender spielen") { modell.senderSpielen(s) }
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            val farbe = if (aktiv) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            Text(s.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = farbe,
+                 fontWeight = if (aktiv) FontWeight.SemiBold else FontWeight.Normal)
+            Text(MusikLogik.senderZeile(s, z), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                 color = if (aktiv) farbe else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable { modell.senderBearbeiten(s) }, contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_stift), "${s.name} bearbeiten", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable { onLoeschen(s) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.errorContainer), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_x), "${s.name} löschen", Modifier.size(13.dp), tint = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** Name und Adresse eines Senders; geprüft und gespeichert wird auf dem Pi. */
+@Composable
+private fun SenderDialogFenster(d: SenderDialog, modell: MusikModell) {
+    AlertDialog(
+        onDismissRequest = modell::dialogZu,
+        title = { Text(if (d.neu) "Sender hinzufügen" else "Sender bearbeiten") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(d.sender.name, { modell.dialogAendern(it.take(40), d.sender.url) }, label = { Text("Name") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
+                OutlinedTextField(d.sender.url, { modell.dialogAendern(d.sender.name, it.replace("\n", "").take(500)) },
+                    label = { Text("Adresse (URL)") }, placeholder = { Text("https://…") }, maxLines = 4,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Done))
+                d.fehler?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = modell::dialogSpeichern, enabled = d.vollstaendig && !d.speichert) { Text(if (d.speichert) "Speichert …" else "Speichern") }
+        },
+        dismissButton = { TextButton(onClick = modell::dialogZu) { Text("Abbrechen") } },
+    )
 }
 
 /** Eine Treffergruppe als Karte; Antippen spielt den Eintrag. */

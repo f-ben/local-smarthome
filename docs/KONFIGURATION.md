@@ -152,12 +152,14 @@ Pi selbst um. Das Modell soll Zahlen deshalb als **Ziffern** schreiben (steht so
 
 ## musik
 
-Musik vom NAS, siehe [MUSIK.md](MUSIK.md). Freigabe, Benutzer und Passwort am bequemsten im Webinterface unter
-Einstellungen → Musik vom NAS eintragen; das Passwort steht dann nur in `/etc/local-smarthome/musik-zugang` (root).
+Musik vom NAS und Internetradio, siehe [MUSIK.md](MUSIK.md). Freigabe, Benutzer und Passwort am bequemsten im Webinterface im
+Reiter „Musik“ eintragen; das Passwort steht dann nur in `/etc/local-smarthome/musik-zugang` (root).
+Radiosender stehen nicht hier, sondern in `daten/radio.json` (Webinterface oder App). Lautstärke, `schritt`,
+`beim_sprechen` und `mpv_optionen` gelten auch fürs Radio.
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `aktiv` | true | false = keine Musik-Werkzeuge |
+| `aktiv` | true | false = keine Musik-Werkzeuge, auch kein Radio |
 | `freigabe` | leer | z. B. `//192.168.1.250/public/Musik`; leer = keine Freigabe (ein lokaler `ordner` geht trotzdem) |
 | `benutzer` | leer | leer = Gastzugang |
 | `smb_optionen` | leer | zusätzliche mount-Optionen für alte NAS, z. B. `vers=1.0` |
@@ -170,7 +172,7 @@ Einstellungen → Musik vom NAS eintragen; das Passwort steht dann nur in `/etc/
 | `max_titel` | 500 | höchstens so viele Titel in einer Abspielliste |
 | `mpv_optionen` | [] | zusätzliche Optionen für mpv, z. B. `["--replaygain=album"]` |
 
-Die meisten davon gibt es auch als Regler (Einstellungen → Regler → „Musik“).
+Die meisten davon gibt es auch als Regler (Webinterface, Reiter „Musik“).
 
 ## timer
 
@@ -229,5 +231,6 @@ Einstellungen setzbar (werden dort nur maskiert angezeigt).
 | `ausgabe.json` | gewählte Audioausgabe (PipeWire) |
 | `piper_voices.json` | zwischengespeicherter Stimmenkatalog |
 | `musik.db` | Verzeichnis der Musiksammlung (SQLite) |
-| `musik.json` | zuletzt gewählte Musiklautstärke |
+| `musik.json` | zuletzt gewählte Musiklautstärke und zuletzt gehörter Radiosender |
+| `radio.json` | Radiostationen (Name und Adresse) |
 | `warteschlange.m3u`, `mpv.sock` | aktuelle Abspielliste und Steuer-Socket von mpv |
