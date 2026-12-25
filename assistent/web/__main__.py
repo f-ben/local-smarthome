@@ -1,6 +1,6 @@
 """Webinterface starten oder Passwort setzen.
 
-    python -m assistent.web              Webinterface (Port aus config.yaml, Standard 8180)
+    python -m assistent.web              Webinterface (Port aus config.yaml, Standard 80)
     python -m assistent.web --passwort   Passwort für die Anmeldung setzen
 """
 from __future__ import annotations

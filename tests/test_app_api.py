@@ -143,6 +143,19 @@ def test_kopplung_im_webinterface(pi):
     assert admin("/api/kopplung", {})[1]["adresse"] == "http://192.168.1.20:8180"
 
 
+def test_kopplungsadresse_ohne_port_80(pi):
+    """Port 80 ist der Standard im Browser und gehört nicht in die Adresse."""
+    web = ThreadingHTTPServer(("127.0.0.1", 0), handler_fuer(pi[2]))
+    admin = Client(f"http://127.0.0.1:{web.server_port}")
+    web.server_address = ("127.0.0.1", 80)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    try:
+        admin.anmelden()
+        assert admin("/api/kopplung", {})[1]["adresse"] == "http://127.0.0.1"
+    finally:
+        web.shutdown()
+
+
 def test_app_koppeln_und_geraete_verwalten(pi):
     basis, admin, _, _ = pi
     status, j = anfrage(basis, "/api/app/koppeln", {"code": "000000", "name": "x"})
@@ -439,4 +452,3 @@ def test_app_sprachmodell_nur_modell_umstellbar(pi, monkeypatch):
     assert aufrufe[-1] == ("anwenden", "lokal", "Qwen", "", True)   # Anbieter/Server aus der App zählen nicht
     code, j = anfrage(basis, "/api/app/sprachmodell", {"modell": ""}, token=token)
     assert code == 400 and "Modell" in j["fehler"]
-

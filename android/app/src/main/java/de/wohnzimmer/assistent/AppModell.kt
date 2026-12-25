@@ -304,7 +304,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         val adresse = Kopplungslink.adresseBereinigen(z.adresse)
         val code = Kopplungslink.codeBereinigen(z.code)
         when {
-            adresse == null -> return _koppeln.update { it.copy(fehler = "Adresse prüfen, z. B. http://192.168.1.20:8180") }
+            adresse == null -> return _koppeln.update { it.copy(fehler = "Adresse prüfen, z. B. http://192.168.1.20") }
             code == null -> return _koppeln.update { it.copy(fehler = "Der Code hat 6 Ziffern.") }
             z.laeuft -> return
         }

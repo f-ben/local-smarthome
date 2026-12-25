@@ -184,7 +184,7 @@ STANDARD: dict = {
         ],
     },
     "web": {
-        "port": 8180,
+        "port": 80,                        # unter 1024: Recht dazu gibt local-smarthome-web.service
         "hotspot": True,                   # ohne Netz nach einer Weile eigenes WLAN aufmachen
         "hotspot_nach_s": 180,
         "hotspot_ssid": "Local-Smarthome-Einrichtung",

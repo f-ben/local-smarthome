@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 
 SEITE = Path(__file__).with_name("seite.html")
 SITZUNG_S = 7 * 24 * 3600
+AUSWEICHPORT = 8080           # wenn Port 80 nicht geht, siehe server_oeffnen
 ENV_BEKANNT = ["ANTHROPIC_API_KEY", "LOKAL_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "HA_TOKEN", "HF_TOKEN", "GRADIUM_API_KEY", "ELEVENLABS_API_KEY",
                "STT_API_KEY", "TTS_API_KEY"]
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
@@ -607,7 +608,8 @@ def handler_fuer(app: App):
             eigene = str(app.cfg.get("app", {}).get("adresse") or "").strip().rstrip("/")
             if eigene:
                 return eigene
-            return f"http://{self.connection.getsockname()[0]}:{self.server.server_address[1]}"
+            port = self.server.server_address[1]
+            return f"http://{self.connection.getsockname()[0]}" + ("" if port == 80 else f":{port}")
 
         def _angemeldet(self) -> bool:
             if app.gueltig(self._token()):
@@ -1072,14 +1074,28 @@ def handler_fuer(app: App):
     return Handler
 
 
+def server_oeffnen(klasse, host: str, port: int, handler):
+    """Öffnet den Port. Geht einer unter 1024 nicht, weicht es auf 8080 aus, damit das Webinterface erreichbar bleibt.
+
+    Das Recht für Port 80 steht in der Dienstdatei. Ein Update per ZIP tauscht die unter /etc/systemd nicht aus."""
+    try:
+        return klasse((host, port), handler)
+    except OSError as e:
+        if port >= 1024:
+            raise
+        grund = "kein Recht dazu, einmal ./web_einrichten.sh ausführen" if isinstance(e, PermissionError) else e
+        log.warning("Port %d geht nicht (%s) – Webinterface läuft auf Port %d", port, grund, AUSWEICHPORT)
+        return klasse((host, AUSWEICHPORT), handler)
+
+
 def starten(cfg: dict, host: str = "0.0.0.0"):
     app = App(cfg)
-    port = int(cfg.get("web", {}).get("port", 8180))
+    port = int(cfg.get("web", {}).get("port", 80))
     from ..steuerung import RuhigerServer
 
-    server = RuhigerServer((host, port), handler_fuer(app))
+    server = server_oeffnen(RuhigerServer, host, port, handler_fuer(app))
     threading.Thread(target=app.netz.wachhund, daemon=True, name="wlan-wachhund").start()
-    log.info("Webinterface auf http://%s:%d", host, port)
+    log.info("Webinterface auf http://%s:%d", host, server.server_address[1])
     if not app.passwort_datei.exists():
         log.warning("Noch kein Passwort: .venv/bin/python -m assistent.web --passwort")
     try:

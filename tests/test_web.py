@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from assistent.config import STANDARD, _mischen  # noqa: E402
 from assistent.web import aktualisieren
 from assistent.web.netz import HOTSPOT, Netz, _felder
-from assistent.web.server import App, env_lesen, handler_fuer, passwort_hash, passwort_pruefen
+from assistent.web.server import App, env_lesen, handler_fuer, passwort_hash, passwort_pruefen, server_oeffnen
 
 
 class FakeSystem:
@@ -160,6 +160,35 @@ class Client:
 
     def anmelden(self, pw="geheim123"):
         return self("/api/anmelden", {"passwort": pw})
+
+
+@pytest.mark.parametrize("fehler", [PermissionError(13, "kein Recht"), OSError(98, "belegt")])
+def test_port_80_geht_nicht_dann_8080(fehler, caplog):
+    """Nach einem Update per ZIP fehlt der alten Dienstdatei das Recht für Port 80: nicht aussperren."""
+    versuche = []
+
+    def klasse(adresse, handler):
+        versuche.append(adresse[1])
+        if adresse[1] == 80:
+            raise fehler
+        return adresse
+
+    assert server_oeffnen(klasse, "0.0.0.0", 80, None) == ("0.0.0.0", 8080)
+    assert versuche == [80, 8080] and "Port 80 geht nicht" in caplog.text
+
+
+def test_eigener_hoher_port_weicht_nicht_aus():
+    def klasse(adresse, handler):
+        raise OSError(98, "belegt")
+
+    with pytest.raises(OSError):
+        server_oeffnen(klasse, "0.0.0.0", 9000, None)
+
+
+def test_standardport_80_mit_recht_in_der_dienstdatei():
+    dienst = (Path(__file__).parent.parent / "local-smarthome-web.service").read_text(encoding="utf-8")
+    assert STANDARD["web"]["port"] == 80
+    assert "AmbientCapabilities=CAP_NET_BIND_SERVICE" in dienst.splitlines()
 
 
 def test_passwort_hash():

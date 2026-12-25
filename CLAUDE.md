@@ -4,22 +4,19 @@ Selbstgebauter Sprachassistent (Echo-Dot-Ersatz) auf einem Raspberry Pi CM4 mit 
 systemd-Dienst. Überblick: `README.md`, Details: `docs/`. **Sprache im Projekt: Deutsch** (Code-Bezeichner,
 Kommentare, Logs, Oberfläche, Doku, Antworten an Ben).
 
-## Version 2 – vollkommen getrennt vom heutigen Assistenten
+## Version 2 – Nachfolger des alten Assistenten
 
-Dies ist **local-smarthome**, die Entwicklung von Version 2. Das Python-Paket heißt innen weiter `assistent`. Der heutige Assistent liegt
-daneben in `../wohnzimmer-assistent`, läuft auf dem Pi und funktioniert gut.
+Dies ist **local-smarthome** (Version 2). Das Python-Paket heißt innen weiter `assistent`. Den alten Assistenten
+(`wohnzimmer-assistent`) gibt es nicht mehr: abgeschaltet und gelöscht (Ben, 25.12.2026). Auf Dienste und Ports von ihm
+muss nichts mehr Rücksicht nehmen.
 
-- **Nichts im Ordner `../wohnzimmer-assistent` ändern**, auch nicht nebenbei. Korrekturen wandern nur auf Bens Wunsch
-  von einem Projekt ins andere.
-- **Auf dem Pi des heutigen Assistenten nichts installieren.** Dienste (`local-smarthome`, `local-smarthome-web`), Ports (8180,
-  intern 8866), Pfade, Cookie und App-Kennung sind eigene. Gemeinsam blieben aber Mikrofon, Lautsprecher, 1 GB RAM und die
-  Bluetooth- und PipeWire-Einrichtung (`bluetooth.sh`, `bt_empfaenger.sh`, `pipewire_einrichten.sh`).
-- **Sprachdienste:** eigene Namen, Pfade und Ports (`local-smarthome-spracherkennung` 8190, `local-smarthome-sprachausgabe`
-  8191, SearXNG 8988). Bens heutiger Sprachserver (192.168.1.186, Ports 8090/8091) gehört zum heutigen Assistenten:
-  mitbenutzen ja, nichts daran ändern.
+- Liegt am PC noch ein Ordner `../wohnzimmer-assistent`, ist das ein Rest: nichts darin ändern oder löschen, außer Ben sagt es.
+- **Dienste und Ports:** `local-smarthome`, `local-smarthome-web` (Port 80, ersatzweise 8080), Steuer-Schnittstelle intern 8866.
+- **Sprachdienste:** `local-smarthome-spracherkennung` 8190, `local-smarthome-sprachausgabe` 8191, SearXNG 8988. Bens
+  Sprachserver aus der Zeit des alten Assistenten (192.168.1.186, Ports 8090/8091): mitbenutzen ja, nichts daran ändern.
 - **Echtes Schalten:** Ben hat am 24.12.2026 in seiner `config.yaml` den Trockenmodus ausgeschaltet, um selbst zu testen. Claude schaltet
   am echten Home Assistant nur, wenn Ben es für den jeweiligen Versuch sagt. Der ausgelieferte Standard bleibt `trockenmodus: true`.
-- Kopiert vom Stand `6df5682` des heutigen Assistenten (24.12.2026). Plan: `docs/PLAN_SCHALTEN.md`; nach jedem Schritt
+- Kopiert vom Stand `6df5682` des alten Assistenten (24.12.2026). Plan: `docs/PLAN_SCHALTEN.md`; nach jedem Schritt
   anhalten und Ben entscheiden lassen.
 
 ## Befehle
@@ -91,9 +88,9 @@ Android-App (`android/`, gehört nicht ins Pi-Paket): in Android Studio öffnen.
 - Kleine lokale Modelle schreiben Zahlen als Wörter falsch → Ziffern schreiben lassen.
 - DuckDuckGo (`ddgs`) liefert zeitweise nichts → Fallback-Backends, SearXNG geplant.
 
-## Bens Installation des heutigen Assistenten (zur Orientierung, keine Geheimnisse)
+## Bens Geräte und Einstellungen (Stand des alten Assistenten, zur Orientierung, keine Geheimnisse)
 
-- Pi: `claude.heim.local` (192.168.1.20), Nutzer `ben`, Projekt in `~/wohnzimmer-assistent`, Raspberry Pi OS 64-bit.
+- Pi: `claude.heim.local` (192.168.1.20), Nutzer `ben`, Raspberry Pi OS 64-bit.
 - Mikro: Tascam DR-05X (ALSA `Series`, ohne AEC → Halbduplex). Ausgabe: Jabra Evolve 65 (USB, `J65`);
   Bluetooth-Box Anker Soundcore Boom 2. Audio über **PipeWire** (`audio.system: pipewire`).
 - Gehirn: `gehirn: lokal` → Basalt `http://192.168.1.100:8080/v1`, Modell `Qwen4-35B-NVFP4`,

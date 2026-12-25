@@ -238,7 +238,7 @@ private data class Erkannt(val text: String = "")
 
 /**
  * Schnittstelle zum Webinterface auf dem Pi (`/api/app/…`, siehe docs/WEBINTERFACE.md).
- * [adresse] z. B. „http://192.168.1.20:8180“, [schluessel] der Zugangsschlüssel aus dem Koppeln.
+ * [adresse] z. B. „http://192.168.1.20“, [schluessel] der Zugangsschlüssel aus dem Koppeln.
  */
 class Api(
     private val adresse: String,

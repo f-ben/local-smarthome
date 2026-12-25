@@ -23,14 +23,14 @@ in der App.
 ## Architektur
 
 ```
-Handy (App)  ──HTTP/JSON, Bearer-Token──►  Webinterface :8180  ──127.0.0.1──►  Steuer-Schnittstelle :8866
+Handy (App)  ──HTTP/JSON, Bearer-Token──►  Webinterface :80  ──127.0.0.1──►  Steuer-Schnittstelle :8866
                                            (assistent/web/server.py)          (assistent/steuerung.py)
                                                                                  ├─ Gehirn.fragen()  (eigener Verlauf „app“)
                                                                                  ├─ Einkaufsliste (HaListe/LokaleListe)
                                                                                  └─ Stimme.sagen()   (wenn „im Wohnzimmer antworten“)
 ```
 
-- Die App spricht **nur mit dem Webinterface** (Port 8180). Das hat schon Anmeldung, Sperre nach Fehlversuchen
+- Die App spricht **nur mit dem Webinterface** (Port 80). Das hat schon Anmeldung, Sperre nach Fehlversuchen
   und die Verbindung zur Steuer-Schnittstelle. Der Assistent selbst bleibt auf `127.0.0.1`.
 - **Unterwegs** (Einkaufsliste im Laden): Der Pi ist bewusst nicht aus dem Internet erreichbar (siehe
   [SICHERHEIT.md](SICHERHEIT.md)). Lösung: Bens vorhandener **WireGuard-Tunnel** ins Heimnetz, **keine

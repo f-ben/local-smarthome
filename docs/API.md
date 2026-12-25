@@ -5,8 +5,8 @@ Ebenen:
 
 | Ebene | Adresse | Anmeldung | Wofür |
 |---|---|---|---|
-| [App-Schnittstelle](#app-schnittstelle-apiapp) | `http://<pi>:8180/api/app/…` | Zugangsschlüssel | Fragen stellen, Status, Einkaufsliste – **für eigene Skripte die richtige Wahl** |
-| [Verwaltung](#verwaltung-api) | `http://<pi>:8180/api/…` | Passwort + Cookie | alles, was das Webinterface kann |
+| [App-Schnittstelle](#app-schnittstelle-apiapp) | `http://<pi>/api/app/…` | Zugangsschlüssel | Fragen stellen, Status, Einkaufsliste – **für eigene Skripte die richtige Wahl** |
+| [Verwaltung](#verwaltung-api) | `http://<pi>/api/…` | Passwort + Cookie | alles, was das Webinterface kann |
 | [Steuer-Schnittstelle](#steuer-schnittstelle-nur-auf-dem-pi) | `http://127.0.0.1:8866/…` | keine | intern, nur auf dem Pi selbst erreichbar |
 
 Die ersten beiden gehören zum Webinterface ([WEBINTERFACE.md](WEBINTERFACE.md)) und brauchen den Dienst
@@ -192,7 +192,7 @@ Fehler kommen als `{"fehler": "…"}` mit passendem Statuscode:
 ### Beispiel: PowerShell
 
 ```powershell
-$pi = "http://claude.heim.local:8180"
+$pi = "http://claude.heim.local"
 $antwort = Invoke-RestMethod -Method Post -Uri "$pi/api/app/koppeln" -Headers @{"X-Assistent"="1"} -ContentType "application/json; charset=utf-8" -Body '{"code":"123456","name":"Skript"}'
 $kopf = @{"X-Assistent"="1"; "Authorization"="Bearer $($antwort.token)"}
 Invoke-RestMethod -Method Post -Uri "$pi/api/app/fragen" -Headers $kopf -ContentType "application/json; charset=utf-8" -Body '{"text":"Mach das Licht in der Küche an","laut":false}'
@@ -210,13 +210,13 @@ Log zur Fehlersuche (letzte 500 Zeilen, nur Warnungen):
 ### Beispiel: curl
 
 ```bash
-curl -H 'X-Assistent: 1' -d '{"code":"123456","name":"Skript"}' http://claude.heim.local:8180/api/app/koppeln
+curl -H 'X-Assistent: 1' -d '{"code":"123456","name":"Skript"}' http://claude.heim.local/api/app/koppeln
 
 curl -N -H 'X-Assistent: 1' -H 'Authorization: Bearer DEIN_TOKEN' \
-  -d '{"text":"Wie wird das Wetter morgen?","laut":false}' http://claude.heim.local:8180/api/app/fragen
+  -d '{"text":"Wie wird das Wetter morgen?","laut":false}' http://claude.heim.local/api/app/fragen
 
 # Log mitlesen, solange der Befehl läuft (Strg+C beendet)
-curl -N -H 'Authorization: Bearer DEIN_TOKEN' 'http://claude.heim.local:8180/api/app/logs/live?suche=Groq'
+curl -N -H 'Authorization: Bearer DEIN_TOKEN' 'http://claude.heim.local/api/app/logs/live?suche=Groq'
 ```
 
 ## Verwaltung (`/api/…`)

@@ -13,7 +13,7 @@ du dort **oder auf einem anderen Server** laufen lassen, zwei bringst du selbst 
 | Teil | Wofür | Skript | Dienst | Port |
 |---|---|---|---|---|
 | Assistent | hört zu, versteht, schaltet, antwortet; Piper als Stimme | `install.sh` | `local-smarthome` | intern 8866 |
-| Webinterface | Einstellungen, Logs, Updates, Zugang für die Handy-App | `web_einrichten.sh` | `local-smarthome-web` | 8180 |
+| Webinterface | Einstellungen, Logs, Updates, Zugang für die Handy-App | `web_einrichten.sh` | `local-smarthome-web` | 80 |
 | Ton und Bluetooth | Bluetooth-Boxen, Handy als Musikquelle | `pipewire_einrichten.sh` | PipeWire, `bt-agent` | – |
 | Musik | spielt Musik vom NAS und Internetradio | `musik_einrichten.sh` | keiner, der Assistent spielt sie ab | – |
 
@@ -131,7 +131,7 @@ ihre Ports nicht ins Internet frei.
 
 ## 5. Einstellen und starten
 
-Im Browser `http://<hostname>.local:8180` öffnen, anmelden und eintragen:
+Im Browser `http://<hostname>.local` öffnen, anmelden und eintragen:
 
 - **KI-Modell:** Einstellungen → KI-Agent
 - **Home Assistant:** System → `config.yaml` (`homeassistant.url`) und Schlüssel (`HA_TOKEN`)
@@ -180,6 +180,8 @@ Alle Einstellungen: [KONFIGURATION.md](KONFIGURATION.md).
 - **Webinterface → System → Update einspielen**: die neue `local-smarthome.zip` hochladen. Geschützt bleiben
   `config.yaml`, `.env`, `systemprompt.txt`, `systemprompt_klein.txt`, `daten/`, `stimmen/`, `modelle/`, `.venv/`, `.git/`. Ändert sich
   `requirements.txt`, wird `pip install` ausgeführt. Danach starten beide Dienste neu.
+- Bringt das Update eine neue Dienstdatei mit (z. B. beim Wechsel von Port 8180 auf 80), einmal `./web_einrichten.sh`
+  ausführen. Bis dahin läuft das Webinterface auf Port 8080.
 - Oder per `scp` + `unzip -o` wie oben, dann `sudo systemctl restart local-smarthome local-smarthome-web`.
 - Beides aktualisiert nur Assistent und Webinterface. Spracherkennung, Sprachausgabe und Websuche bringst du auf den neuen
   Stand, indem du `bash oneclickinstall.sh --nur …` auf dem jeweiligen Rechner mit dem neuen Paket noch einmal ausführst.
@@ -222,7 +224,7 @@ Das Skript kann jederzeit erneut laufen.
 
 Installiert NetworkManager-Werkzeuge, legt eine eng begrenzte sudo-Regel an (nur Dienst starten/stoppen,
 Neustart, nmcli, Logs), fragt das Passwort ab (mind. 7 Zeichen) und startet den Dienst `local-smarthome-web`.
-Danach: `http://<hostname>.local:8180`. Details: [WEBINTERFACE.md](WEBINTERFACE.md).
+Danach: `http://<hostname>.local`. Details: [WEBINTERFACE.md](WEBINTERFACE.md).
 
 ### pipewire_einrichten.sh
 

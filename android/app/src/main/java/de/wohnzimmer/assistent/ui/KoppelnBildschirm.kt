@@ -73,7 +73,7 @@ fun KoppelnBildschirm(modell: AppModell) {
             }
             OutlinedTextField(
                 value = z.adresse, onValueChange = { modell.koppelnAendern(adresse = it) },
-                label = { Text("Adresse des Pi") }, placeholder = { Text("http://192.168.1.20:8180") },
+                label = { Text("Adresse des Pi") }, placeholder = { Text("http://192.168.1.20") },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             )

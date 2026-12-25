@@ -103,7 +103,7 @@ def test_installiert_alles_und_traegt_adressen_ein(pi):
     assert (c["stt"]["anbieter"], c["stt"]["server_url"]) == ("server", "http://127.0.0.1:8190/v1")
     assert (c["tts"]["engine"], c["tts"]["server_url"]) == ("server", "http://127.0.0.1:8191/v1")
     assert c["websuche"]["searxng_url"] == "http://127.0.0.1:8988"
-    assert "http://192.168.1.50:8180" in text and "Passwort:" in text
+    assert "http://192.168.1.50\n" in text and "Passwort:" in text
     assert (pi.ordner / "daten" / "web_passwort").exists()
 
 
@@ -302,7 +302,7 @@ def test_adressen_eintragen_behaelt_kommentare(tmp_path):
 def test_doku_nennt_jeden_dienst_und_jedes_skript():
     doku = (WURZEL / "docs/INSTALLATION.md").read_text(encoding="utf-8")
     for begriff in (*SKRIPTE, "oneclickinstall.sh", "local-smarthome-web", "local-smarthome-spracherkennung",
-                    "local-smarthome-sprachausgabe", "local-smarthome-searxng", "bt-agent", "8180", "8190", "8191", "8988",
+                    "local-smarthome-sprachausgabe", "local-smarthome-searxng", "bt-agent", "| 80 |", "8190", "8191", "8988",
                     "--nur spracherkennung"):
         assert begriff in doku, begriff
 

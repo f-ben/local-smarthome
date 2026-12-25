@@ -145,7 +145,7 @@ Pi selbst um. Das Modell soll Zahlen deshalb als **Ziffern** schreiben (steht so
 | `bluetooth.name` | local-smarthome | so erscheint es am Handy |
 | `bluetooth.kopplung_s` | 120 | so lange sichtbar nach „Bluetooth koppeln“ |
 | `bluetooth.musik_pausieren` | true | Handy-Musik pausiert, solange er zuhört/spricht |
-| `web.port` | 8180 | Webinterface |
+| `web.port` | 80 | Webinterface. Geht ein Port unter 1024 nicht (belegt oder kein Recht), läuft es auf 8080, der Grund steht im Log |
 | `web.hotspot`, `hotspot_nach_s` | true, 180 | ohne WLAN eigenes WLAN zum Einrichten öffnen |
 | `web.hotspot_ssid`, `hotspot_passwort` | Local-Smarthome-Einrichtung / … | **Passwort ändern** (mind. 8 Zeichen, WPA) |
 | `steuerung.port` | 8866 | interne Schnittstelle Assistent ↔ Webinterface, nur 127.0.0.1 |
@@ -186,7 +186,7 @@ Android-App, siehe [ANDROID_APP.md](ANDROID_APP.md). Koppeln im Webinterface unt
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `adresse` | leer | Adresse, die beim Koppeln an die App geht. Leer = die, über die das Webinterface geöffnet wurde (z. B. `http://192.168.1.20:8180`). Setzen, wenn die App den Pi unter einer anderen Adresse erreicht |
+| `adresse` | leer | Adresse, die beim Koppeln an die App geht. Leer = die, über die das Webinterface geöffnet wurde (z. B. `http://192.168.1.20`). Setzen, wenn die App den Pi unter einer anderen Adresse erreicht |
 | `anhaenge_bilder` | `true` | Anhänge der App und gefundene Bilder, mit denen noch etwas zu tun ist: Bilder gehen als Bild ans Modell – es muss Bilder verstehen (Claude ja; beim lokalen Modell nur mit Bildunterstützung). `false`: das Modell erfährt nur, dass ein Bild dabei war. Textdateien, PDF (braucht `pypdf`), Word (`.docx`) und Excel (`.xlsx`) werden immer als Text gelesen |
 | `befehle` | Wetter morgen, Wäsche jetzt?, Timer 10 Minuten, Licht Wohnzimmer, Gute Nacht | Schnellbefehle als Liste `{titel, satz, symbol, entity}`; `satz` wird beim Antippen an den Assistenten geschickt – als Kachel markiert, die KI stellt dann keine Rückfragen. Mit `entity: light.…`/`switch.…` (statt `satz`) schaltet die Kachel direkt um: an → aus, aus → an ohne Helligkeit (Hue/HA nimmt die zuletzt eingestellte), die Kachel zeigt den Zustand („an · 60 %“). Ohne `entity` schickt „Licht Wohnzimmer“ einen Umschalt-Satz an die KI. `symbol`: `licht`, `mond`, `timer`, `wetter`, `sonne`, `musik`, `einkauf`. Eine eigene Liste ersetzt die Standardliste ganz, `befehle: []` = keine. Am bequemsten im Webinterface unter **Schnellzugriff** bearbeiten (ohne Neustart) |
 

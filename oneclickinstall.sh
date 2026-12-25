@@ -60,7 +60,7 @@ AUF DEM GERÄT MIT MIKROFON UND LAUTSPRECHER (nicht auslagerbar)
 
   Assistent        hört zu, versteht, schaltet, antwortet; Piper als Stimme
                    install.sh · Dienst local-smarthome · $(zustand local-smarthome)
-  Webinterface     Einstellungen, Logs, Updates, Zugang für die Handy-App (Port 8180)
+  Webinterface     Einstellungen, Logs, Updates, Zugang für die Handy-App (Port 80)
                    web_einrichten.sh · Dienst local-smarthome-web · $(zustand local-smarthome-web)
   Ton, Bluetooth   Bluetooth-Boxen, Handy als Musikquelle
                    pipewire_einrichten.sh · PipeWire und Dienst bt-agent · $(zustand bt-agent)
@@ -366,7 +366,8 @@ fi
 printf '\033[1;32m======================================================================\033[0m\n\n'
 
 if [ "$GERAET" = ja ]; then
-  WEBPORT="$("$PY" -c "from assistent.config import laden; print(laden()['web']['port'])" 2>/dev/null || echo 8180)"
+  WEBPORT="$("$PY" -c "from assistent.config import laden; print(laden()['web']['port'])" 2>/dev/null || echo 80)"
+  [ "$WEBPORT" = 80 ] && WEBPORT="" || WEBPORT=":$WEBPORT"   # 80 ist der Standard im Browser
   # Dienst kurz prüfen, damit die Adresse nicht ins Leere führt
   LAEUFT="nein"
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -374,8 +375,8 @@ if [ "$GERAET" = ja ]; then
     sleep 1
   done
   [ "$LAEUFT" = "ja" ] || warnung "Der Dienst local-smarthome-web läuft nicht – Log: journalctl -u local-smarthome-web -e"
-  printf '  Webinterface:   \033[1;37mhttp://%s.local:%s\033[0m\n' "$(hostname)" "$WEBPORT"
-  [ -z "$IP" ] || printf '  oder:           \033[1;37mhttp://%s:%s\033[0m\n' "$IP" "$WEBPORT"
+  printf '  Webinterface:   \033[1;37mhttp://%s.local%s\033[0m\n' "$(hostname)" "$WEBPORT"
+  [ -z "$IP" ] || printf '  oder:           \033[1;37mhttp://%s%s\033[0m\n' "$IP" "$WEBPORT"
   if [ -n "$NEUES_PASSWORT" ]; then
     printf '  Passwort:       \033[1;37m%s\033[0m\n' "$NEUES_PASSWORT"
     echo "                  (wird nur jetzt angezeigt – bitte notieren; ändern: $PY -m assistent.web --passwort)"

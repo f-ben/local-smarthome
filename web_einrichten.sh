@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Richtet das Webinterface ein: Rechte für Neustart/WLAN/Logs, Dienst, Passwort.
-# Danach im Browser: http://<name-des-pi>.local:8180
+# Danach im Browser: http://<name-des-pi>.local
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 NUTZER="$(id -un)"
@@ -38,5 +38,6 @@ sudo systemctl restart local-smarthome-web
 
 PORT=$(.venv/bin/python -c "from assistent.config import laden; print(laden()['web']['port'])")
 echo
-echo "Fertig:  http://$(hostname).local:$PORT"
+[ "$PORT" = 80 ] && PORT="" || PORT=":$PORT"   # 80 ist der Standard im Browser
+echo "Fertig:  http://$(hostname).local$PORT"
 echo "Ohne WLAN öffnet der Pi nach ein paar Minuten den Hotspot – Passwort steht in config.yaml unter web: hotspot_passwort."

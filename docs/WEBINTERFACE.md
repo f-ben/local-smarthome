@@ -1,6 +1,8 @@
 # Webinterface
 
-Einrichten: `./web_einrichten.sh` → `http://<hostname>.local:8180` (Port: `web.port`).
+Einrichten: `./web_einrichten.sh` → `http://<hostname>.local` (Port 80, änderbar mit `web.port`).
+Das Recht für Port 80 gibt die Dienstdatei, der Dienst läuft ohne root. Geht Port 80 nicht (belegt oder noch die alte
+Dienstdatei), läuft das Webinterface auf Port 8080, der Grund steht in `journalctl -u local-smarthome-web`.
 Eigener Dienst `local-smarthome-web` – läuft weiter, auch wenn der Assistent gestoppt ist oder abstürzt.
 Nur Python-Standardbibliothek (kein Flask), damit es auf dem 1-GB-Pi klein bleibt.
 
@@ -118,7 +120,7 @@ Wie `unzip -o`, aber geschützt: `config.yaml`, `.env`, `systemprompt.txt`, `sys
 ## Notfall-Hotspot
 
 Hat der Pi `web.hotspot_nach_s` (180 s) lang kein WLAN, öffnet er das WLAN `web.hotspot_ssid` mit
-`web.hotspot_passwort`. Mit dem Handy verbinden → `http://10.42.0.1:8180` → WLAN einrichten. Hängt niemand
+`web.hotspot_passwort`. Mit dem Handy verbinden → `http://10.42.0.1` → WLAN einrichten. Hängt niemand
 am Hotspot, prüft der Pi alle 10 Minuten, ob das normale WLAN wieder da ist, und schaltet den Hotspot dann ab.
 **Das Standard-Passwort ändern.**
 
