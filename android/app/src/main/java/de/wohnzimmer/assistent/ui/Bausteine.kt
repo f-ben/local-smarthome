@@ -109,6 +109,15 @@ fun OfflineBalken(verbindet: Boolean, onTipp: () -> Unit) {
     }
 }
 
+/** Heller runder Knopf auf dunklem Grund: über Bildern und Videos im Vollbild. */
+@Composable
+fun KnopfAufBild(@DrawableRes symbol: Int, beschreibung: String, onKlick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onKlick),
+        contentAlignment = Alignment.Center) {
+        Icon(painterResource(symbol), beschreibung, Modifier.size(19.dp), tint = Color.White)
+    }
+}
+
 /** Rötliche Hinweiskarte für den Offline-Modus, optional mit Knopf. */
 @Composable
 fun OfflineKarte(titel: String?, text: String, knopf: String? = null, knopfKlein: String? = null, onKnopf: () -> Unit = {}) {

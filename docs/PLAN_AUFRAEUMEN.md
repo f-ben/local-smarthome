@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 6 sind umgesetzt**, die Schritte 7 und 8 sind offen.
+Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 7 sind umgesetzt**, Schritt 8 ist offen.
 
 ## Kurzfassung
 
@@ -33,7 +33,7 @@ Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 6 sind umgesetz
 | 4 | ✓ Webinterface: `web/server.py`, `web/modelle.py`, `seite.html` | mittel |
 | 5 | ✓ Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
 | 6 | ✓ Gehirn, Werkzeuge, Schalten | mittel |
-| 7 | Handy-App | mittel, eigene Tests mit Gradle |
+| 7 | ✓ Handy-App | mittel, eigene Tests mit Gradle |
 | 8 | Skripte, Hardware, Doku | klein |
 
 Die Tabellen sind nach Funktion geordnet. In Klammern steht bei jeder Nummer der Schritt.
@@ -124,6 +124,18 @@ Alle mit (6) markierten Änderungen sind umgesetzt.
 - **Gewollter Unterschied:** `kompakt` versteht auch „on“ und „off“ in Anführungszeichen.
 
 Nicht geprüft: das echte Haus und der Pi. Tests: 1570 in Python bestehen, einer wird wie bisher übersprungen.
+
+### Ergebnis von Schritt 7 (26.12.2026)
+
+Alle mit (7) markierten Änderungen sind umgesetzt, vier davon anders als zuerst geplant (8.2, 8.7, 8.11, 8.13). Dazu kamen fünf weitere
+ausgeschriebene Klassennamen und vertauschte Kommentare in `Api.kt`.
+
+- **Zuerst Tests:** `SchnittstelleTest.kt` hielt am alten Code jede Anfrage an den Pi fest, samt Antwort, Fehlern und Abbrechen.
+- **Alt gegen neu im Emulator** (nachgebauter Pi am PC): Die alte und die fertige verkleinerte App wurden gleich durchgeklickt: Liste,
+  Befehle, Einstellungen, Unterhaltung, Musik und die drei Widgets. Texte und Anfragen sind gleich, es gab keine Abstürze.
+- **Gewollter Unterschied:** „Verbindung testen“ zeigt auch „spricht gerade“.
+
+Nicht geprüft: ein echtes Handy, WireGuard und die Spracheingabe. Tests: 141 in der App bestehen.
 
 ---
 
@@ -397,18 +409,18 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
-| 8.1 (7) | `hinzufuegen`, `abhaken`, `loeschen`: starten, Sperre, `api.einkaufAendern(…)`, Zwischenspeicher, Widget, `catch` | `einkaufSenden({ it.einkaufAendern(…) }, erfolg = …, offline = …, fehler = …)` | Dreimal derselbe Ablauf. Die drei verschiedenen Reaktionen auf Fehler bleiben als Übergabe. |
-| 8.2 (7) | `befehlAusfuehren`: eigene Auswertung mit `when (e) { is FrageEreignis.Stueck -> …` | `KachelAusfuehrung.ausfuehren(api, b, …)` | Das gibt es schon für das Widget, mit denselben Zeilen. Der Zweig für Geräte bleibt hier, er aktualisiert auch die Statuskarte. |
+| 8.1 (7) | `hinzufuegen`, `abhaken`, `loeschen`: starten, Sperre, `api.einkaufAendern(…)`, Zwischenspeicher, Widget, `catch` | `einkaufSenden(senden = { api.einkaufAendern(…) }, erfolg = …, offline = …, fehler = …)` | Dreimal derselbe Ablauf. Die drei verschiedenen Reaktionen auf Fehler bleiben als Übergabe. |
+| 8.2 (7) | `befehlAusfuehren` und `umschalten`: eigene Auswertung mit `when (e) { is FrageEreignis.Stueck -> …` | `KachelAusfuehrung.ausfuehren(api, b, …)` | Das gibt es schon für das Widget, mit denselben Zeilen, auch für direkt geschaltete Geräte. Den neuen Zustand für die Kacheln liefert `Ergebnis.geraet`. |
 | 8.3 (7) | Dreimal `java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())` | `BefehleLogik.uhrzeit()` | Eine vierte Kopie steht in `SchnellzugriffWidget.kt`. |
-| 8.4 (7) | `private fun zustandText(z: String, spricht: Boolean)` | `BefehleLogik.zustandText(s.assistent)` | Dieselbe Übersetzung gibt es schon. **Achtung:** „Verbindung testen“ zeigt dann auch „spricht gerade“ an. |
+| 8.4 (7) | `private fun zustandText(z: String, spricht: Boolean)` | `BefehleLogik.zustandText(it)` | Dieselbe Übersetzung gibt es schon. **Achtung:** „Verbindung testen“ zeigt dann auch „spricht gerade“ an. |
 | 8.5 (7) | Dreimal `de.wohnzimmer.assistent.widget.SchnellzugriffWidget.aktualisieren(…)` | normaler `import` | Lesbarer. |
 
 ### `daten/Api.kt`
 
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
-| 8.6 (7) | `fragen` und `sprechen`: `callbackFlow`, `launch(Dispatchers.IO)`, `catch (e: ApiFehler)`, `catch (e: IOException)`, `awaitClose` | `private fun <T> strom(anfrage, lesenS, lesen): Flow<T>` | Gleicher Rahmen, nur das Lesen ist verschieden. **Achtung:** Abbrechen und die Unterscheidung „schon gesendet“ müssen erhalten bleiben, dafür gibt es Tests in `ApiTest.kt`. |
-| 8.7 (7) | 17-mal `json.decodeFromString(X.serializer(), get(…))` | `private suspend inline fun <reified T> holen(pfad: String): T` und `senden(pfad, daten)` | Weniger Klammern, gleiche Wirkung. |
+| 8.6 (7) | `fragen` und `sprechen`: `callbackFlow`, `launch(Dispatchers.IO)`, `catch (e: ApiFehler)`, `catch (e: IOException)`, `awaitClose` | `private fun <A, T> strom(pfad, art, daten, lesenS, schreibenS, lesen): Flow<T>` | Gleicher Rahmen, nur das Lesen ist verschieden. **Achtung:** Abbrechen und die Unterscheidung „schon gesendet“ müssen erhalten bleiben, dafür gibt es Tests in `ApiTest.kt`. |
+| 8.7 (7) | 17-mal `json.decodeFromString(X.serializer(), get(…))` | `holen(pfad, X.serializer())` und `senden(pfad, A.serializer(), daten, X.serializer())` | Weniger Klammern, gleiche Wirkung. Anders als zuerst geplant bleiben die Serializer ausgeschrieben: So hängt nichts davon ab, was R8 in der fertigen App weglässt. |
 | 8.8 (2) | `@SerialName("letzte_frage") val letzteFrage` | entfällt | Wird nie gelesen. Unbekannte Felder vom Pi werden schon übergangen (`ignoreUnknownKeys`). |
 
 `einkauf()` und die Felder `hinzugefuegt` und `geloescht` benutzen nur die Tests. Sie bleiben, sie prüfen die Schnittstelle.
@@ -418,12 +430,12 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 | Nr. | Datei | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|---|
 | 8.9 (2) | `daten/Speicher.kt` | `suspend fun einkaufCache()` | entfällt | Nie aufgerufen, die App nutzt `einkaufCacheGanz()`. |
-| 8.10 (7) | `daten/Speicher.kt` | Mehrmals `try { Api.json.decodeFromString(…) } catch (e: Exception) { emptyList() }` | `lesen(p[K.X], Y.serializer())?.artikel ?: emptyList()` | Eine Funktion für „gespeichertes JSON lesen, sonst leer“. |
-| 8.11 (7) | `daten/Musik.kt` | Mehrmals `catch (e: CancellationException) { throw e } catch (e: ApiFehler) { … }` | `versuchen({ … }) { fehler -> … }` | Abbrechen wird dann an einer Stelle richtig weitergereicht. |
+| 8.10 (7) | `daten/Speicher.kt` | Mehrmals `try { Api.json.decodeFromString(…) } catch (e: Exception) { emptyList() }` | `jsonOderNull(p[K.X], Y.serializer())?.artikel ?: emptyList()` | Eine Funktion für „gespeichertes JSON lesen, sonst leer“. |
+| 8.11 (7) | `daten/Musik.kt` | Siebenmal `catch (e: CancellationException) { throw e }` vor `catch (e: ApiFehler) { … }` | entfällt | Ohne Wirkung: Abbrechen ist kein `ApiFehler` und wird von selbst weitergereicht. Eine eigene Funktion braucht es deshalb nicht. |
 | 8.12 (2) | `ui/Thema.kt` | `Gruen`, `GruenHell`, `Bernstein`, `Papier`, `Papier2`, `Linie`, `Tinte`, `Tinte2`, `Tinte3` | entfallen | Unbenutzt. `BernsteinHell` und `Offline` bleiben. |
-| 8.13 (7) | `ui/Bilder.kt`, `ui/Videos.kt` | `RunderKnopf` = `Knopf`, `oeffnen` = `extern` | je einmal, in `ui/Bausteine.kt` und `ui/Links.kt` | Wörtlich gleich bis auf den Namen. |
+| 8.13 (7) | `ui/Bilder.kt`, `ui/Videos.kt` | `RunderKnopf` = `Knopf`, `oeffnen` = `extern` | `KnopfAufBild` in `ui/Bausteine.kt`, `imBrowserOeffnen` in `ui/Links.kt` | Wörtlich gleich bis auf den Namen. Neue Namen, weil `ui/MusikBildschirm.kt` einen anderen `RunderKnopf` hat. |
 | 8.14 (7) | `widget/EinkaufWidget.kt`, `widget/SchnellzugriffWidget.kt` | `PAPIER`, `WEISS`, `TINTE`, `TINTE2`, `ROT` doppelt | `widget/WidgetFarben.kt` | Gleiche Farbwerte. |
-| 8.15 (7) | `ui/BefehleBildschirm.kt`, `widget/SchnellzugriffWidget.kt` | Zuordnung `"licht" to R.drawable.ic_licht, …` doppelt | eine gemeinsame Liste | Ein neues Symbol muss sonst an zwei Stellen eingetragen werden. |
+| 8.15 (7) | `ui/BefehleBildschirm.kt`, `widget/SchnellzugriffWidget.kt` | Zuordnung `"licht" to R.drawable.ic_licht, …` doppelt | `SYMBOLE` und `befehlSymbol` in `ui/Symbole.kt` | Ein neues Symbol muss sonst an zwei Stellen eingetragen werden. |
 | 8.16 (2) | `ui/Anhaenge.kt` | Importe `getValue`, `setValue`, `mutableStateOf`, `remember`, `LocalContext` | entfallen | Unbenutzt. |
 | 8.17 (2) | `ui/Hauptbildschirm.kt` | Importe `Arrangement`, `Alignment`, `TextAlign`, `dp` | entfallen | Unbenutzt. |
 | 8.18 (2) | `ui/MusikBildschirm.kt`, `ui/UnterhaltungBildschirm.kt` | Importe `widthIn` bzw. `Switch`, `SwitchDefaults` | entfallen | Unbenutzt. |

@@ -1,8 +1,8 @@
 package de.wohnzimmer.assistent.daten
 
 /**
- * Eine Kachel ausführen – für die Schnellzugriff-Widgets (im Hintergrund, ohne App): Gerät direkt umschalten oder den
- * Satz als Kachel-Frage an den Pi (die KI stellt dann keine Rückfragen). ApiFehler gehen an den Aufrufer.
+ * Eine Kachel ausführen – in der App und in den Schnellzugriff-Widgets (im Hintergrund, ohne App): Gerät direkt umschalten
+ * oder den Satz als Kachel-Frage an den Pi (die KI stellt dann keine Rückfragen). ApiFehler gehen an den Aufrufer.
  */
 object KachelAusfuehrung {
     data class Ergebnis(val text: String, val fehler: Boolean, val geraet: GeraetZustand? = null)
@@ -23,7 +23,7 @@ object KachelAusfuehrung {
                 is FrageEreignis.Stueck -> text += e.text
                 is FrageEreignis.Fertig -> text = e.antwort.ifBlank { text }
                 is FrageEreignis.Fehler -> { text = e.meldung; fehler = true }
-                is FrageEreignis.Bilder, is FrageEreignis.Videos -> Unit
+                is FrageEreignis.Bilder, is FrageEreignis.Videos -> Unit   // Kacheln zeigen nur den Text
                 is FrageEreignis.Timer -> timer(e)
             }
         }

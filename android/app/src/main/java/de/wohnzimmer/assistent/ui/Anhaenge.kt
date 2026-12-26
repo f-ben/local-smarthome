@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import de.wohnzimmer.assistent.R
 import de.wohnzimmer.assistent.daten.Anhang
+import de.wohnzimmer.assistent.daten.AnhangLogik
 import de.wohnzimmer.assistent.daten.AnhangSpeicher
 import de.wohnzimmer.assistent.daten.Bild
 
@@ -150,7 +151,7 @@ fun anhangBilder(anhaenge: List<Anhang>, speicher: AnhangSpeicher): List<Bild> =
 /** Eine Datei mit der passenden App öffnen („Öffnen mit …“). Gibt false zurück, wenn es keine solche App gibt. */
 fun anhangOeffnen(context: Context, speicher: AnhangSpeicher, a: Anhang): Boolean {
     val typ = a.typ.takeIf { it.isNotBlank() && it != "application/octet-stream" }
-        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(de.wohnzimmer.assistent.daten.AnhangLogik.endung(a.name)) ?: "*/*"
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(AnhangLogik.endung(a.name)) ?: "*/*"
     val absicht = Intent(Intent.ACTION_VIEW).setDataAndType(speicher.uri(a), typ)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     return try {

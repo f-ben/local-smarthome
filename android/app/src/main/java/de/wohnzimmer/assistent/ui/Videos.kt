@@ -1,10 +1,7 @@
 package de.wohnzimmer.assistent.ui
 
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
@@ -61,7 +58,7 @@ fun VideoKarten(videos: List<Video>, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var spielt by remember { mutableStateOf<Video?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        videos.forEach { v -> VideoKarte(v) { if (v.player != null) spielt = v else extern(context, v.url) } }
+        videos.forEach { v -> VideoKarte(v) { if (v.player != null) spielt = v else imBrowserOeffnen(context, v.url) } }
     }
     spielt?.let { VideoPlayer(it) { spielt = null } }
 }
@@ -109,10 +106,10 @@ private fun VideoPlayer(v: Video, onZu: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Knopf(R.drawable.ic_x, "Schließen", onZu)
+                    KnopfAufBild(R.drawable.ic_x, "Schließen", onZu)
                     Text(v.titel, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Knopf(R.drawable.ic_extern, "Im Browser öffnen") { extern(context, v.url) }
+                    KnopfAufBild(R.drawable.ic_extern, "Im Browser öffnen") { imBrowserOeffnen(context, v.url) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     AndroidView(
@@ -123,14 +120,6 @@ private fun VideoPlayer(v: Video, onZu: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Knopf(symbol: Int, beschreibung: String, onKlick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onKlick),
-        contentAlignment = Alignment.Center) {
-        Icon(painterResource(symbol), beschreibung, Modifier.size(19.dp), tint = Color.White)
     }
 }
 
@@ -157,7 +146,7 @@ private fun playerAnsicht(ctx: Context, player: String): FrameLayout {
         // Klicks aus dem Player hinaus („Auf YouTube ansehen“) öffnen Browser bzw. App statt dieses Fensters
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!request.isForMainFrame) return false
-            extern(ctx, request.url.toString())
+            imBrowserOeffnen(ctx, request.url.toString())
             return true
         }
     }
@@ -179,12 +168,4 @@ private fun playerAnsicht(ctx: Context, player: String): FrameLayout {
     // Als Herkunft gilt die App selbst (https://<Paketname>) – so empfiehlt es YouTube für WebViews
     web.loadDataWithBaseURL("https://${ctx.packageName}/", playerSeite(player), "text/html", "utf-8", null)
     return rahmen
-}
-
-private fun extern(context: Context, adresse: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(adresse)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: ActivityNotFoundException) {
-        // kein Browser – nichts zu tun
-    }
 }

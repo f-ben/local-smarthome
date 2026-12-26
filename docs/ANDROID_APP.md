@@ -173,7 +173,7 @@ Adresse und Code eintippen.
 
 **Bauen und installieren:** `android/` in Android Studio öffnen, Handy per USB (Entwickleroptionen → USB-Debugging)
 anschließen, ▶ drücken. Ohne Android Studio: `./gradlew assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`.
-Tests: `./gradlew testDebugUnitTest` (133 Tests, auch Offline-Logik und Verbindungswächter: API samt Streaming gegen einen nachgebauten Server, Kopplungslink, Listen- und Unterhaltungslogik, WAV, Sprachende, Vorlesen).
+Tests: `./gradlew testDebugUnitTest` (141 Tests, auch Offline-Logik und Verbindungswächter: API samt Streaming gegen einen nachgebauten Server, Kopplungslink, Listen- und Unterhaltungslogik, WAV, Sprachende, Vorlesen).
 
 Im Emulator geprüft (Android 17, gegen das echte Webinterface mit nachgebautem Assistenten auf dem PC, Adresse
 `http://10.0.2.2:…`): Erlaubnis-Abfrage, Koppeln per Link, Liste laden, schnelles Abhaken, Hinzufügen mit Komma,

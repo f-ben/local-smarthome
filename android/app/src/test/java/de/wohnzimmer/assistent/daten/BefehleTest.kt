@@ -70,4 +70,18 @@ class BefehleTest {
             eigene = listOf(Befehl("Flur", entity = "light.flur"), Befehl("Wetter", "Wie wird das Wetter?")))
         assertEquals(listOf("light.wohnzimmer", "light.flur"), z.kachelGeraete)
     }
+
+    @Test
+    fun uhrzeitImmerZweistellig() {
+        val zeit = java.util.Calendar.getInstance().apply { set(2026, 11, 26, 7, 5, 59) }.time
+        assertEquals("07:05", BefehleLogik.uhrzeit(zeit))
+    }
+
+    @Test
+    fun gespeichertesLesenUeberlebtFehlendesUndKaputtes() {
+        val art = BefehlListe.serializer()
+        assertEquals(listOf(licht), jsonOderNull(Api.json.encodeToString(art, BefehlListe(listOf(licht))), art)?.befehle)
+        assertEquals("unbekannte Felder stören nicht", BefehlListe(), jsonOderNull("""{"neu": 1}""", art))
+        for (roh in listOf(null, "", "kaputt", "[]", """{"befehle": [{"satz": "ohne Titel"}]}""")) assertNull(jsonOderNull(roh, art))
+    }
 }

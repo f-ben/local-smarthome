@@ -1,5 +1,7 @@
 package de.wohnzimmer.assistent.daten
 
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /** Was zuletzt per Kachel geschickt wurde – für die gestrichelte Karte unter den Kacheln. */
@@ -63,6 +65,9 @@ object BefehleLogik {
         z.zustand == "off" -> "aus"
         else -> "nicht erreichbar"
     }
+
+    /** „14:05“ */
+    fun uhrzeit(zeit: Date = Date()): String = SimpleDateFormat("HH:mm", DE).format(zeit)
 
     fun lautstaerke(p: Int?) = p?.let { "$it %" } ?: "–"
 

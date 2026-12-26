@@ -4,11 +4,13 @@ import de.wohnzimmer.assistent.sprache.PcmLeser
 import de.wohnzimmer.assistent.sprache.TonStueck
 import de.wohnzimmer.assistent.sprache.Wav
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -20,6 +22,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -245,67 +248,49 @@ class Api(
     private val client: OkHttpClient = STANDARD_CLIENT,
 ) {
     suspend fun koppeln(code: String, geraetename: String): KoppelAntwort =
-        post("/api/app/koppeln", json.encodeToString(KoppelAnfrage.serializer(), KoppelAnfrage(code, geraetename)))
-            .let { json.decodeFromString(KoppelAntwort.serializer(), it) }
+        senden("/api/app/koppeln", KoppelAnfrage.serializer(), KoppelAnfrage(code, geraetename), KoppelAntwort.serializer())
 
     /** [geraete]: Lichter/Schalter, deren Zustand die Kacheln zeigen. */
     suspend fun status(geraete: List<String> = emptyList()): Status {
         val liste = geraete.filter { it.isNotBlank() }
         val zusatz = if (liste.isEmpty()) ""
             else "?geraete=" + liste.joinToString(",") { java.net.URLEncoder.encode(it.trim(), "UTF-8") }
-        return json.decodeFromString(Status.serializer(), get("/api/app/status$zusatz"))
+        return holen("/api/app/status$zusatz", Status.serializer())
     }
 
-    suspend fun befehle(): List<Befehl> = json.decodeFromString(BefehlListe.serializer(), get("/api/app/befehle")).befehle
+    suspend fun befehle(): List<Befehl> = holen("/api/app/befehle", BefehlListe.serializer()).befehle
 
     suspend fun einkauf(): List<String> = einkaufGanz().artikel
 
     /** Offene und erledigte Einträge. */
-    suspend fun einkaufGanz(): EinkaufListe = json.decodeFromString(EinkaufListe.serializer(), get("/api/app/einkauf"))
+    suspend fun einkaufGanz(): EinkaufListe = holen("/api/app/einkauf", EinkaufListe.serializer())
 
     /** entfernen = abhaken (bleibt als erledigt stehen), loeschen = ganz aus der Liste. */
     suspend fun einkaufAendern(
         hinzufuegen: List<String> = emptyList(), entfernen: List<String> = emptyList(), loeschen: List<String> = emptyList(),
     ): EinkaufErgebnis =
-        post("/api/app/einkauf", json.encodeToString(EinkaufAnfrage.serializer(), EinkaufAnfrage(hinzufuegen, entfernen, loeschen)))
-            .let { json.decodeFromString(EinkaufErgebnis.serializer(), it) }
+        senden("/api/app/einkauf", EinkaufAnfrage.serializer(), EinkaufAnfrage(hinzufuegen, entfernen, loeschen), EinkaufErgebnis.serializer())
 
     /**
      * Frage an den Assistenten; die Antwort kommt Stück für Stück. Wer den Flow abbricht, trennt die Verbindung –
      * dann bricht auch der Pi die Antwort ab (wie „Stopp“). [laut]: zusätzlich im Wohnzimmer sprechen.
+     * [kachel]: von einer Schnellbefehl-Taste – der Pi sagt der KI dann, dass sie keine Rückfragen stellen darf.
+     * [handyTimer]: laufende Timer des Handys – dann kommen Timer als [FrageEreignis.Timer] zurück.
+     * [anhaenge]: Dateien zur Frage; der Pi liest sie und gibt sie dem Modell mit.
      */
-    /** [kachel]: von einer Schnellbefehl-Taste – der Pi sagt der KI dann, dass sie keine Rückfragen stellen darf. */
-    /** [handyTimer]: laufende Timer des Handys – dann kommen Timer als [FrageEreignis.Timer] zurück. */
-    /** [anhaenge]: Dateien zur Frage; der Pi liest sie und gibt sie dem Modell mit. */
     fun fragen(
         text: String, laut: Boolean, kachel: Boolean = false, handyTimer: List<TimerAnPi>? = null,
         anhaenge: List<AnhangDaten>? = null,
-    ): Flow<FrageEreignis> = callbackFlow {
-        val koerper = json.encodeToString(FrageAnfrage.serializer(), FrageAnfrage(text, laut, kachel, handyTimer, anhaenge?.takeIf { it.isNotEmpty() }))
-        val waechter = Sendewaechter()
-        val call = client.newBuilder().eventListener(waechter).readTimeout(FRAGE_TIMEOUT_S, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()   // Anhänge: bis 50 MB hochladen
-            .newCall(anfrage("/api/app/fragen").post(koerper.toRequestBody(JSON_TYP)).build())
-        launch(Dispatchers.IO) {
-            try {
-                call.execute().use { antwort ->
-                    if (!antwort.isSuccessful) {
-                        throw fehler(antwort.code, antwort.body?.string().orEmpty(), "/api/app/fragen")
-                    }
-                    val quelle = antwort.body!!.source()
-                    val leser = SseLeser()
-                    while (true) {
-                        val zeile = quelle.readUtf8Line() ?: break
-                        leser.zeile(zeile)?.let { send(it) }
-                    }
-                }
-                close()
-            } catch (e: ApiFehler) {
-                close(e)
-            } catch (e: IOException) {
-                close(if (call.isCanceled()) null else ApiFehler.NichtErreichbar(e.javaClass.simpleName, waechter.gesendet))
-            }
+    ): Flow<FrageEreignis> = strom(
+        "/api/app/fragen", FrageAnfrage.serializer(), FrageAnfrage(text, laut, kachel, handyTimer, anhaenge?.takeIf { it.isNotEmpty() }),
+        lesenS = FRAGE_TIMEOUT_S, schreibenS = 300,     // Anhänge: bis 50 MB hochladen
+    ) { antwort ->
+        val quelle = antwort.body!!.source()
+        val leser = SseLeser()
+        while (true) {
+            val zeile = quelle.readUtf8Line() ?: break
+            leser.zeile(zeile)?.let { send(it) }
         }
-        awaitClose { call.cancel() }
     }
 
     /** Spracheingabe „Remote“: WAV (16 kHz, mono, 16 bit) an den Pi, erkannt mit dem dort eingestellten Dienst. */
@@ -329,51 +314,34 @@ class Api(
         }
     }
 
-    /** „Neue Unterhaltung“: Der Pi vergisst den bisherigen Verlauf der App. */
     /** Licht/Schalter umschalten: an → aus, aus → an (ohne Helligkeit, also die zuletzt eingestellte). */
     suspend fun schalten(entity: String): GeraetZustand =
-        json.decodeFromString(GeraetZustand.serializer(),
-            post("/api/app/schalten", json.encodeToString(SchaltAnfrage.serializer(), SchaltAnfrage(entity))))
+        senden("/api/app/schalten", SchaltAnfrage.serializer(), SchaltAnfrage(entity), GeraetZustand.serializer())
 
     /** Lichter und Schalter aus Home Assistant – für die Auswahl beim Anlegen einer Kachel. */
-    suspend fun geraete(): List<HaGeraet> = json.decodeFromString(GeraeteListe.serializer(), get("/api/app/geraete")).geraete
+    suspend fun geraete(): List<HaGeraet> = holen("/api/app/geraete", GeraeteListe.serializer()).geraete
 
     /**
      * Sprachausgabe „Remote“: der Pi spricht [text] mit seiner Stimme und schickt den Ton in Stücken, sobald sie da sind.
      * Ein Pi mit älterem Paket schickt den ganzen Satz als WAV – dann kommt er hier in einem Stück an.
      */
-    fun sprechen(text: String): Flow<TonStueck> = callbackFlow {
-        val anfrage = anfrage("/api/app/sprechen")
-            .post(json.encodeToString(SprechAnfrage.serializer(), SprechAnfrage(text, strom = true)).toRequestBody(JSON_TYP)).build()
-        val waechter = Sendewaechter()
-        val call = client.newBuilder().eventListener(waechter).readTimeout(60, TimeUnit.SECONDS).build().newCall(anfrage)
-        launch(Dispatchers.IO) {
-            try {
-                call.execute().use { antwort ->
-                    if (!antwort.isSuccessful) throw fehler(antwort.code, antwort.body?.string().orEmpty(), "/api/app/sprechen")
-                    val koerper = antwort.body!!
-                    val rate = antwort.header("X-Sample-Rate")?.toIntOrNull()
-                    if (rate == null) {
-                        Wav.lesen(koerper.bytes())?.let { send(it) }
-                    } else {
-                        val leser = PcmLeser(rate)
-                        val puffer = ByteArray(16_384)
-                        val quelle = koerper.byteStream()
-                        while (true) {
-                            val n = quelle.read(puffer)     // liefert, was da ist, wartet nicht auf volle 16 KB
-                            if (n < 0) break
-                            leser.stueck(puffer, n)?.let { send(it) }
-                        }
-                    }
-                }
-                close()
-            } catch (e: ApiFehler) {
-                close(e)
-            } catch (e: IOException) {      // auch mitten im Satz, z. B. beim Wechsel von Mobilfunk auf WLAN
-                close(if (call.isCanceled()) null else ApiFehler.NichtErreichbar(e.javaClass.simpleName, waechter.gesendet))
+    fun sprechen(text: String): Flow<TonStueck> = strom(
+        "/api/app/sprechen", SprechAnfrage.serializer(), SprechAnfrage(text, strom = true), lesenS = 60,
+    ) { antwort ->
+        val koerper = antwort.body!!
+        val rate = antwort.header("X-Sample-Rate")?.toIntOrNull()
+        if (rate == null) {
+            Wav.lesen(koerper.bytes())?.let { send(it) }
+        } else {
+            val leser = PcmLeser(rate)
+            val puffer = ByteArray(16_384)
+            val quelle = koerper.byteStream()
+            while (true) {
+                val n = quelle.read(puffer)     // liefert, was da ist, wartet nicht auf volle 16 KB
+                if (n < 0) break
+                leser.stueck(puffer, n)?.let { send(it) }
             }
         }
-        awaitClose { call.cancel() }        // „Stopp“: der Pi hört auf zu rechnen
     }
 
     /**
@@ -385,56 +353,83 @@ class Api(
             "zeilen=" + zeilen.coerceIn(10, 5000),
             suche.trim().takeIf { it.isNotEmpty() }?.let { "suche=" + java.net.URLEncoder.encode(it, "UTF-8") },
         )
-        return json.decodeFromString(LogAntwort.serializer(), get("/api/app/logs?" + teile.joinToString("&"))).text
+        return holen("/api/app/logs?" + teile.joinToString("&"), LogAntwort.serializer()).text
     }
 
     /** Modelle des eingestellten Anbieters samt dem, was gerade läuft. Anbieter und Server stellt nur das Webinterface um. */
-    suspend fun kiModelle(): KiAuswahl = json.decodeFromString(KiAuswahl.serializer(), get("/api/app/sprachmodell"))
+    suspend fun kiModelle(): KiAuswahl = holen("/api/app/sprachmodell", KiAuswahl.serializer())
 
     /** Modell umstellen; der Assistent startet dann neu. Antwort: Hinweis des Pi für die Anzeige. */
     suspend fun kiModellSetzen(modell: String): String =
-        json.decodeFromString(Hinweis.serializer(),
-            post("/api/app/sprachmodell", json.encodeToString(KiAnfrage.serializer(), KiAnfrage(modell)))).hinweis
+        senden("/api/app/sprachmodell", KiAnfrage.serializer(), KiAnfrage(modell), Hinweis.serializer()).hinweis
 
+    /** „Neue Unterhaltung“: Der Pi vergisst den bisherigen Verlauf der App. */
     suspend fun vergessen() {
         post("/api/app/vergessen", "{}")
     }
 
     /** Musik vom NAS und Radio: was läuft, Lautstärke, Sammlung ({"eingerichtet": false}, wenn keine Musik eingerichtet ist). */
-    suspend fun musik(): MusikStatus = json.decodeFromString(MusikStatus.serializer(), get("/api/app/musik"))
+    suspend fun musik(): MusikStatus = holen("/api/app/musik", MusikStatus.serializer())
 
     /** Passende Künstler, Alben, Titel und Playlists aus der Sammlung. */
     suspend fun musikSuche(suche: String): MusikSuche =
-        json.decodeFromString(MusikSuche.serializer(),
-            get("/api/app/musik/suche?q=" + java.net.URLEncoder.encode(suche, "UTF-8").replace("+", "%20")))
+        holen("/api/app/musik/suche?q=" + java.net.URLEncoder.encode(suche, "UTF-8").replace("+", "%20"), MusikSuche.serializer())
 
     /**
      * Steuern oder etwas abspielen; die Antwort ist der neue Zustand samt kurzer Rückmeldung ([MusikStatus.text]).
      * Leere Felder fallen weg (Standardwerte werden nicht geschickt): der Pi erkennt am Vorhandenen, was gemeint ist.
      */
     suspend fun musikBefehl(befehl: MusikBefehl): MusikStatus =
-        json.decodeFromString(MusikStatus.serializer(),
-            post("/api/app/musik", json.encodeToString(MusikBefehl.serializer(), befehl)))
+        senden("/api/app/musik", MusikBefehl.serializer(), befehl, MusikStatus.serializer())
 
     /** Die Radiostationen (Name und Adresse) in der eingetragenen Reihenfolge – dieselbe Liste wie im Webinterface. */
     suspend fun radioSender(): List<RadioSender> =
-        json.decodeFromString(RadioListe.serializer(), get("/api/app/radio")).sender
+        holen("/api/app/radio", RadioListe.serializer()).sender
 
     /** Sender anlegen oder (mit [RadioSender.id]) ändern; Antwort: die neue Liste. */
     suspend fun radioSetzen(sender: RadioSender): List<RadioSender> =
-        json.decodeFromString(RadioListe.serializer(),
-            post("/api/app/radio", json.encodeToString(RadioSender.serializer(), sender))).sender
+        senden("/api/app/radio", RadioSender.serializer(), sender, RadioListe.serializer()).sender
 
     suspend fun radioLoeschen(id: String): List<RadioSender> =
-        json.decodeFromString(RadioListe.serializer(),
-            post("/api/app/radio", json.encodeToString(RadioLoeschen.serializer(), RadioLoeschen(id)))).sender
+        senden("/api/app/radio", RadioLoeschen.serializer(), RadioLoeschen(id), RadioListe.serializer()).sender
 
     // ------------------------------------------------------------ intern
 
-    private suspend fun get(pfad: String): String = ausfuehren(anfrage(pfad).get().build())
+    private suspend fun <T> holen(pfad: String, antwort: KSerializer<T>): T =
+        json.decodeFromString(antwort, ausfuehren(anfrage(pfad).get().build()))
+
+    private suspend fun <A, T> senden(pfad: String, art: KSerializer<A>, daten: A, antwort: KSerializer<T>): T =
+        json.decodeFromString(antwort, post(pfad, json.encodeToString(art, daten)))
 
     private suspend fun post(pfad: String, koerper: String): String =
         ausfuehren(anfrage(pfad).post(koerper.toRequestBody(JSON_TYP)).build())
+
+    /**
+     * Anfrage, deren Antwort in Stücken kommt; [lesen] schickt sie weiter. Jedes Sammeln ist eine neue Anfrage, Abbrechen
+     * trennt die Verbindung. [lesenS]/[schreibenS]: so viele Sekunden darf beim Lesen bzw. Hochladen Ruhe sein.
+     */
+    private fun <A, T> strom(
+        pfad: String, art: KSerializer<A>, daten: A, lesenS: Long, schreibenS: Long = SCHREIBEN_S,
+        lesen: suspend ProducerScope<T>.(Response) -> Unit,
+    ): Flow<T> = callbackFlow {
+        val waechter = Sendewaechter()
+        val call = client.newBuilder().eventListener(waechter).readTimeout(lesenS, TimeUnit.SECONDS).writeTimeout(schreibenS, TimeUnit.SECONDS).build()
+            .newCall(anfrage(pfad).post(json.encodeToString(art, daten).toRequestBody(JSON_TYP)).build())
+        launch(Dispatchers.IO) {
+            try {
+                call.execute().use { antwort ->
+                    if (!antwort.isSuccessful) throw fehler(antwort.code, antwort.body?.string().orEmpty(), pfad)
+                    lesen(antwort)
+                }
+                close()
+            } catch (e: ApiFehler) {
+                close(e)
+            } catch (e: IOException) {      // auch mittendrin, z. B. beim Wechsel von Mobilfunk auf WLAN
+                close(if (call.isCanceled()) null else ApiFehler.NichtErreichbar(e.javaClass.simpleName, waechter.gesendet))
+            }
+        }
+        awaitClose { call.cancel() }
+    }
 
     private fun anfrage(pfad: String): Request.Builder {
         val b = Request.Builder().url(adresse.trimEnd('/') + pfad).header("X-Assistent", "1")
@@ -476,13 +471,14 @@ class Api(
 
         /** So lange darf zwischen zwei Antwortstücken Ruhe sein (Werkzeuge, Websuche) – wie auf dem Pi. */
         private const val FRAGE_TIMEOUT_S = 300L
+        private const val SCHREIBEN_S = 20L
         val json = Json { ignoreUnknownKeys = true }
 
         /** 3 s für den Verbindungsaufbau: so lange gilt der Pi beim Öffnen der App als „erreichbar“ (Plan). */
         val STANDARD_CLIENT: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(3, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(SCHREIBEN_S, TimeUnit.SECONDS)
             .build()
     }
 }

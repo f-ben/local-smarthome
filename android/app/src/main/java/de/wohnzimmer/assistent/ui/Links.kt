@@ -1,5 +1,9 @@
 package de.wohnzimmer.assistent.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -10,6 +14,15 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import de.wohnzimmer.assistent.daten.EinkaufLogik
+
+/** Adresse mit dem Browser öffnen (oder der App, die dafür zuständig ist). */
+fun imBrowserOeffnen(context: Context, adresse: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(adresse)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        // kein Browser – nichts zu tun
+    }
+}
 
 /**
  * Text mit anklickbaren Links (öffnen den Browser) – für Einkaufsliste und Chat. Erkannt wird wie in

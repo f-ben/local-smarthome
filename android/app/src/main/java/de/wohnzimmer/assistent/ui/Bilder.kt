@@ -1,6 +1,5 @@
 package de.wohnzimmer.assistent.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -131,10 +129,10 @@ fun BildVollbild(bilder: List<Bild>, start: Int, onZu: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Color(0xFF0D1110))) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RunderKnopf(R.drawable.ic_x, "Schließen", onZu)
+                    KnopfAufBild(R.drawable.ic_x, "Schließen", onZu)
                     Text("${pager.currentPage + 1} / ${bilder.size}", Modifier.weight(1f), color = Color.White.copy(alpha = 0.9f),
                         fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    RunderKnopf(R.drawable.ic_teilen, "Teilen") { teilen(context, bilder[pager.currentPage]) }
+                    KnopfAufBild(R.drawable.ic_teilen, "Teilen") { teilen(context, bilder[pager.currentPage]) }
                 }
                 HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !zoomt, key = { bilder[it].bild }) { seite ->
                     ZoomBild(bilder[seite], aktiv = seite == pager.currentPage, onZoom = { zoomt = it })
@@ -146,7 +144,7 @@ fun BildVollbild(bilder: List<Bild>, start: Int, onZu: () -> Unit) {
                     // Eigene Anhänge (Datei auf dem Handy) haben keine Quelle im Netz
                     if (!b.bild.startsWith("file:")) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (b.quelle.isNotBlank()) Text(b.quelle + " · ", color = Color.White.copy(alpha = 0.7f), fontSize = 12.5.sp)
-                        Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { oeffnen(context, b.seite.ifBlank { b.bild }) }.padding(vertical = 4.dp),
+                        Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { imBrowserOeffnen(context, b.seite.ifBlank { b.bild }) }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("Quelle öffnen", color = Color(0xFF9FD8C9), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             Icon(painterResource(R.drawable.ic_extern), null, Modifier.padding(start = 4.dp).size(12.dp), tint = Color(0xFF9FD8C9))
@@ -195,22 +193,6 @@ private fun ZoomBild(b: Bild, aktiv: Boolean, onZoom: (Boolean) -> Unit) {
         }
         AsyncImage(model = b.klein, contentDescription = null, contentScale = ContentScale.Fit, modifier = ebene)
         AsyncImage(model = b.bild, contentDescription = b.titel.ifBlank { "Bild" }, contentScale = ContentScale.Fit, modifier = ebene)
-    }
-}
-
-@Composable
-private fun RunderKnopf(symbol: Int, beschreibung: String, onKlick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).clickable(onClick = onKlick),
-        contentAlignment = Alignment.Center) {
-        Icon(painterResource(symbol), beschreibung, Modifier.size(19.dp), tint = Color.White)
-    }
-}
-
-private fun oeffnen(context: Context, adresse: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(adresse)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: ActivityNotFoundException) {
-        // kein Browser – nichts zu tun
     }
 }
 

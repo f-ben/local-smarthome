@@ -17,6 +17,7 @@ import de.wohnzimmer.assistent.netz.Aufraeumen
 import de.wohnzimmer.assistent.netz.WireGuard
 import de.wohnzimmer.assistent.timer.TimerWecker
 import de.wohnzimmer.assistent.widget.EinkaufWidget
+import de.wohnzimmer.assistent.widget.SchnellzugriffWidget
 import de.wohnzimmer.assistent.daten.Api
 import de.wohnzimmer.assistent.daten.KiModellZustand
 import de.wohnzimmer.assistent.daten.Befehl
@@ -24,8 +25,10 @@ import de.wohnzimmer.assistent.daten.BefehleLogik
 import de.wohnzimmer.assistent.daten.BefehleZustand
 import de.wohnzimmer.assistent.daten.Zuletzt
 import de.wohnzimmer.assistent.daten.ApiFehler
+import de.wohnzimmer.assistent.daten.EinkaufErgebnis
 import de.wohnzimmer.assistent.daten.EinkaufLogik
 import de.wohnzimmer.assistent.daten.EinkaufZustand
+import de.wohnzimmer.assistent.daten.KachelAusfuehrung
 import de.wohnzimmer.assistent.daten.Kopplungslink
 import de.wohnzimmer.assistent.daten.FrageEreignis
 import de.wohnzimmer.assistent.daten.Anhang
@@ -417,49 +420,54 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         val neu = EinkaufLogik.eingabe(text)
         val api = api() ?: return false
         if (neu.isEmpty()) return false
+        val aenderungen = neu.map { Aenderung(hinzu = true, artikel = it) }
         _einkauf.update { it.copy(hinweis = null, eingabe = if (it.eingabe == text) "" else it.eingabe) }
         if (_netz.value.offline) {
-            merken(neu.map { Aenderung(hinzu = true, artikel = it) })
+            merken(aenderungen)
             return true
         }
         _einkauf.update { it.copy(laedt = true, fehler = null) }
-        viewModelScope.launch {
-            einkaufSperre.withLock {
-                try {
-                    val e = api.einkaufAendern(hinzufuegen = neu)
-                    speicher.einkaufCacheSpeichern(e.artikel, e.erledigt)
-                    widgetAktualisieren()
-                    _einkauf.update { EinkaufLogik.ergebnis(it, e) }
-                } catch (e: ApiFehler) {
-                    val meldung = fehlerBehandeln(e)
-                    if (e is ApiFehler.NichtErreichbar) merken(neu.map { Aenderung(hinzu = true, artikel = it) })
-                    else _einkauf.update { it.copy(laedt = false, fehler = "Nicht hinzugefügt: $meldung") }
-                }
-            }
-        }
+        einkaufSenden(
+            senden = { api.einkaufAendern(hinzufuegen = neu) },
+            erfolg = { z, e -> EinkaufLogik.ergebnis(z, e) },
+            offline = { merken(aenderungen) },
+            fehler = { z, meldung -> z.copy(laedt = false, fehler = "Nicht hinzugefügt: $meldung") },
+        )
         return true
     }
 
     fun abhaken(artikel: String) {
         val api = api() ?: return
-        if (_netz.value.offline) return merken(listOf(Aenderung(hinzu = false, artikel = artikel)))
+        val aenderungen = listOf(Aenderung(hinzu = false, artikel = artikel))
+        if (_netz.value.offline) return merken(aenderungen)
         _einkauf.update { EinkaufLogik.abhaken(it, artikel) }
+        einkaufSenden(
+            senden = { api.einkaufAendern(entfernen = listOf(artikel)) },
+            erfolg = { z, e -> EinkaufLogik.ergebnis(z, e, listOf(artikel)).copy(hinweis = null) },
+            offline = {
+                // Bleibt abgehakt und wird später abgeglichen
+                _einkauf.update { it.copy(wartet = it.wartet - artikel) }
+                merken(aenderungen)
+            },
+            fehler = { z, meldung -> EinkaufLogik.abhakenRueckgaengig(z, artikel).copy(fehler = "Nicht abgehakt: $meldung") },
+        )
+    }
+
+    /** Änderung an den Pi, eine nach der anderen. [offline]: er antwortet nicht – die Änderung für später merken. */
+    private fun einkaufSenden(
+        senden: suspend () -> EinkaufErgebnis, erfolg: (EinkaufZustand, EinkaufErgebnis) -> EinkaufZustand,
+        offline: () -> Unit, fehler: (EinkaufZustand, String) -> EinkaufZustand,
+    ) {
         viewModelScope.launch {
             einkaufSperre.withLock {
                 try {
-                    val e = api.einkaufAendern(entfernen = listOf(artikel))
+                    val e = senden()
                     speicher.einkaufCacheSpeichern(e.artikel, e.erledigt)
                     widgetAktualisieren()
-                    _einkauf.update { EinkaufLogik.ergebnis(it, e, listOf(artikel)).copy(hinweis = null) }
+                    _einkauf.update { erfolg(it, e) }
                 } catch (e: ApiFehler) {
                     val meldung = fehlerBehandeln(e)
-                    if (e is ApiFehler.NichtErreichbar) {
-                        // Bleibt abgehakt und wird später abgeglichen
-                        _einkauf.update { it.copy(wartet = it.wartet - artikel) }
-                        merken(listOf(Aenderung(hinzu = false, artikel = artikel)))
-                    } else {
-                        _einkauf.update { EinkaufLogik.abhakenRueckgaengig(it, artikel).copy(fehler = "Nicht abgehakt: $meldung") }
-                    }
+                    if (e is ApiFehler.NichtErreichbar) offline() else _einkauf.update { fehler(it, meldung) }
                 }
             }
         }
@@ -514,20 +522,12 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         if (_netz.value.offline) return merken(aenderungen)
         val vorher = _einkauf.value.erledigt
         _einkauf.update { EinkaufLogik.loeschen(it, artikel) }
-        viewModelScope.launch {
-            einkaufSperre.withLock {
-                try {
-                    val e = api.einkaufAendern(loeschen = artikel)
-                    speicher.einkaufCacheSpeichern(e.artikel, e.erledigt)
-                    widgetAktualisieren()
-                    _einkauf.update { EinkaufLogik.ergebnis(it, e).copy(hinweis = null) }
-                } catch (e: ApiFehler) {
-                    val meldung = fehlerBehandeln(e)
-                    if (e is ApiFehler.NichtErreichbar) merken(aenderungen)
-                    else _einkauf.update { it.copy(erledigt = vorher, fehler = "Nicht gelöscht: $meldung") }
-                }
-            }
-        }
+        einkaufSenden(
+            senden = { api.einkaufAendern(loeschen = artikel) },
+            erfolg = { z, e -> EinkaufLogik.ergebnis(z, e).copy(hinweis = null) },
+            offline = { merken(aenderungen) },
+            fehler = { z, meldung -> z.copy(erledigt = vorher, fehler = "Nicht gelöscht: $meldung") },
+        )
     }
 
     fun hinweisWeg() = _einkauf.update { it.copy(hinweis = null) }
@@ -544,7 +544,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _kopfzeile.value = try {
                 val s = api.status()
-                Kopfzeile(s.assistent?.let { "Local Smarthome · ${zustandText(it.zustand, it.spricht)}" } ?: "Assistent läuft nicht",
+                Kopfzeile(s.assistent?.let { "Local Smarthome · ${BefehleLogik.zustandText(it)}" } ?: "Assistent läuft nicht",
                     erreichbar = s.assistent != null)
             } catch (e: ApiFehler) {
                 Kopfzeile(if (e is ApiFehler.NichtErreichbar) "Local Smarthome · nicht erreichbar" else text(e), erreichbar = false)
@@ -727,7 +727,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
             try {
                 val liste = api.befehle()
                 speicher.befehleCacheSpeichern(liste)
-                de.wohnzimmer.assistent.widget.SchnellzugriffWidget.aktualisieren(getApplication())
+                SchnellzugriffWidget.aktualisieren(getApplication())
                 _befehle.update { it.copy(vomPi = liste, geladen = true, fehler = null) }
             } catch (e: ApiFehler) {
                 val meldung = fehlerBehandeln(e)
@@ -744,8 +744,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val s = api.status(_befehle.value.kachelGeraete)
-                val uhr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
-                _befehle.update { it.copy(status = s, statusFehler = null, statusUhrzeit = uhr) }
+                _befehle.update { it.copy(status = s, statusFehler = null, statusUhrzeit = BefehleLogik.uhrzeit()) }
             } catch (e: ApiFehler) {
                 val meldung = fehlerBehandeln(e)
                 _befehle.update { it.copy(statusFehler = meldung) }
@@ -761,45 +760,18 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         val api = api() ?: return
         if (_befehle.value.laeuft != null || _netz.value.offline) return
         _befehle.update { it.copy(laeuft = b.titel) }
-        if (b.entity.isNotBlank()) return umschalten(api, b)
         viewModelScope.launch {
-            var text = ""
-            var fehler = false
-            try {
-                api.fragen(b.satz, vorlieben.value.imWohnzimmer, kachel = true, handyTimer = handyTimerFuerPi(vorlieben.value)).collect { e ->
-                    when (e) {
-                        is FrageEreignis.Stueck -> text += e.text
-                        is FrageEreignis.Fertig -> text = e.antwort.ifBlank { text }
-                        is FrageEreignis.Fehler -> { text = e.meldung; fehler = true }
-                        is FrageEreignis.Bilder, is FrageEreignis.Videos -> Unit   // Kacheln zeigen nur den Text
-                        is FrageEreignis.Timer -> TimerWecker.anwenden(getApplication(), e)
-                    }
-                }
-            } catch (e: ApiFehler) {
-                text = fehlerBehandeln(e)
-                fehler = true
-            } finally {
-                val uhr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date())
-                _befehle.update {
-                    it.copy(laeuft = null, zuletzt = Zuletzt(b.titel, text.trim().ifEmpty { "Erledigt." }, fehler, uhr))
-                }
+            val v = vorlieben.value
+            val e = try {
+                KachelAusfuehrung.ausfuehren(api, b, v.imWohnzimmer, handyTimerFuerPi(v)) { TimerWecker.anwenden(getApplication(), it) }
+            } catch (f: ApiFehler) {
+                KachelAusfuehrung.Ergebnis(fehlerBehandeln(f), fehler = true)
             }
-            statusLaden()
-        }
-    }
-
-    private fun umschalten(api: Api, b: Befehl) {
-        viewModelScope.launch {
-            val uhr = { java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date()) }
-            try {
-                val z = api.schalten(b.entity)
-                _befehle.update { s ->
-                    val status = s.status?.let { st -> st.copy(assistent = st.assistent?.let { a -> a.copy(geraete = a.geraete + (b.entity to z)) }) }
-                    s.copy(laeuft = null, status = status, zuletzt = Zuletzt(b.titel, BefehleLogik.geraetText(z) ?: "geschaltet", false, uhr()))
-                }
-            } catch (e: ApiFehler) {
-                val meldung = fehlerBehandeln(e)
-                _befehle.update { it.copy(laeuft = null, zuletzt = Zuletzt(b.titel, meldung, true, uhr())) }
+            _befehle.update { s ->
+                // Gerät geschaltet: den neuen Zustand gleich auf den Kacheln zeigen, nicht erst mit dem nächsten Status
+                val status = if (e.geraet == null) s.status
+                    else s.status?.let { st -> st.copy(assistent = st.assistent?.let { a -> a.copy(geraete = a.geraete + (b.entity to e.geraet)) }) }
+                s.copy(laeuft = null, status = status, zuletzt = Zuletzt(b.titel, e.text, e.fehler, BefehleLogik.uhrzeit()))
             }
             statusLaden()
         }
@@ -825,7 +797,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         val neu = BefehleLogik.speichern(_befehle.value.eigene, alt, titel, satz, symbol, entity) ?: return false
         viewModelScope.launch {
             speicher.eigeneBefehleSpeichern(neu)
-            de.wohnzimmer.assistent.widget.SchnellzugriffWidget.aktualisieren(getApplication())
+            SchnellzugriffWidget.aktualisieren(getApplication())
         }
         return true
     }
@@ -834,7 +806,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         val neu = _befehle.value.eigene - b
         viewModelScope.launch {
             speicher.eigeneBefehleSpeichern(neu)
-            de.wohnzimmer.assistent.widget.SchnellzugriffWidget.aktualisieren(getApplication())
+            SchnellzugriffWidget.aktualisieren(getApplication())
         }
     }
 
@@ -1021,7 +993,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _einstellungen.value = try {
                 val s = api.status()
-                val zustand = s.assistent?.let { "Assistent „${s.name}“ läuft (${zustandText(it.zustand)})." }
+                val zustand = s.assistent?.let { "Assistent „${s.name}“ läuft (${BefehleLogik.zustandText(it)})." }
                     ?: "Pi erreichbar, aber der Assistent läuft gerade nicht."
                 EinstellungenZustand(meldung = zustand, fehler = s.assistent == null)
             } catch (e: ApiFehler) {
@@ -1089,11 +1061,4 @@ class AppModell(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun zustandText(z: String, spricht: Boolean = false) = when {
-        spricht -> "spricht gerade"
-        z == "bereit" -> "bereit"
-        z == "zuhoeren" -> "hört zu"
-        z == "arbeiten" -> "denkt nach"
-        else -> z
-    }
 }

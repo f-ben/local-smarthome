@@ -13,6 +13,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import de.wohnzimmer.assistent.sprache.Sprachausgabe
 import de.wohnzimmer.assistent.sprache.Spracheingabe
@@ -46,12 +47,15 @@ data class Verbindung(val adresse: String, val schluessel: String, val name: Str
 
 private val Context.einstellungen by preferencesDataStore(name = "einstellungen")
 
-/**
- * Adresse, Name und Zugangsschlüssel. Der Schlüssel liegt nur verschlüsselt in den Einstellungen; der dazu nötige
- * AES-Schlüssel bleibt im Android-Keystore und verlässt das Gerät nie.
- */
+/** Gespeichertes JSON lesen; null, wenn es fehlt oder nicht lesbar ist (z. B. von einer älteren Version der App). */
+internal fun <T> jsonOderNull(roh: String?, art: KSerializer<T>): T? = try {
+    roh?.let { Api.json.decodeFromString(art, it) }
+} catch (e: Exception) {
+    null
+}
+
 /** Ergebnis der zuletzt im Widget angetippten Kachel. */
-@kotlinx.serialization.Serializable
+@Serializable
 data class WidgetZuletzt(val titel: String, val antwort: String, val fehler: Boolean = false, val uhrzeit: String = "")
 
 /** Was die Schnellzugriff-Widgets zeigen. */
@@ -65,6 +69,10 @@ data class SchnellzugriffDaten(
 /** Was das Einkaufs-Widget zeigt; artikel = null: noch nie geladen. */
 data class WidgetDaten(val gekoppelt: Boolean = false, val artikel: List<String>? = null, val warten: Int = 0)
 
+/**
+ * Adresse, Name und Zugangsschlüssel. Der Schlüssel liegt nur verschlüsselt in den Einstellungen; der dazu nötige
+ * AES-Schlüssel bleibt im Android-Keystore und verlässt das Gerät nie.
+ */
 class Speicher(private val context: Context) {
     private object K {
         val ADRESSE = stringPreferencesKey("adresse")
@@ -103,13 +111,8 @@ class Speicher(private val context: Context) {
 
     /** Der gespeicherte Verlauf (leer, wenn es keinen gibt oder er nicht lesbar ist). */
     suspend fun unterhaltung(): UnterhaltungZustand {
-        val roh = context.einstellungen.data.first()[K.UNTERHALTUNG] ?: return UnterhaltungZustand()
-        return try {
-            val d = Api.json.decodeFromString(UnterhaltungDisk.serializer(), roh)
-            UnterhaltungZustand(nachrichten = d.nachrichten, naechsteId = d.naechsteId, gedaechtnisRunden = d.runden, gedaechtnisBis = d.bis)
-        } catch (e: Exception) {
-            UnterhaltungZustand()
-        }
+        val d = jsonOderNull(context.einstellungen.data.first()[K.UNTERHALTUNG], UnterhaltungDisk.serializer()) ?: return UnterhaltungZustand()
+        return UnterhaltungZustand(nachrichten = d.nachrichten, naechsteId = d.naechsteId, gedaechtnisRunden = d.runden, gedaechtnisBis = d.bis)
     }
 
     suspend fun unterhaltungSpeichern(z: UnterhaltungZustand) {
@@ -124,13 +127,8 @@ class Speicher(private val context: Context) {
 
     // ------------------------------------------------------------ Timer auf dem Handy
 
-    private fun timerLesen(p: Preferences): List<HandyTimer> = p[K.HANDY_TIMER]?.let {
-        try {
-            Api.json.decodeFromString(HandyTimerListe.serializer(), it).timer
-        } catch (e: Exception) {
-            emptyList()
-        }
-    } ?: emptyList()
+    private fun timerLesen(p: Preferences): List<HandyTimer> =
+        jsonOderNull(p[K.HANDY_TIMER], HandyTimerListe.serializer())?.timer ?: emptyList()
 
     suspend fun handyTimer(): List<HandyTimer> = timerLesen(context.einstellungen.data.first())
 
@@ -144,13 +142,7 @@ class Speicher(private val context: Context) {
         return neu
     }
 
-    private fun befehleLesen(roh: String?): List<Befehl>? = roh?.let {
-        try {
-            Api.json.decodeFromString(BefehlListe.serializer(), it).befehle
-        } catch (e: Exception) {
-            null
-        }
-    }
+    private fun befehleLesen(roh: String?): List<Befehl>? = jsonOderNull(roh, BefehlListe.serializer())?.befehle
 
     /**
      * Was die Schnellzugriff-Widgets zeigen – als Flow, damit sie sich bei jeder Änderung neu zeichnen:
@@ -161,13 +153,7 @@ class Speicher(private val context: Context) {
             gekoppelt = p[K.ADRESSE] != null && p[K.SCHLUESSEL] != null,
             kacheln = BefehleLogik.kacheln(befehleLesen(p[K.BEFEHLE_CACHE]) ?: emptyList(), befehleLesen(p[K.EIGENE]) ?: emptyList()),
             laeuft = p[K.WIDGET_LAEUFT]?.takeIf { it.isNotEmpty() },
-            zuletzt = p[K.WIDGET_ZULETZT]?.let {
-                try {
-                    Api.json.decodeFromString(WidgetZuletzt.serializer(), it)
-                } catch (e: Exception) {
-                    null
-                }
-            },
+            zuletzt = jsonOderNull(p[K.WIDGET_ZULETZT], WidgetZuletzt.serializer()),
         )
     }
 
@@ -180,15 +166,7 @@ class Speicher(private val context: Context) {
     }
 
     /** Eigene Schnellbefehle – nur auf diesem Handy. */
-    val eigeneBefehle: Flow<List<Befehl>> = context.einstellungen.data.map { p ->
-        p[K.EIGENE]?.let {
-            try {
-                Api.json.decodeFromString(BefehlListe.serializer(), it).befehle
-            } catch (e: Exception) {
-                emptyList()
-            }
-        } ?: emptyList()
-    }
+    val eigeneBefehle: Flow<List<Befehl>> = context.einstellungen.data.map { befehleLesen(it[K.EIGENE]) ?: emptyList() }
 
     suspend fun eigeneBefehleSpeichern(liste: List<Befehl>) {
         context.einstellungen.edit { it[K.EIGENE] = Api.json.encodeToString(BefehlListe.serializer(), BefehlListe(liste)) }
@@ -232,21 +210,10 @@ class Speicher(private val context: Context) {
     }
 
     /** Letzte bekannte Liste vom Pi – für den Offline-Modus. */
-    private fun cacheLesen(p: Preferences): List<String>? = p[K.EINKAUF_CACHE]?.let {
-        try {
-            Api.json.decodeFromString(EinkaufListe.serializer(), it).artikel
-        } catch (e: Exception) {
-            null
-        }
-    }
+    private fun cacheLesen(p: Preferences): EinkaufListe? = jsonOderNull(p[K.EINKAUF_CACHE], EinkaufListe.serializer())
 
-    private fun warteschlangeLesen(p: Preferences): List<Aenderung> = p[K.WARTESCHLANGE]?.let {
-        try {
-            Api.json.decodeFromString(Warteschlange.serializer(), it).aenderungen
-        } catch (e: Exception) {
-            emptyList()
-        }
-    } ?: emptyList()
+    private fun warteschlangeLesen(p: Preferences): List<Aenderung> =
+        jsonOderNull(p[K.WARTESCHLANGE], Warteschlange.serializer())?.aenderungen ?: emptyList()
 
     /**
      * Alles, was das Widget zeigt – als Flow, damit es sich bei jeder Änderung neu zeichnet (Glance ruft
@@ -256,19 +223,13 @@ class Speicher(private val context: Context) {
         val ws = warteschlangeLesen(p)
         WidgetDaten(
             gekoppelt = p[K.ADRESSE] != null && p[K.SCHLUESSEL] != null,
-            artikel = cacheLesen(p)?.let { EinkaufLogik.anwenden(it, ws) },
+            artikel = cacheLesen(p)?.artikel?.let { EinkaufLogik.anwenden(it, ws) },
             warten = ws.size,
         )
     }
 
     /** Offene und erledigte Einträge vom letzten Mal. */
-    suspend fun einkaufCacheGanz(): EinkaufListe? = context.einstellungen.data.first()[K.EINKAUF_CACHE]?.let {
-        try {
-            Api.json.decodeFromString(EinkaufListe.serializer(), it)
-        } catch (e: Exception) {
-            null
-        }
-    }
+    suspend fun einkaufCacheGanz(): EinkaufListe? = cacheLesen(context.einstellungen.data.first())
 
     suspend fun einkaufCacheSpeichern(artikel: List<String>, erledigt: List<String>) {
         context.einstellungen.edit {
@@ -296,13 +257,7 @@ class Speicher(private val context: Context) {
     }
 
     /** Schnellbefehle vom Pi – damit offline die Kacheln (gesperrt) sichtbar bleiben. */
-    suspend fun befehleCache(): List<Befehl>? = context.einstellungen.data.first()[K.BEFEHLE_CACHE]?.let {
-        try {
-            Api.json.decodeFromString(BefehlListe.serializer(), it).befehle
-        } catch (e: Exception) {
-            null
-        }
-    }
+    suspend fun befehleCache(): List<Befehl>? = befehleLesen(context.einstellungen.data.first()[K.BEFEHLE_CACHE])
 
     suspend fun befehleCacheSpeichern(liste: List<Befehl>) {
         context.einstellungen.edit { it[K.BEFEHLE_CACHE] = Api.json.encodeToString(BefehlListe.serializer(), BefehlListe(liste)) }

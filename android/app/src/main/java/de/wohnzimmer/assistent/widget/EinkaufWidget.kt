@@ -48,6 +48,7 @@ import de.wohnzimmer.assistent.R
 import de.wohnzimmer.assistent.daten.Aenderung
 import de.wohnzimmer.assistent.daten.EinkaufLogik
 import de.wohnzimmer.assistent.daten.Speicher
+import de.wohnzimmer.assistent.netz.Abgleichen
 
 /**
  * Einkaufsliste auf dem Startbildschirm: zeigt die zuletzt bekannte Liste (samt offline Abgehaktem), Antippen hakt ab.
@@ -66,11 +67,6 @@ class EinkaufWidget : GlanceAppWidget() {
     companion object {
         val ARTIKEL = ActionParameters.Key<String>("artikel")
 
-        private val PAPIER = ColorProvider(Color(0xFFFBF8F3))
-        private val WEISS = ColorProvider(Color.White)
-        private val TINTE = ColorProvider(Color(0xFF1C2725))
-        private val TINTE2 = ColorProvider(Color(0xFF56625F))
-        private val ROT = ColorProvider(Color(0xFFA24F48))
         private val LINIE = ColorProvider(Color(0xFFE3DCCF))
 
         /** Nach jeder Änderung an Liste oder Warteschlange aufrufen. */
@@ -140,7 +136,7 @@ class Abhaken : ActionCallback {
         val artikel = parameters[EinkaufWidget.ARTIKEL] ?: return
         Speicher(context).warteschlangeAnhaengen(listOf(Aenderung(hinzu = false, artikel = artikel)))
         EinkaufWidget.aktualisieren(context)
-        de.wohnzimmer.assistent.netz.Abgleichen.planen(context)
+        Abgleichen.planen(context)
     }
 }
 

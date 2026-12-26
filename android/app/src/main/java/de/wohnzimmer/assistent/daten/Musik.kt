@@ -2,7 +2,6 @@ package de.wohnzimmer.assistent.daten
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -220,8 +219,6 @@ class MusikModell(
         try {
             val s = a.musik()
             _zustand.update { it.copy(status = s, laedt = false, ladeFehler = null) }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: ApiFehler) {
             _zustand.update { it.copy(laedt = false, ladeFehler = e.message) }
         }
@@ -233,8 +230,6 @@ class MusikModell(
             try {
                 val s = a.musikBefehl(befehl)
                 _zustand.update { it.copy(status = s, fehler = null, meldung = s.text.ifBlank { null }, lautstaerkeZiehen = null) }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: ApiFehler) {
                 _zustand.update { it.copy(fehler = e.message, lautstaerkeZiehen = null) }
             }
@@ -249,8 +244,6 @@ class MusikModell(
         try {
             val liste = a.radioSender()
             _zustand.update { it.copy(sender = liste) }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: ApiFehler) {
             // Nicht erreichbar meldet schon laden(); ein älterer Pi kennt die Senderliste noch nicht
             if (e is ApiFehler.Server) _zustand.update { it.copy(sender = it.sender ?: emptyList(), fehler = if (it.sender == null)
@@ -272,8 +265,6 @@ class MusikModell(
             try {
                 val neu = a.musikBefehl(MusikBefehl(radio = sender.id))
                 _zustand.update { it.copy(status = neu) }      // was läuft, steht oben in der Karte
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: ApiFehler) {
                 _zustand.update { it.copy(fehler = e.message) }
                 laden()                                        // was vorher lief, ist jetzt aus
@@ -304,8 +295,6 @@ class MusikModell(
                 val liste = a.radioSetzen(d.sender.copy(name = d.sender.name.trim(), url = d.sender.url.trim()))
                 _zustand.update { it.copy(sender = liste, dialog = null) }
                 laden()                                        // mit dem ersten Sender gilt Musik als eingerichtet
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: ApiFehler) {
                 val grund = e.message?.replace(SENDER_NUMMER, "")
                 _zustand.update { z -> z.copy(dialog = z.dialog?.copy(speichert = false, fehler = grund)) }
@@ -319,8 +308,6 @@ class MusikModell(
             try {
                 val liste = a.radioLoeschen(sender.id)
                 _zustand.update { it.copy(sender = liste, fehler = null) }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: ApiFehler) {
                 _zustand.update { it.copy(fehler = e.message) }
                 senderLaden()                                  // vielleicht hat ihn schon jemand gelöscht
@@ -353,8 +340,6 @@ class MusikModell(
             try {
                 val t = a.musikSuche(text.trim())
                 _zustand.update { if (it.suche == text) it.copy(treffer = t, sucht = false, fehler = null) else it }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: ApiFehler) {
                 _zustand.update { it.copy(sucht = false, fehler = e.message) }
             }

@@ -53,19 +53,17 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import de.wohnzimmer.assistent.MainActivity
-import de.wohnzimmer.assistent.R
 import de.wohnzimmer.assistent.daten.Api
 import de.wohnzimmer.assistent.daten.ApiFehler
+import de.wohnzimmer.assistent.daten.BefehleLogik
 import de.wohnzimmer.assistent.daten.Kachel
 import de.wohnzimmer.assistent.daten.KachelAusfuehrung
 import de.wohnzimmer.assistent.daten.SchnellzugriffDaten
 import de.wohnzimmer.assistent.daten.Speicher
 import de.wohnzimmer.assistent.daten.WidgetZuletzt
 import de.wohnzimmer.assistent.timer.TimerWecker
+import de.wohnzimmer.assistent.ui.befehlSymbol
 import kotlinx.coroutines.flow.first
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Schnellzugriff auf dem Startbildschirm: die Kacheln aus „Befehle“ (vom Pi und eigene) als Liste oder als Kacheln
@@ -89,21 +87,8 @@ abstract class SchnellzugriffWidget(private val alsKacheln: Boolean) : GlanceApp
         /** Ab dieser Breite zwei Kacheln nebeneinander. */
         val BREITE_ZWEI_SPALTEN = 230.dp
 
-        private val PAPIER = ColorProvider(Color(0xFFFBF8F3))
-        private val WEISS = ColorProvider(Color.White)
-        private val TINTE = ColorProvider(Color(0xFF1C2725))
-        private val TINTE2 = ColorProvider(Color(0xFF56625F))
-        private val ROT = ColorProvider(Color(0xFFA24F48))
         private val LAEUFT = ColorProvider(Color(0xFFFBE9D2))
         private val SYMBOLGRUND = ColorProvider(Color(0xFFF1EBE1))
-
-        private val SYMBOLE = mapOf(
-            "licht" to R.drawable.ic_licht, "mond" to R.drawable.ic_mond, "timer" to R.drawable.ic_timer,
-            "wetter" to R.drawable.ic_wetter, "sonne" to R.drawable.ic_sonne, "musik" to R.drawable.ic_musik,
-            "einkauf" to R.drawable.ic_einkauf,
-        )
-
-        fun symbol(name: String) = SYMBOLE[name.lowercase()] ?: R.drawable.ic_befehle
 
         /** Unterzeile einer Kachel: der Satz bzw. bei Geräten „umschalten“. */
         fun unterzeile(k: Kachel) = if (k.befehl.entity.isNotBlank()) "umschalten" else k.befehl.satz
@@ -159,7 +144,7 @@ abstract class SchnellzugriffWidget(private val alsKacheln: Boolean) : GlanceApp
     @Composable
     private fun Symbol(k: Kachel) {
         Box(GlanceModifier.size(30.dp).background(SYMBOLGRUND).cornerRadius(9.dp), contentAlignment = Alignment.Center) {
-            Image(ImageProvider(symbol(k.befehl.symbol)), contentDescription = null, modifier = GlanceModifier.size(17.dp),
+            Image(ImageProvider(befehlSymbol(k.befehl.symbol)), contentDescription = null, modifier = GlanceModifier.size(17.dp),
                 colorFilter = ColorFilter.tint(TINTE))
         }
     }
@@ -228,7 +213,7 @@ class KachelArbeit(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val speicher = Speicher(applicationContext)
         val titel = inputData.getString(TITEL) ?: return Result.success()
-        val uhr = SimpleDateFormat("HH:mm", Locale.GERMANY).format(Date())
+        val uhr = BefehleLogik.uhrzeit()
         val ergebnis = try {
             val v = speicher.verbindungJetzt() ?: throw ApiFehler.NichtGekoppelt()
             val k = speicher.schnellzugriff.first().kacheln.firstOrNull { it.befehl.titel == titel }

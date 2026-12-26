@@ -50,19 +50,13 @@ import de.wohnzimmer.assistent.AppModell
 import de.wohnzimmer.assistent.R
 import de.wohnzimmer.assistent.daten.Befehl
 import de.wohnzimmer.assistent.daten.BefehleLogik
+import de.wohnzimmer.assistent.daten.GeraetZustand
+import de.wohnzimmer.assistent.daten.HaGeraet
 import de.wohnzimmer.assistent.daten.Kachel
 import de.wohnzimmer.assistent.daten.Netz
+import de.wohnzimmer.assistent.daten.Status
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
-
-/** Symbolnamen aus app.befehle → Bild. Unbekannt = Raster-Symbol. */
-val SYMBOLE = linkedMapOf(
-    "licht" to R.drawable.ic_licht, "mond" to R.drawable.ic_mond, "timer" to R.drawable.ic_timer,
-    "wetter" to R.drawable.ic_wetter, "sonne" to R.drawable.ic_sonne, "musik" to R.drawable.ic_musik,
-    "einkauf" to R.drawable.ic_einkauf,
-)
-
-private fun symbol(name: String) = SYMBOLE[name.lowercase()] ?: R.drawable.ic_befehle
 
 /** Was der lange Druck geöffnet hat: einen vorhandenen Befehl oder (befehl = null) einen neuen. */
 private data class Bearbeiten(val kachel: Kachel?)
@@ -150,7 +144,7 @@ fun BefehleBildschirm(modell: AppModell) {
 
 /** Grüne Karte aus dem Mockup: Zustand, letzte Antwort im Wohnzimmer, Ausgabe/Lautstärke/Stromverbrauch, laufende Timer. */
 @Composable
-private fun Statuskarte(status: de.wohnzimmer.assistent.daten.Status?, fehler: String?, offline: Boolean, uhrzeit: String?) {
+private fun Statuskarte(status: Status?, fehler: String?, offline: Boolean, uhrzeit: String?) {
     val a = status?.assistent
     val aus = status == null || a == null || offline
     Column(
@@ -205,7 +199,7 @@ private fun Wert(name: String, wert: String, modifier: Modifier) {
 @Composable
 private fun KachelFeld(
     k: Kachel, laeuft: Boolean, gesperrt: Boolean, zuletzt: Boolean, modifier: Modifier,
-    geraet: de.wohnzimmer.assistent.daten.GeraetZustand? = null,
+    geraet: GeraetZustand? = null,
     onKlick: () -> Unit, onLang: () -> Unit,
 ) {
     val form = RoundedCornerShape(18.dp)
@@ -225,7 +219,7 @@ private fun KachelFeld(
             contentAlignment = Alignment.Center,
         ) {
             if (laeuft) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-            else Icon(painterResource(symbol(k.befehl.symbol)), null, Modifier.size(18.dp),
+            else Icon(painterResource(befehlSymbol(k.befehl.symbol)), null, Modifier.size(18.dp),
                 tint = if (hervor) Color.White else MaterialTheme.colorScheme.onSurface)
         }
         Column {
@@ -247,7 +241,7 @@ private fun KachelFeld(
 @Composable
 private fun BefehlDialog(
     kachel: Kachel?, onSpeichern: (String, String, String, String) -> Boolean, onLoeschen: () -> Unit, onZu: () -> Unit,
-    geraete: List<de.wohnzimmer.assistent.daten.HaGeraet>?, geraeteFehler: String?, onGeraeteLaden: () -> Unit,
+    geraete: List<HaGeraet>?, geraeteFehler: String?, onGeraeteLaden: () -> Unit,
 ) {
     if (kachel != null && !kachel.eigen) {
         AlertDialog(
