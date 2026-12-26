@@ -63,6 +63,12 @@ def normalisieren(text: str) -> str:
     return " ".join(re.split(r"[^a-z0-9]+", t)).strip()
 
 
+def _enthaelt(feld: str, woerter: list[str]) -> bool:
+    """Beginnt für jedes gesuchte Wort ein Wort im Feld damit? 'ich' findet nicht 'nicht'. feld: schon normalisiert."""
+    f = f" {feld} "
+    return all(f" {w}" in f for w in woerter)
+
+
 def _zahl(wert) -> int:
     m = re.match(r"\s*(\d+)", str(wert or ""))
     return int(m.group(1)) if m else 0
@@ -311,22 +317,18 @@ class Bibliothek:
         if not zeilen:
             return {"art": art, "name": suche, "titel": []}
 
-        def in_feld(r, feld: str) -> bool:
-            f = f" {r[feld]} "
-            return all(f" {w}" in f for w in woerter)
-
         if art == "auto":
-            art = self._art_raten(zeilen, q, in_feld)
+            art = self._art_raten(zeilen, q, woerter)
 
         if art == "kuenstler":
-            treffer = [r for r in zeilen if in_feld(r, "n_kuenstler")] or zeilen
+            treffer = [r for r in zeilen if _enthaelt(r["n_kuenstler"], woerter)] or zeilen
             name = self._haeufigster(treffer, "kuenstler")
             treffer = [r for r in treffer if r["kuenstler"] == name] or treffer
             liste = [self._als_dict(r) for r in treffer]
             zufall.shuffle(liste)          # ein Künstler: bunt gemischt statt Album für Album
             return {"art": "kuenstler", "name": name or suche, "titel": liste[:max_titel]}
         if art == "album":
-            treffer = [r for r in zeilen if in_feld(r, "n_album")]
+            treffer = [r for r in zeilen if _enthaelt(r["n_album"], woerter)]
             if not treffer:   # „Album X von Y“: Teile im Künstler zulassen, aber das Album muss etwas treffen
                 treffer = [r for r in zeilen if any(f" {w}" in f" {r['n_album']} " for w in woerter)] or zeilen
             album = self._bestes(treffer, "n_album", q, "album")
@@ -339,7 +341,7 @@ class Bibliothek:
             return {"art": "album", "name": f"{album} von {kuenstler}" if kuenstler else album,
                     "titel": liste[:max_titel]}
         if art == "titel":
-            treffer = [r for r in zeilen if in_feld(r, "n_titel")] or zeilen
+            treffer = [r for r in zeilen if _enthaelt(r["n_titel"], woerter)] or zeilen
             bester = min(treffer, key=lambda r: (r["n_titel"] != q, len(r["n_titel"]), r["pfad"]))
             erster = self._als_dict(bester)
             # danach nicht Stille, sondern mehr vom selben Künstler
@@ -375,12 +377,12 @@ class Bibliothek:
         return min(kandidaten, key=lambda k: (kandidaten[k] != q, len(kandidaten[k]), k))
 
     @staticmethod
-    def _art_raten(zeilen, q: str, in_feld) -> str:
+    def _art_raten(zeilen, q: str, woerter: list[str]) -> str:
         for feld, art in (("n_kuenstler", "kuenstler"), ("n_album", "album"), ("n_titel", "titel")):
             if any(r[feld] == q for r in zeilen):
                 return art
         for feld, art in (("n_kuenstler", "kuenstler"), ("n_album", "album"), ("n_titel", "titel")):
-            if any(in_feld(r, feld) for r in zeilen):
+            if any(_enthaelt(r[feld], woerter) for r in zeilen):
                 return art
         return "ordner"
 
@@ -389,7 +391,7 @@ class Bibliothek:
         woerter = normalisieren(suche).split()
         with self._lock:
             listen = self._db.execute("SELECT * FROM listen").fetchall()
-        passend = [r for r in listen if all(f" {w}" in f" {r['n_name']} " for w in woerter)]
+        passend = [r for r in listen if _enthaelt(r["n_name"], woerter)]
         if not passend:
             return {"art": "liste", "name": suche, "titel": []}
         beste = min(passend, key=lambda r: (r["n_name"] != " ".join(woerter), len(r["n_name"])))
@@ -456,15 +458,15 @@ class Bibliothek:
         kuenstler: dict[str, int] = {}
         alben: dict[tuple, int] = {}
         for r in zeilen:
-            if r["kuenstler"] and all(f" {w}" in f" {r['n_kuenstler']} " for w in woerter):
+            if r["kuenstler"] and _enthaelt(r["n_kuenstler"], woerter):
                 kuenstler[r["kuenstler"]] = kuenstler.get(r["kuenstler"], 0) + 1
-            if r["album"] and all(f" {w}" in f" {r['n_album']} {r['n_kuenstler']} " for w in woerter):
+            if r["album"] and _enthaelt(f"{r['n_album']} {r['n_kuenstler']}", woerter):
                 schluessel = (r["album"], r["kuenstler"])
                 alben[schluessel] = alben.get(schluessel, 0) + 1
         titel = sorted(zeilen, key=lambda r: (r["kuenstler"], r["album"], r["cd"], r["nummer"]))[:limit]
         with self._lock:
             listen = [r["name"] for r in self._db.execute("SELECT name, n_name FROM listen ORDER BY name")
-                      if all(f" {w}" in f" {r['n_name']} " for w in woerter)][:limit]
+                      if _enthaelt(r["n_name"], woerter)][:limit]
         return {
             "kuenstler": [{"name": k, "titel": n} for k, n in sorted(kuenstler.items())][:limit],
             "alben": [{"name": a, "kuenstler": k, "titel": n} for (a, k), n in sorted(alben.items())][:limit],

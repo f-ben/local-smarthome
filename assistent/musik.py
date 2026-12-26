@@ -205,9 +205,9 @@ class Musik:
 
             bibliothek = Bibliothek(self.ordner, daten / "musik.db")
         self.bibliothek = bibliothek
-        self.mpv = mpv or Mpv(daten / "mpv.sock", [str(o) for o in self.m.get("mpv_optionen") or []],
-                              log_pfad=daten / "mpv.log")
         self._log_pfad = daten / "mpv.log"
+        self.mpv = mpv or Mpv(daten / "mpv.sock", [str(o) for o in self.m.get("mpv_optionen") or []],
+                              log_pfad=self._log_pfad)
         self._pruefen_nach = AUSGABE_PRUEFEN_S if beobachten else None
         self._zufall = zufall or random.Random()
         self._zeit = zeit
@@ -402,6 +402,9 @@ class Musik:
             return int(self.lautstaerke * int(self.m.get("leiser_prozent", 30)) / 100)
         return self.lautstaerke
 
+    def _lautstaerke_anwenden(self):
+        self.mpv.setzen("volume", mpv_lautstaerke(self._ziel_lautstaerke()))
+
     def abspielen(self, suche: str = "", art: str = "auto", mischen: bool = False) -> str:
         """Ein gesprochener Wunsch: Musik aus der Sammlung oder ein Radiosender (art „radio“)."""
         sender = self.senderliste.liste()
@@ -595,7 +598,7 @@ class Musik:
             self.lautstaerke = max(0, min(100, neu))
             self._speichern()
             if self.mpv.laeuft():
-                self.mpv.setzen("volume", mpv_lautstaerke(self._ziel_lautstaerke()))
+                self._lautstaerke_anwenden()
             return f"{was} auf {self.lautstaerke} Prozent."
         if aktion == "info":
             e = self.aktueller()
@@ -705,7 +708,7 @@ class Musik:
                     return
                 if modus == "leiser":
                     self._geduckt = True
-                    self.mpv.setzen("volume", mpv_lautstaerke(self._ziel_lautstaerke()))
+                    self._lautstaerke_anwenden()
                 else:
                     self._pausieren()
                     self._vom_assistenten = True
@@ -736,7 +739,7 @@ class Musik:
                 if self._geduckt:
                     self._geduckt = False
                     if self.mpv.laeuft():
-                        self.mpv.setzen("volume", mpv_lautstaerke(self.lautstaerke))
+                        self._lautstaerke_anwenden()
                 if self._vom_assistenten and self.mpv.laeuft():
                     self._fortsetzen()
             except Exception as e:  # noqa: BLE001

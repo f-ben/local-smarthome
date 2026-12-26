@@ -597,3 +597,24 @@ def test_einkauf_aenderung_steht_im_log(tmp_path, server, caplog):
     url = server(a) + "/einkauf"
     _post(url, {"hinzufuegen": ["Milch"], "entfernen": ["Brot"]})
     assert "Einkaufsliste (App): hinzugefügt ['Milch'], nicht gefunden ['Brot']" in caplog.text
+
+
+@pytest.mark.parametrize("vorher, erwartet", [("on", "off"), ("off", "on"), ("unavailable", "on")])
+def test_umschalten_ohne_rueckmeldung_nimmt_das_erwartete(vorher, erwartet):
+    """HA hat den neuen Zustand noch nicht gemeldet, oder die Nachfrage scheitert: Geschaltet ist trotzdem."""
+    class Traege(HaLicht):
+        nachfrage_scheitert = False
+
+        def _ha(self, methode, pfad, json=None):
+            geschaltet = any(a[0] == "POST" for a in self.aufrufe)
+            self.aufrufe.append((methode, pfad, json))
+            if methode == "POST":
+                return []
+            if geschaltet and self.nachfrage_scheitert:
+                raise OSError("weg")
+            return {"state": vorher, "attributes": {"brightness": 153}}
+
+    for scheitert in (False, True):
+        w = Traege()
+        w.nachfrage_scheitert = scheitert
+        assert steuerung.umschalten(w, "light.a") == {"entity": "light.a", "zustand": erwartet, "helligkeit": None}

@@ -245,6 +245,31 @@ class SatzSplitter:
             self.ausgabe(rest)
 
 
+# ---------------------------------------------------------------- Gemeinsames der Stimmen
+
+SATZPAUSE_S = 0.12
+
+
+def _pause(rate: int) -> np.ndarray:
+    """Stille nach jedem Satz."""
+    return np.zeros(int(rate * SATZPAUSE_S), dtype=np.float32)
+
+
+def _pruefen(r):
+    """Fehlerantwort eines Servers als Ausnahme – dann spricht Piper."""
+    if r.status_code >= 400:
+        raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
+
+
+def _pcm_lesen(r) -> np.ndarray:
+    """Ton (16 Bit, mono) aus der Antwort eines Cloud-Dienstes."""
+    _pruefen(r)
+    roh = r.content[: len(r.content) // 2 * 2]
+    if not roh:
+        raise RuntimeError("leere Antwort")
+    return np.frombuffer(roh, dtype="<i2").astype(np.float32) / 32768
+
+
 # ---------------------------------------------------------------- Piper
 
 class Piper:
@@ -267,7 +292,7 @@ class Piper:
         teile = [c.audio_float_array for c in self.stimme.synthesize(text, syn_config=self.syn)]
         if not teile:
             return np.zeros(0, dtype=np.float32)
-        pause = np.zeros(int(self.rate * 0.12), dtype=np.float32)
+        pause = _pause(self.rate)
         return np.concatenate(teile + [pause]).astype(np.float32)
 
 
@@ -299,7 +324,7 @@ class Phonon:
         ton = np.asarray(ton, dtype=np.float32).reshape(-1)
         if not len(ton):
             return ton
-        return np.concatenate([ton, np.zeros(int(self.rate * 0.12), dtype=np.float32)])
+        return np.concatenate([ton, _pause(self.rate)])
 
 
 # ---------------------------------------------------------------- Gradium (Cloud)
@@ -334,7 +359,7 @@ class _MitReserve:
             try:
                 ton = self._anfragen(text)
                 self.zuletzt = self.beschreibung
-                return np.concatenate([ton, np.zeros(int(self.rate * 0.12), dtype=np.float32)])
+                return np.concatenate([ton, _pause(self.rate)])
             except Exception as e:  # noqa: BLE001
                 self._ausfall(e)
         return self._reserve_sprechen(text)
@@ -373,12 +398,7 @@ class Gradium(_MitReserve):
     def _anfragen(self, text: str) -> np.ndarray:
         r = self.http.post(self.url, json={"text": text, "voice_id": self.stimme,
                                            "output_format": "pcm_24000", "only_audio": True})
-        if r.status_code >= 400:
-            raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
-        roh = r.content[: len(r.content) // 2 * 2]
-        if not roh:
-            raise RuntimeError("leere Antwort")
-        return np.frombuffer(roh, dtype="<i2").astype(np.float32) / 32768
+        return _pcm_lesen(r)
 
 
 # ---------------------------------------------------------------- ElevenLabs (Cloud)
@@ -408,15 +428,11 @@ class ElevenLabs(_MitReserve):
         if "multilingual_v2" not in self.modell:      # dort nicht vorgesehen; bei den anderen legt es die Sprache fest
             daten["language_code"] = "de"
         r = self.http.post(self.url, params={"output_format": "pcm_24000"}, json=daten)
-        if r.status_code >= 400:
-            raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
-        roh = r.content[: len(r.content) // 2 * 2]
-        if not roh:
-            raise RuntimeError("leere Antwort")
+        ton = _pcm_lesen(r)
         kosten = r.headers.get("character-cost")
         if kosten:
             log.info("ElevenLabs: %s Credits für %d Zeichen", kosten, len(text))
-        return np.frombuffer(roh, dtype="<i2").astype(np.float32) / 32768
+        return ton
 
 
 # ---------------------------------------------------------------- Phonon auf einem Server im Heimnetz
@@ -462,8 +478,7 @@ class SprachServer(_MitReserve):
 
     def _anfragen(self, text: str) -> np.ndarray:
         r = self.http.post(self.url, json={"input": text, "voice": self.stimme, "response_format": "wav"})
-        if r.status_code >= 400:
-            raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
+        _pruefen(r)
         ton, rate = wav_zu_ton(r.content)
         if not len(ton):
             raise RuntimeError("leere Antwort")
@@ -480,8 +495,8 @@ class SprachServer(_MitReserve):
             with self.http.stream("POST", self.url, json={"input": text, "voice": self.stimme,
                                                           "response_format": "pcm", "stream": True}) as r:
                 if r.status_code >= 400:
-                    r.read()
-                    raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
+                    r.read()             # sonst hat r.text noch keinen Inhalt
+                _pruefen(r)
                 if "wav" in r.headers.get("content-type", ""):   # Server ohne Strom
                     ton, rate = wav_zu_ton(r.read())
                     if not len(ton):
@@ -509,12 +524,16 @@ class SprachServer(_MitReserve):
             if geliefert:
                 return   # mitten im Satz: den Rest nicht doppelt mit Piper sprechen
             yield self._reserve_sprechen(text)
-        yield np.zeros(int(self.rate * 0.12), dtype=np.float32)
+        yield _pause(self.rate)
 
 
 def tts_erstellen(cfg: dict):
     """Die eingestellte Sprachausgabe. Geht Phonon nicht (kein Zugang, kein Netz …), spricht Piper."""
     t = cfg["tts"]
+
+    def piper():
+        return Piper(cfg["stimmen_ordner"], t["stimme"], t["tempo"])
+
     if t.get("engine") == "phonon":
         try:
             from .config import BASIS, phonon_modell
@@ -528,24 +547,23 @@ def tts_erstellen(cfg: dict):
     if t.get("engine") == "server":
         try:
             return SprachServer(t.get("server_url", ""), t["phonon_stimme"], os.environ.get("TTS_API_KEY", ""),
-                                lambda: Piper(cfg["stimmen_ordner"], t["stimme"], t["tempo"]),
+                                piper,
                                 strom=bool(t.get("server_strom", True)))
         except Exception:  # noqa: BLE001
             log.exception("Sprachserver lässt sich nicht einrichten – nehme Piper")
     if t.get("engine") == "gradium":
         try:
-            return Gradium(t["gradium_url"], t["gradium_stimme"], os.environ.get("GRADIUM_API_KEY", ""),
-                           lambda: Piper(cfg["stimmen_ordner"], t["stimme"], t["tempo"]))
+            return Gradium(t["gradium_url"], t["gradium_stimme"], os.environ.get("GRADIUM_API_KEY", ""), piper)
         except Exception:  # noqa: BLE001
             log.exception("Gradium lässt sich nicht einrichten – nehme Piper")
     if t.get("engine") == "elevenlabs":
         try:
             return ElevenLabs(t["elevenlabs_url"], t["elevenlabs_stimme"], t["elevenlabs_modell"],
                               os.environ.get("ELEVENLABS_API_KEY", ""),
-                              lambda: Piper(cfg["stimmen_ordner"], t["stimme"], t["tempo"]))
+                              piper)
         except Exception:  # noqa: BLE001
             log.exception("ElevenLabs lässt sich nicht einrichten – nehme Piper")
-    return Piper(cfg["stimmen_ordner"], t["stimme"], t["tempo"])
+    return piper()
 
 
 class Stimme:

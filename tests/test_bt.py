@@ -100,3 +100,19 @@ def test_werkzeuge_bluetooth(tmp_path):
     assert e["sichtbar_als"] == "local-smarthome" and "Handy" in e["hinweis"] and w.aktion_ausgefuehrt
     w._bt.kopplung_beenden()
     assert json.loads(w.ausfuehren("bluetooth_geraete", {}))["geraete"] == [{"name": "Bens iPhone", "verbunden": True}]
+
+
+def test_geraeteliste_mit_unsinn_und_ohne_namen():
+    """bluetoothctl mischt Meldungen in die Liste; ein Gerät ohne Namen heißt wie seine Adresse."""
+    def run(befehl, timeout=10):
+        if befehl[1] == "devices":
+            return 0, ("[NEW] Device AA:BB:CC:DD:EE:09 Meldung\n  Device AA:BB:CC:DD:EE:01 Bens  Box 2 \nDevice\n"
+                       "Device aa:bb:cc:dd:ee:02 klein geschrieben\nDevice AA:BB:CC:DD:EE:03\nDevice quatsch x\n")
+        if befehl[2].endswith("01"):
+            return 0, "Device\n\tPaired: yes\n\tTrusted: no\n\tConnected: yes\n"
+        return 0, "Device\n\tName: Paired: yes\n\tPaired: no\n"      # „Paired: yes“ im Namen zählt nicht
+
+    assert Bluetooth({}, run).geraete() == [
+        {"mac": "AA:BB:CC:DD:EE:01", "name": "Bens  Box 2", "gekoppelt": True, "vertraut": False, "verbunden": True},
+        {"mac": "AA:BB:CC:DD:EE:03", "name": "AA:BB:CC:DD:EE:03", "gekoppelt": False, "vertraut": False,
+         "verbunden": False}]

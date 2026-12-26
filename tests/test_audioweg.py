@@ -227,3 +227,33 @@ def test_box_per_sprache_bekannte_box_und_nichts_gefunden(tmp_path):
     assert not gesagt                                                  # bekannt → keine Suche
     e = json.loads(wz.ausfuehren("box_neu_koppeln", {}))
     assert "Keine Box" in e["fehler"]
+
+
+def test_geraeteliste_mit_unsinn_und_ohne_namen(tmp_path):
+    sink = "\tUUID: Audio Sink (0000110b-0000-1000-8000-00805f9b34fb)\n"
+
+    def run(befehl, timeout=10):
+        a = befehl[1:]
+        if "devices" in a:
+            return 0, ("[NEW] Device AA:BB:CC:DD:EE:09 Meldung\nDevice AA:BB:CC:DD:EE:01\nDevice quatsch\n"
+                       "Device AA:BB:CC:DD:EE:02 Neue Box\n")
+        if "info" in a:
+            return 0, f"Device\n\tPaired: {'yes' if a[1].endswith('01') else 'no'}\n\tConnected: no\n" + sink
+        return 0, ""
+
+    w = Audioweg({"daten_ordner": tmp_path}, run, schlafen=lambda s: None)
+    assert w.bt_geraete() == [{"mac": "AA:BB:CC:DD:EE:01", "name": "AA:BB:CC:DD:EE:01", "rolle": "box",
+                               "verbunden": False}]
+    assert w.boxen_suchen(1) == [{"mac": "AA:BB:CC:DD:EE:02", "name": "Neue Box"}]
+
+
+def test_diagnose_nennt_den_grund(tmp_path):
+    info = [""]
+    w = Audioweg({"daten_ordner": tmp_path}, lambda b, t=10: (0, info[0]), schlafen=lambda s: None)
+    mac = "AA:BB:CC:DD:EE:01"
+    for text, grund in (("\tPaired: no\n", "nicht gekoppelt"),
+                        ("\tPaired: yes\n\tConnected: no\n", "lässt sich aber nicht verbinden"),
+                        ("\tPaired: yes\n\tConnected: yes\n", "keinen Musik-Empfang"),
+                        ("\tPaired: yes\n\tConnected: yes\n\tUUID: 0000110B-0000\n", "PipeWire legt keine Ausgabe")):
+        info[0] = "Device\n" + text
+        assert grund in w._diagnose(mac)

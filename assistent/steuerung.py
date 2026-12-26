@@ -168,12 +168,13 @@ def umschalten(werkzeuge, entity: str) -> dict:
     dienst = "turn_off" if vorher == "on" else "turn_on"
     werkzeuge._ha("POST", f"/api/services/{domain}/{dienst}", json={"entity_id": entity})
     log.info("App: %s.%s für %s", domain, dienst, entity)
+    erwartet = {"zustand": "off" if dienst == "turn_off" else "on", "helligkeit": None}
     try:
         jetzt = geraet_zustand(werkzeuge, entity)
     except Exception:  # noqa: BLE001 – geschaltet ist es trotzdem
-        jetzt = {"zustand": "off" if dienst == "turn_off" else "on", "helligkeit": None}
+        jetzt = erwartet
     if jetzt["zustand"] == vorher:         # HA hat den neuen Zustand noch nicht gemeldet
-        jetzt = {"zustand": "off" if dienst == "turn_off" else "on", "helligkeit": None}
+        jetzt = erwartet
     return dict(jetzt, entity=entity)
 
 

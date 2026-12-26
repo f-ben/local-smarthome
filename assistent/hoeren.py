@@ -241,7 +241,18 @@ def bereinigen(text: str) -> str:
     return text
 
 
-class CloudSTT:
+class _Erkenner:
+    """Gemeinsames aller Spracherkennungen."""
+
+    beschreibung = ""
+
+    def _ergebnis(self, text: str, pcm: np.ndarray, t0: float) -> str:
+        """Ins Log, was der Erkenner seit t0 geliefert hat; zurück kommt der bereinigte Text."""
+        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t0, len(pcm) / RATE_IN, text)
+        return bereinigen(text)
+
+
+class CloudSTT(_Erkenner):
     """OpenAI-kompatibler Transkriptions-Endpunkt (Groq, OpenAI, …)."""
 
     vorab_geeignet = True   # rechnet woanders: darf schon in der Sprechpause loslegen (auf dem Pi nicht)
@@ -272,11 +283,10 @@ class CloudSTT:
         )
         antwort.raise_for_status()
         text = antwort.json().get("text", "")
-        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / RATE_IN, text)
-        return bereinigen(text)
+        return self._ergebnis(text, pcm, t)
 
 
-class LokalesSTT:
+class LokalesSTT(_Erkenner):
     """faster-whisper direkt auf dem Pi – langsamer, aber offline."""
 
     def __init__(self, modell: str = "small", prompt: str = ""):
@@ -293,11 +303,10 @@ class LokalesSTT:
             audio, language="de", beam_size=1, vad_filter=False, initial_prompt=self.prompt
         )
         text = " ".join(s.text for s in segmente)
-        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / RATE_IN, text)
-        return bereinigen(text)
+        return self._ergebnis(text, pcm, t)
 
 
-class VoskSTT:
+class VoskSTT(_Erkenner):
     """Kleines deutsches Modell direkt auf dem Pi – schnell, aber ungenauer als Whisper."""
 
     BLOCK = 4000   # Abtastwerte je Schritt (0,25 s)
@@ -323,8 +332,7 @@ class VoskSTT:
                 teile.append(json.loads(erkenner.Result()).get("text", ""))
         teile.append(json.loads(erkenner.FinalResult()).get("text", ""))
         text = " ".join(x for x in teile if x)
-        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / RATE_IN, text)
-        return bereinigen(text)
+        return self._ergebnis(text, pcm, t)
 
 
 def stt_erstellen(cfg: dict):

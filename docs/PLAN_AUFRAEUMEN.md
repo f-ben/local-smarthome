@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 4 sind umgesetzt**, die Schritte 5 bis 8 sind offen.
+Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 5 sind umgesetzt**, die Schritte 6 bis 8 sind offen.
 
 ## Kurzfassung
 
@@ -31,7 +31,7 @@ Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 4 sind umgesetz
 | 2 | ✓ Toten Code entfernen (Python, App, Tests, Webseite) | sehr klein |
 | 3 | ✓ Gemeinsame Helfer in `assistent/hilfen.py`, Kopien ersetzen | klein |
 | 4 | ✓ Webinterface: `web/server.py`, `web/modelle.py`, `seite.html` | mittel |
-| 5 | Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
+| 5 | ✓ Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
 | 6 | Gehirn, Werkzeuge, Schalten | mittel |
 | 7 | Handy-App | mittel, eigene Tests mit Gradle |
 | 8 | Skripte, Hardware, Doku | klein |
@@ -102,6 +102,15 @@ Alle mit (4) markierten Änderungen sind umgesetzt, dazu Entscheidung B: `/api/m
   Koppeln fragt die Seite nur noch einmal je fünf Sekunden ab.
 
 Tests: 1481 in Python bestehen, einer wird wie bisher übersprungen.
+
+### Ergebnis von Schritt 5 (26.12.2026)
+
+Alle mit (5) markierten Änderungen sind umgesetzt, das Verhalten bleibt gleich. 17 neue Tests hielten es vorher am alten Code fest,
+unter anderem leere und fehlerhafte Antworten der Cloud-Stimmen, Meldungen mitten in der Bluetooth-Liste und Kacheln, deren neuen
+Zustand Home Assistant noch nicht gemeldet hat. 5.000 zufällige Musiksuchen und 8.000 Bluetooth-Abläufe (samt aller Befehle und
+Zeitgrenzen) lieferten alt und neu dasselbe. Nicht geprüft: echter Ton, echte Boxen, Musik auf dem Pi.
+
+Tests: 1498 in Python bestehen, einer wird wie bisher übersprungen.
 
 ---
 
@@ -220,8 +229,8 @@ Tests: 1481 in Python bestehen, einer wird wie bisher übersprungen.
 
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
-| 6.1 (5) | Zeile 560 und 632: `tts = tts_erstellen(cfg)`, `audio.Lautsprecher(cfg["audio"]["ausgang"], …)` | `tts, ls = _lautsprecher_bauen(cfg)` | Auch in `Assistent.__init__` (Zeile 143) verwendbar, dort steht dasselbe ein drittes Mal. |
-| 6.2 (5) | Dreimal `getattr(getattr(self, "werkzeuge", None), "_musik", None)` (265, 273, 544) | `self._musik_da()` | Der doppelte `getattr` bleibt darin: Tests legen Objekte ohne `__init__` an. |
+| 6.1 (5) | Zeile 560 und 632: `tts = tts_erstellen(cfg)`, `audio.Lautsprecher(cfg["audio"]["ausgang"], …)` | `tts, ls = _sprachausgabe(cfg)` | Auch in `Assistent.__init__` (Zeile 143) verwendbar, dort steht dasselbe ein drittes Mal. |
+| 6.2 (5) | Dreimal `getattr(getattr(self, "werkzeuge", None), "_musik", None)` (265, 273, 544) | `self._musik_objekt()` | Der doppelte `getattr` bleibt darin: Tests legen Objekte ohne `__init__` an. |
 | 6.3 (2) | `for laut in ("httpx", "httpcore", …)`; zweimal `logging.getLogger().setLevel(logging.WARNING)` mit gleichem Kommentar | Name `gespraechig`; einmal `if args.werkzeuge or args.systemprompt_vorlage:` | `laut` bedeutet sonst im Projekt „laut vorlesen“. |
 
 ### `assistent/steuerung.py`
@@ -247,7 +256,7 @@ Tests: 1481 in Python bestehen, einer wird wie bisher übersprungen.
 
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
-| 6.13 (5) | Dreimal `log.info("STT %s: %.1fs für %.1fs Ton: %r", …, len(pcm) / 16000, text)` und `return bereinigen(text)` | `return self._fertig(text, pcm, t)` | Gemeinsame Funktion der drei Erkenner. |
+| 6.13 (5) | Dreimal `log.info("STT %s: %.1fs für %.1fs Ton: %r", …, len(pcm) / 16000, text)` und `return bereinigen(text)` | `return self._ergebnis(text, pcm, t)` | Gemeinsame Oberklasse `_Erkenner`. |
 | 6.14 (2) | `16000` an vier Stellen (275, 296, 317, 326) | `RATE_IN` | Die Konstante ist in der Datei schon importiert. |
 
 ### `assistent/audio.py`
@@ -279,7 +288,7 @@ Tests: 1481 in Python bestehen, einer wird wie bisher übersprungen.
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
 | 6.24 (2) | `for i in range(pos + 1, len(neu)):` | `for _ in range(pos + 1, len(neu)):` | `i` wird nicht gelesen. |
-| 6.25 (5) | Dreimal `self.mpv.setzen("volume", mpv_lautstaerke(…))` | `self._lautstaerke_anwenden(wert)` | Gleicher Aufruf. |
+| 6.25 (5) | Dreimal `self.mpv.setzen("volume", mpv_lautstaerke(…))` | `self._lautstaerke_anwenden()` | Gleicher Aufruf; der Wert kommt immer aus `_ziel_lautstaerke()`. |
 | 6.26 (5) | `self._log_pfad = daten / "mpv.log"` neben `log_pfad=daten / "mpv.log"` | `log_pfad = daten / "mpv.log"` einmal bilden | Der Pfad steht zweimal da. `self._log_pfad` bleibt, weil `mpv` auch von außen übergeben werden kann. |
 
 ### `assistent/bibliothek.py`

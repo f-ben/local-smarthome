@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from .bt import MAC
+from .bt import MAC, geraete_lesen, ja
 from .hilfen import befehl_ausfuehren, umlaute
 
 log = logging.getLogger(__name__)
@@ -96,17 +96,13 @@ class Audioweg:
         if rc != 0 or "Device" not in aus:
             rc, aus = self._bt("devices")
         liste = []
-        for z in aus.splitlines():
-            teile = z.strip().split(" ", 2)
-            if len(teile) < 2 or teile[0] != "Device" or not MAC.match(teile[1]):
-                continue
-            _, info = self._bt("info", teile[1])
-            if not re.search(r"^\s*Paired:\s*yes", info, re.MULTILINE):
+        for mac, name in geraete_lesen(aus):
+            _, info = self._bt("info", mac)
+            if not ja(info, "Paired"):
                 continue
             u = info.lower()
             rolle = "box" if UUID_AUDIO_SINK in u else "handy" if UUID_AUDIO_SOURCE in u else "anderes"
-            liste.append({"mac": teile[1], "name": teile[2] if len(teile) > 2 else teile[1], "rolle": rolle,
-                          "verbunden": re.search(r"^\s*Connected:\s*yes", info, re.MULTILINE) is not None})
+            liste.append({"mac": mac, "name": name, "rolle": rolle, "verbunden": ja(info, "Connected")})
         return liste
 
     def boxen_suchen(self, sekunden: int = 12) -> list[dict]:
@@ -115,16 +111,13 @@ class Audioweg:
         self._bt("--timeout", str(sekunden), "scan", "on", timeout=sekunden + 5)
         _, aus = self._bt("devices")
         gefunden = []
-        for z in aus.splitlines():
-            teile = z.strip().split(" ", 2)
-            if len(teile) < 2 or teile[0] != "Device" or not MAC.match(teile[1]):
-                continue
-            _, info = self._bt("info", teile[1])
-            if re.search(r"^\s*Paired:\s*yes", info, re.MULTILINE):
+        for mac, name in geraete_lesen(aus):
+            _, info = self._bt("info", mac)
+            if ja(info, "Paired"):
                 continue
             u = info.lower()
             if UUID_AUDIO_SINK in u or re.search(r"Icon:\s*audio-(card|headset|headphones|speaker)", info):
-                gefunden.append({"mac": teile[1], "name": teile[2] if len(teile) > 2 else teile[1]})
+                gefunden.append({"mac": mac, "name": name})
         return gefunden
 
     def box_koppeln(self, mac: str) -> dict:
@@ -169,15 +162,17 @@ class Audioweg:
         log.info("Audioausgabe: %s", knoten["titel"])
         return {"ausgabe": knoten["titel"], "typ": knoten["typ"]}
 
+    def _knoten(self, mac: str) -> dict | None:
+        """Die PipeWire-Ausgabe zu dieser Box, None: nicht verbunden."""
+        return next((a for a in self.ausgaben_pipewire() if (a.get("mac") or "").upper() == mac.upper()), None)
+
     def _box_verbinden(self, mac: str) -> dict | None:
-        def knoten():
-            return next((a for a in self.ausgaben_pipewire() if (a.get("mac") or "").upper() == mac.upper()), None)
-        k = knoten()
+        k = self._knoten(mac)
         if k:
             return k
         self._letzter_connect = self._bt("connect", mac, timeout=25)
         for _ in range(20):
-            k = knoten()
+            k = self._knoten(mac)
             if k:
                 return k
             self._schlafen(1)
@@ -186,13 +181,11 @@ class Audioweg:
     def _diagnose(self, mac: str) -> str:
         """Warum gibt es keine Ausgabe für die Box? Möglichst konkret sagen, woran es hängt."""
         _, info = self._bt("info", mac)
-        def ja(feld):
-            return re.search(rf"^\s*{feld}:\s*yes", info, re.MULTILINE) is not None
         _, aus = self._letzter_connect
         aus = " ".join(aus.split())[-160:]
-        if not ja("Paired"):
+        if not ja(info, "Paired"):
             return "Die Box ist nicht gekoppelt. Box in den Kopplungsmodus bringen und 'Neue Box suchen' nochmal versuchen."
-        if not ja("Connected"):
+        if not ja(info, "Connected"):
             return ("Die Box ist gekoppelt, lässt sich aber nicht verbinden. Ist sie gerade mit einem Handy verbunden? "
                     "Die meisten Boxen können nur eine Verbindung. Handy trennen und nochmal versuchen. "
                     f"(bluetoothctl: {aus or 'keine Antwort'})")
@@ -249,8 +242,7 @@ class Audioweg:
         if wahl.get("typ") != "bluetooth":
             return
         mac = wahl.get("mac", "")
-        pw = self.ausgaben_pipewire()
-        knoten = next((a for a in pw if (a.get("mac") or "").upper() == mac.upper()), None)
+        knoten = self._knoten(mac)
         if knoten is None:
             self._bt("connect", mac, timeout=15)
         elif not knoten["aktiv"]:

@@ -11,13 +11,26 @@ import re
 import shutil
 import threading
 import time
-from typing import Callable
+from typing import Callable, Iterator
 
 from .hilfen import befehl_ausfuehren
 
 log = logging.getLogger(__name__)
 
 MAC = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
+
+
+def geraete_lesen(ausgabe: str) -> Iterator[tuple[str, str]]:
+    """(Adresse, Name) aus „bluetoothctl devices“. Meldungen dazwischen fallen weg; ohne Namen steht die Adresse da."""
+    for zeile in ausgabe.splitlines():
+        teile = zeile.strip().split(" ", 2)
+        if len(teile) >= 2 and teile[0] == "Device" and MAC.match(teile[1]):
+            yield teile[1], teile[2] if len(teile) > 2 else teile[1]
+
+
+def ja(info: str, feld: str) -> bool:
+    """Steht in „bluetoothctl info“ bei diesem Feld „yes“? (Paired, Trusted, Connected)"""
+    return re.search(rf"^\s*{feld}:\s*yes", info, re.MULTILINE) is not None
 
 
 class Bluetooth:
@@ -96,16 +109,10 @@ class Bluetooth:
         if rc != 0:
             return []
         liste = []
-        for zeile in aus.splitlines():
-            teile = zeile.strip().split(" ", 2)
-            if len(teile) < 2 or teile[0] != "Device" or not MAC.match(teile[1]):
-                continue
-            mac, name = teile[1], (teile[2] if len(teile) > 2 else teile[1])
+        for mac, name in geraete_lesen(aus):
             _, info = self._ctl("info", mac)
-            def ja(feld: str) -> bool:
-                return re.search(rf"^\s*{feld}:\s*yes", info, re.MULTILINE) is not None
-            liste.append({"mac": mac, "name": name, "gekoppelt": ja("Paired"), "vertraut": ja("Trusted"),
-                          "verbunden": ja("Connected")})
+            liste.append({"mac": mac, "name": name, "gekoppelt": ja(info, "Paired"), "vertraut": ja(info, "Trusted"),
+                          "verbunden": ja(info, "Connected")})
         return liste
 
     def trennen(self, mac: str | None = None) -> dict:

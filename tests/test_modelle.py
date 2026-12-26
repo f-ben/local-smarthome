@@ -814,3 +814,39 @@ def test_cloud_stimmen_meldungen(tmp_path, monkeypatch, name, wid, schluessel, k
     assert m.probe(wid, "x") == (None, f"{name} lehnt ab (402): " + "leer" * 50)
     antwort[0] = urllib.error.URLError("kein Netz")
     assert m.probe(wid, "x") == (None, f"{name} ist nicht erreichbar (<urlopen error kein Netz>).")
+
+
+# ---------------------------------------------------------------- Cloud-Stimmen: Antworten prüfen und umwandeln
+
+def _cloud(name, http):
+    if name == "Gradium":
+        return Gradium("https://api.example", "s", "k", FakePiper, http=http)
+    return ElevenLabs("https://api.example", "s", "eleven_flash_v2_5", "k", FakePiper, http=http)
+
+
+@pytest.mark.parametrize("name, attrappe", [("Gradium", FakeHttp), ("ElevenLabs", FakeHttpEL)])
+def test_cloud_antwort_ungerade_leer_oder_fehler(name, attrappe, caplog):
+    drei_bytes_zuviel = np.array([16384, -16384], dtype="<i2").tobytes() + b"\x01"
+    ton = _cloud(name, attrappe(inhalt=drei_bytes_zuviel)).synthetisieren("x")
+    assert ton.dtype == np.float32 and list(ton[:2]) == [0.5, -0.5]      # das halbe Zeichen am Ende fällt weg
+    assert len(ton) == 2 + int(24000 * 0.12) and not ton[2:].any()       # danach nur die Satzpause
+    for http, grund in ((attrappe(inhalt=b"\x01"), "leere Antwort"), (attrappe(status=402), "402: ")):
+        caplog.clear()
+        t = _cloud(name, http)
+        assert len(t.synthetisieren("x")) == 24000 and "Reserve" in t.zuletzt      # Piper
+        assert f"({grund}" in caplog.text and "Credits" not in caplog.text
+        assert t._gesperrt_bis > time.monotonic()
+
+
+@pytest.mark.parametrize("motor, umgebung", [("gradium", "GRADIUM_API_KEY"), ("elevenlabs", "ELEVENLABS_API_KEY"),
+                                             ("server", "TTS_API_KEY")])
+def test_reserve_ist_piper_mit_den_eingestellten_werten(monkeypatch, motor, umgebung):
+    """Piper kostet Speicher und wird deshalb erst gebaut, wenn er gebraucht wird."""
+    gebaut = []
+    monkeypatch.setenv(umgebung, "k")
+    monkeypatch.setattr(sprechen, "Piper", lambda *a: gebaut.append(a) or FakePiper())
+    tts = tts_erstellen(_mischen(STANDARD, {"stimmen_ordner": "ordner", "tts": {
+        "engine": motor, "server_url": "http://x:1/v1", "stimme": "de_DE-kerstin-low", "tempo": 0.9}}))
+    assert not gebaut
+    assert len(tts._reserve_sprechen("x")) == 24000
+    assert gebaut == [("ordner", "de_DE-kerstin-low", 0.9)]

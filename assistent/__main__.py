@@ -134,15 +134,13 @@ class Assistent:
         from .gehirn import gehirn_erstellen
         from .hoeren import Aufnahme, WakeWord, stt_erstellen
         from .leds import Leds
-        from .sprechen import Stimme, tts_erstellen
+        from .sprechen import Stimme
         from .werkzeuge import Werkzeuge
 
         self.cfg = cfg
         a, au, w = cfg["audio"], cfg["aufnahme"], cfg["wakeword"]
         self.leds = Leds(cfg["leds"]["aktiv"], cfg["leds"]["helligkeit"])
-        self.tts = tts_erstellen(cfg)
-        self.lautsprecher = audio.Lautsprecher(a["ausgang"], self.tts.rate, a["ausgangskanaele"], a["lautstaerke"],
-                                              a.get("wachhalten", False))
+        self.tts, self.lautsprecher = _sprachausgabe(cfg)
         self.stimme = Stimme(self.tts, self.lautsprecher, beim_sprechen=lambda: self.leds.setzen("sprechen"))
         self._klingeln_stopp = threading.Event()
         self.werkzeuge = Werkzeuge(cfg, ansage=self.ansage, lautsprecher=self.lautsprecher,
@@ -260,17 +258,20 @@ class Assistent:
             self._im_hintergrund(self.werkzeuge.bt.musik_fortsetzen, verzoegerung=0.6)
         self._musik_gespraech(False)
 
+    def _musik_objekt(self):
+        """Der Abspieler, oder None: seit dem Start lief keine Musik (oder es gibt noch keine Werkzeuge)."""
+        return getattr(getattr(self, "werkzeuge", None), "_musik", None)
+
     def _stoppwort_musik(self, text: str) -> bool:
         """„Alexa, Stopp“ hält laufende Musik an (sonst liefe sie nach dem Gespräch weiter). „Nichts“, „danke“ nicht."""
-        musik = getattr(getattr(self, "werkzeuge", None), "_musik", None)
+        musik = self._musik_objekt()
         if musik is None or not MUSIK_STOPP.search(text):
             return False
         return musik.stoppwort()
 
     def _musik_gespraech(self, beginnt: bool):
-        """Musik vom NAS anhalten (bzw. leiser), solange der Assistent zuhört oder spricht. Gibt es noch kein
-        Musik-Objekt, lief seit dem Start keine Musik – dann ist nichts zu tun."""
-        musik = getattr(getattr(self, "werkzeuge", None), "_musik", None)
+        """Musik vom NAS anhalten (bzw. leiser), solange der Assistent zuhört oder spricht."""
+        musik = self._musik_objekt()
         if musik is None:
             return
         try:
@@ -541,11 +542,20 @@ class Assistent:
 
     def beenden(self, *_):
         self.laeuft = False
-        musik = getattr(getattr(self, "werkzeuge", None), "_musik", None)
+        musik = self._musik_objekt()
         if musik is not None:
             musik.beenden()
         self._unterbrechen()
         self.leds.setzen("bereit")
+
+
+def _sprachausgabe(cfg: dict) -> tuple:
+    """(Stimme zum Sprechen, Lautsprecher mit ihrer Abtastrate), beide wie in der config.yaml eingestellt."""
+    from .sprechen import tts_erstellen
+
+    a, tts = cfg["audio"], tts_erstellen(cfg)
+    return tts, audio.Lautsprecher(a["ausgang"], tts.rate, a["ausgangskanaele"], a["lautstaerke"],
+                                   a.get("wachhalten", False))
 
 
 # ---------------------------------------------------------------- Testmodi
@@ -557,12 +567,9 @@ def textmodus(cfg: dict, laut: bool):
 
     stimme = None
     if laut:
-        from .sprechen import Stimme, tts_erstellen
+        from .sprechen import Stimme
 
-        tts = tts_erstellen(cfg)
-        ls = audio.Lautsprecher(cfg["audio"]["ausgang"], tts.rate, cfg["audio"]["ausgangskanaele"],
-                                cfg["audio"]["lautstaerke"], cfg["audio"].get("wachhalten", False))
-        stimme = Stimme(tts, ls)
+        stimme = Stimme(*_sprachausgabe(cfg))
 
     def ansage(text):
         print(f"\n⏰ {text}")
@@ -627,11 +634,9 @@ def test_mikro(cfg: dict):
 
 
 def test_sprache(cfg: dict, text: str):
-    from .sprechen import Stimme, tts_erstellen
+    from .sprechen import Stimme
 
-    tts = tts_erstellen(cfg)
-    ls = audio.Lautsprecher(cfg["audio"]["ausgang"], tts.rate, cfg["audio"]["ausgangskanaele"],
-                            cfg["audio"]["lautstaerke"], cfg["audio"].get("wachhalten", False))
+    tts, ls = _sprachausgabe(cfg)
     ls.abspielen(audio.ton_zuhoeren(tts.rate))
     stimme = Stimme(tts, ls)
     stimme.sagen(text)
