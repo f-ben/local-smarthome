@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 5 sind umgesetzt**, die Schritte 6 bis 8 sind offen.
+Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 6 sind umgesetzt**, die Schritte 7 und 8 sind offen.
 
 ## Kurzfassung
 
@@ -32,7 +32,7 @@ Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 5 sind umgesetz
 | 3 | ✓ Gemeinsame Helfer in `assistent/hilfen.py`, Kopien ersetzen | klein |
 | 4 | ✓ Webinterface: `web/server.py`, `web/modelle.py`, `seite.html` | mittel |
 | 5 | ✓ Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
-| 6 | Gehirn, Werkzeuge, Schalten | mittel |
+| 6 | ✓ Gehirn, Werkzeuge, Schalten | mittel |
 | 7 | Handy-App | mittel, eigene Tests mit Gradle |
 | 8 | Skripte, Hardware, Doku | klein |
 
@@ -112,6 +112,19 @@ Zeitgrenzen) lieferten alt und neu dasselbe. Nicht geprüft: echter Ton, echte B
 
 Tests: 1498 in Python bestehen, einer wird wie bisher übersprungen.
 
+### Ergebnis von Schritt 6 (26.12.2026)
+
+Alle mit (6) markierten Änderungen sind umgesetzt.
+
+- **Zuerst Tests:** 44 neue Tests hielten das alte Verhalten am alten Code fest. `test_heimnetz.py` prüft, dass weder eine
+  Adresse noch eine Weiterleitung ins Heimnetz geladen wird, `test_kleinigkeiten.py` Einheiten, Ja/Nein-Wörter, Platzhalter und Anzahl.
+- **Alt gegen neu:** 12.000 zufällige Schaltwünsche in zwei nachgebauten Häusern und 624 zufällige Fragen an beide Gehirne (eigener
+  Server und Claude, KI und Internet nachgebaut) lieferten dasselbe, samt aller Anfragen an die KI.
+- **Mit Nemotron am nachgebauten Haus:** Schalten 122 von 123, wie vorher. Radio und Musik alt und neu 120 von 126.
+- **Gewollter Unterschied:** `kompakt` versteht auch „on“ und „off“ in Anführungszeichen.
+
+Nicht geprüft: das echte Haus und der Pi. Tests: 1570 in Python bestehen, einer wird wie bisher übersprungen.
+
 ---
 
 ## 2. Neue Datei für gemeinsame Helfer
@@ -141,7 +154,7 @@ Tests: 1498 in Python bestehen, einer wird wie bisher übersprungen.
 | 3.6 (6) | Zweimal `try: anzahl = int(eingabe.get("anzahl") or 3) except (TypeError, ValueError): anzahl = 3` | `anzahl = _ganzzahl(eingabe.get("anzahl"), 3)` | Bei Bildern ist der Ersatzwert 8. |
 | 3.7 (6) | Dreimal `r = self.http.post(self.url, json=anfrage)`, `r.raise_for_status()`, `r.json()["choices"][0]["message"].get("content") or ""` | `inhalt = self._inhalt_holen(anfrage)` | In `_ki_json`, `_werkzeug_waehlen`, `_artikel_ermitteln`. Die Fehlermeldungen bleiben beim Aufrufer, sie sind verschieden. |
 | 3.8 (6) | Sechsmal `{"id": …, "type": "function", "function": {"name": …, "arguments": json.dumps(…, ensure_ascii=False)}}` | `_aufruf(id, name, argumente)` | Zeilen 2290, 2334, 2680, 2721, 2748, 3095. |
-| 3.9 (6) | `gesamt.append(fester_satz)`<br>`bei_text(fester_satz)` | `self._sagen(fester_satz, gesamt, bei_text)` | Immer dasselbe Paar, mehrfach vorhanden. |
+| 3.9 (6) | `gesamt.append(fester_satz)`<br>`bei_text(fester_satz)` | `_sagen(fester_satz, gesamt, bei_text)` | Immer dasselbe Paar, mehrfach vorhanden. |
 | 3.10 (6) | Anfang von `Gehirn.fragen` und `GehirnLokal.fragen`: vier Zuweisungen, Verlauf vorbereiten, Rückfrage beantworten | `antwort = self._frage_beginnen(text, bei_text, bei_bildern, bei_videos, handy_timer)` in `GehirnBasis` | Gleicher Ablauf. Nur die Reihenfolge von `_frage_jetzt` und `_verlauf_vorbereiten` ist vertauscht; das ist egal, weil der Verlauf die Frage nicht liest. |
 | 3.11 (6) | Ja/Nein-Wörter dreimal in leicht anderen Listen: `("aus", "false", "nein", "0", "off", …)` | `_JA = {"ja", "true", "an", "1", "on"}`, `_NEIN = {"nein", "false", "aus", "0", "off"}` | **Achtung:** `kompakt` versteht dann zusätzlich „on“ und „off“. |
 | 3.12 (6) | `kleiner_prompt`: eigene Schleife mit `text.replace("{" + k + "}", str(wert))` | `vorlage_fuellen(text, werte, PLATZHALTER_KLEIN)` | `vorlage_fuellen` macht dasselbe und bekommt die Namen als dritten Wert. |
@@ -172,7 +185,7 @@ Tests: 1498 in Python bestehen, einer wird wie bisher übersprungen.
 |---|---|---|---|
 | 4.1 (6) | `_suche_bei`, `_bilder_bei`, `_videos_bei`: dreimal Adresse bauen, `self.http.get(basis + "/search", params=…)`, `raise_for_status`, `.get("results", [])` | `treffer = self._searxng(anfrage, categories="images", safesearch=1)` | Eine Funktion für alle Anfragen an SearXNG. |
 | 4.2 (6) | Zweimal `absolut = lambda u: urljoin(basis + "/", u) if u else ""   # noqa: E731` | `self._searxng_adresse(u)` | Die unterdrückte Warnung entfällt mit. |
-| 4.3 (6) | Dreimal `"Mozilla/5.0 (X11; Linux aarch64) local-smarthome"` | `BROWSER_KENNUNG = "…"` | Ein Text, eine Stelle. |
+| 4.3 (6) | Dreimal `"Mozilla/5.0 (X11; Linux aarch64) local-smarthome"` | `BROWSER_KENNUNG = "…"`, dazu `SPRACHEN = "de-DE,…"` | Ein Text, eine Stelle. Die bevorzugte Sprache stand zweimal da. |
 | 4.4 (6) | `_bild_bytes` und `_seitenanfang`: dieselbe Schleife „Adresse prüfen, öffnen, Weiterleitung folgen“ | `with self._oeffentlich_oeffnen(url, kopf, erlaubt=…) as r:` | **Achtung, Sicherheit:** Jede Weiterleitung muss weiter einzeln geprüft werden. Test für eine Weiterleitung ins Heimnetz zuerst. Die verschiedenen Größenregeln (Bild: leer, Seite: abschneiden) bleiben beim Aufrufer. |
 | 4.5 (6) | `_netz_w` und `_ha_leistung_mittel`: `…get("unit_of_measurement", "W")).lower() == "kw"` | `strom.watt_faktor(zustand)` | Umrechnung kW → W an einer Stelle, auch für 6.4. |
 | 4.6 (6) | `_aufrufen(…, roh=False)` und `ausfuehren` wandeln beide in JSON um | `_als_text(ergebnis)` für beide | `isinstance(…, str) … else json.dumps(…)` steht sonst zweimal da. |
@@ -237,7 +250,7 @@ Tests: 1498 in Python bestehen, einer wird wie bisher übersprungen.
 
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
-| 6.4 (6) | `strom_kw`: `if (… or "W").strip().lower() != "kw": wert /= 1000` | `wert = wert * strom.watt_faktor(z) / 1000` | Siehe 4.5. Der Rest bleibt eigenständig, weil er bei „nicht verfügbar“ bewusst einen Fehler wirft: Der letzte Wert bleibt dann stehen. |
+| 6.4 (6) | `strom_kw`: `if (… or "W").strip().lower() != "kw": wert /= 1000` | `if strom.watt_faktor(z) == 1: wert /= 1000` | Siehe 4.5. Der Rest bleibt eigenständig, weil er bei „nicht verfügbar“ bewusst einen Fehler wirft: Der letzte Wert bleibt dann stehen. |
 | 6.5 (2) | `import time` in `StromCache.__init__` und `app_status` | entfällt | Ist oben schon importiert. |
 | 6.6 (2) | `from .anhaenge import MAX_KOERPER_BYTES  # noqa: E402` mitten in den Konstanten; zweimal `from urllib.parse import parse_qs, urlparse` in `do_GET` | alles oben in die Importe | Kein RAM-Nachteil, beides wird immer gebraucht. |
 | 6.7 (5) | Zweimal `{"zustand": "off" if dienst == "turn_off" else "on", "helligkeit": None}` | einmal vorab als `erwartet` | Kopie innerhalb von `umschalten`. |

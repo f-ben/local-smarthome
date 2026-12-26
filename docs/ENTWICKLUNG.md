@@ -18,6 +18,8 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 |---|---|
 | `test_logik.py` | Text fürs Vorlesen, SatzSplitter, Konfiguration, Timer, Werkzeuge |
 | `test_hilfen.py` | gemeinsame Helfer: Umlaute, Befehle mit Eingabe und Zeitgrenze, JSON lesen, Datei in einem Zug mit Rechten ersetzen |
+| `test_heimnetz.py` | Bilder und Video-Seiten laden: nichts aus dem Heimnetz, auch nicht über eine Weiterleitung |
+| `test_kleinigkeiten.py` | kleine Bausteine von Gehirn und Werkzeugen: kW und W, Ja/Nein in den Einstellungen, Platzhalter, Anzahl |
 | `test_start.py` | Testmodus mit der eingestellten Ausgabe, Musik im Gespräch und beim Beenden, Erkenner auf dem Pi (Protokoll, Bereinigen) |
 | `test_ablauf.py` | Hauptschleife mit nachgebautem Mikro/STT/Gehirn: Wake Word, Halbduplex, Vorlauf, Nachfrage, Unterbrechen |
 | `test_lokal.py` | lokales Gehirn (Streaming, Tool-Calls, Denkfilter), Vorab-Suche, `faktenfrage`, Websuche-Fallback, Uhrzeiten/Daten |

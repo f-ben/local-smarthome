@@ -9,10 +9,11 @@ import re
 import socket
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 
@@ -96,6 +97,19 @@ _DOCH_EIN_AUFTRAG = re.compile(r"[,:](?!\d)\s*\w|[;\n–—]|\s-\s|\b(dann|sonst
 # Trockenmodus: Diese POST-Aufrufe lesen nur
 _NUR_LESEN = re.compile(r"/api/template|/api/services/(todo/get_items|weather/get_forecasts)\?return_response")
 NAHE_TAGE = {0: "heute, ", 1: "morgen, ", 2: "übermorgen, "}
+
+
+BROWSER_KENNUNG = "Mozilla/5.0 (X11; Linux aarch64) local-smarthome"
+SPRACHEN = "de-DE,de;q=0.9,en;q=0.5"
+
+
+def _als_text(ergebnis) -> str:
+    """Ergebnis eines Werkzeugs, so wie das Modell es liest."""
+    return ergebnis if isinstance(ergebnis, str) else json.dumps(ergebnis, ensure_ascii=False)
+
+
+def _als_liste(artikel) -> list:
+    return [artikel] if isinstance(artikel, str) else artikel
 
 
 class Trockenmodus(ValueError):
@@ -498,24 +512,25 @@ class Werkzeuge:
     # ------------------------------------------------------------ Ausführen
 
     def ausfuehren(self, name: str, eingabe: dict) -> str:
-        ergebnis = self._aufrufen(name, eingabe, roh=True)
+        ergebnis = self._aufrufen_roh(name, eingabe)
         if name in AKTIONEN or (name == "smarthome_schalten" and isinstance(ergebnis, dict)
                                 and ergebnis.get("typ") == "action_done"):
             self.aktion_ausgefuehrt = True
-        return ergebnis if isinstance(ergebnis, str) else json.dumps(ergebnis, ensure_ascii=False)
+        return _als_text(ergebnis)
 
-    def _aufrufen(self, name: str, eingabe: dict, roh: bool = False):
-        """Führt ein Werkzeug aus (auch für geplante Aktionen, ohne das Aktionsflag zu setzen)."""
+    def _aufrufen(self, name: str, eingabe: dict) -> str:
+        """Für geplante Aktionen: ohne das Aktionsflag zu setzen."""
+        return _als_text(self._aufrufen_roh(name, eingabe))
+
+    def _aufrufen_roh(self, name: str, eingabe: dict) -> str | dict:
         funktion = getattr(self, f"_w_{name}", None)
         if not funktion:
             return f"Unbekanntes Werkzeug: {name}"
         try:
-            ergebnis = funktion(**(eingabe or {}))
+            return funktion(**(eingabe or {}))
         except Exception as e:  # noqa: BLE001
             log.exception("Werkzeug %s fehlgeschlagen", name)
             return f"Fehler: {e}"
-        return ergebnis if roh else (ergebnis if isinstance(ergebnis, str)
-                                     else json.dumps(ergebnis, ensure_ascii=False))
 
     # Timer -------------------------------------------------------------
 
@@ -729,17 +744,25 @@ class Werkzeuge:
                 "hinweis": "Antworte aus deinem Wissen und sag dazu, dass du es nicht live nachschauen "
                            "konntest und es deshalb falsch sein kann."}
 
+    def _searxng(self, anfrage: str, **mehr) -> list[dict]:
+        """Treffer des eigenen SearXNG; mehr: weitere Felder der Anfrage."""
+        ws = self.cfg["websuche"]
+        r = self.http.get(ws["searxng_url"].rstrip("/") + "/search", params={
+            "q": anfrage, "format": "json", **mehr, "language": ws.get("region", "de-de").split("-")[0]})
+        r.raise_for_status()
+        return r.json().get("results", [])
+
+    def _searxng_adresse(self, u: str | None) -> str:
+        """Mit Bild-Proxy liefert SearXNG eigene, relative Adressen („/image_proxy?…“)."""
+        return urljoin(self.cfg["websuche"]["searxng_url"].rstrip("/") + "/", u) if u else ""
+
     def _suche_bei(self, anbieter: str, anfrage: str, zeitraum: str | None, anzahl: int) -> list[dict]:
         ws = self.cfg["websuche"]
         if anbieter == "searxng":
-            params = {"q": anfrage, "format": "json", "language": ws.get("region", "de-de").split("-")[0]}
-            if zeitraum:
-                params["time_range"] = {"tag": "day", "woche": "week", "monat": "month", "jahr": "year"}[zeitraum]
-            r = self.http.get(ws["searxng_url"].rstrip("/") + "/search", params=params)
-            r.raise_for_status()
+            mehr = {"time_range": {"tag": "day", "woche": "week", "monat": "month", "jahr": "year"}[zeitraum]} if zeitraum else {}
             return [{"titel": x.get("title", ""), "url": http_adresse(x.get("url")), "auszug": x.get("content", ""),
                      "maschinen": x.get("engines") or [m for m in [x.get("engine")] if m]}
-                    for x in r.json().get("results", [])]
+                    for x in self._searxng(anfrage, **mehr)]
         from ddgs import DDGS
 
         kw = {"region": ws.get("region", "de-de"), "max_results": anzahl, "safesearch": "moderate"}
@@ -805,16 +828,9 @@ class Werkzeuge:
     def _bilder_bei(self, anbieter: str, anfrage: str, anzahl: int) -> list[dict]:
         ws = self.cfg["websuche"]
         if anbieter == "searxng":
-            basis = ws["searxng_url"].rstrip("/")
-            r = self.http.get(basis + "/search", params={
-                "q": anfrage, "format": "json", "categories": "images", "safesearch": 1,
-                "language": ws.get("region", "de-de").split("-")[0]})
-            r.raise_for_status()
-            # Mit Bild-Proxy liefert SearXNG eigene, relative Adressen („/image_proxy?…“)
-            absolut = lambda u: urljoin(basis + "/", u) if u else ""   # noqa: E731
-            return [{"bild": absolut(x.get("img_src")), "vorschau": absolut(x.get("thumbnail_src")),
+            return [{"bild": self._searxng_adresse(x.get("img_src")), "vorschau": self._searxng_adresse(x.get("thumbnail_src")),
                      "titel": x.get("title", ""), "seite": x.get("url", "")}
-                    for x in r.json().get("results", []) if x.get("img_src")]
+                    for x in self._searxng(anfrage, categories="images", safesearch=1) if x.get("img_src")]
         from ddgs import DDGS
 
         ergebnisse = DDGS(timeout=10).images(anfrage, region=ws.get("region", "de-de"), safesearch="moderate",
@@ -841,26 +857,35 @@ class Werkzeuge:
                 return {"typ": typ, "b64": base64.b64encode(daten).decode("ascii")}
         return None
 
-    def _bild_bytes(self, url: str, max_bytes: int, ende: float) -> bytes:
-        eigene = str(self.cfg["websuche"].get("searxng_url") or "").rstrip("/") + "/"
+    @contextmanager
+    def _oeffentlich_oeffnen(self, url: str, kopf: dict, erlaubt: str = "", **mehr) -> Iterator[httpx.Response | None]:
+        """Eine Adresse im Internet öffnen. None: nicht erlaubt oder zu viele Weiterleitungen. Jede Weiterleitung wird einzeln
+        geprüft, sonst käme eine fremde Seite damit ins Heimnetz. erlaubt: Anfang einer Adresse, die trotzdem geht."""
         for _ in range(4):
             teile = urlparse(url)
-            erlaubt = teile.scheme in ("http", "https") and teile.hostname
-            if not erlaubt or not ((len(eigene) > 1 and url.startswith(eigene)) or self._oeffentlich(teile.hostname)):
-                return b""
-            with self.http.stream("GET", url, follow_redirects=False, timeout=4,
-                                  headers={"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) local-smarthome"}) as r:
+            if teile.scheme not in ("http", "https") or not teile.hostname \
+                    or not ((erlaubt and url.startswith(erlaubt)) or self._oeffentlich(teile.hostname)):
+                break
+            with self.http.stream("GET", url, follow_redirects=False, headers={"User-Agent": BROWSER_KENNUNG, **kopf}, **mehr) as r:
                 if r.is_redirect and r.headers.get("location"):
                     url = urljoin(url, r.headers["location"])
                     continue
-                r.raise_for_status()
-                daten = b""
-                for stueck in r.iter_bytes():
-                    daten += stueck
-                    if len(daten) > max_bytes or time.monotonic() > ende:
-                        return b""
-                return daten
-        return b""
+                yield r
+                return
+        yield None
+
+    def _bild_bytes(self, url: str, max_bytes: int, ende: float) -> bytes:
+        eigene = str(self.cfg["websuche"].get("searxng_url") or "").rstrip("/") + "/"
+        with self._oeffentlich_oeffnen(url, {}, erlaubt=eigene if len(eigene) > 1 else "", timeout=4) as r:
+            if r is None:
+                return b""
+            r.raise_for_status()
+            daten = b""
+            for stueck in r.iter_bytes():
+                daten += stueck
+                if len(daten) > max_bytes or time.monotonic() > ende:
+                    return b""
+            return daten
 
     # Videos (nur App und Web-Chat zeigen sie – das Werkzeug bietet ihr Gehirn an, siehe gehirn.VIDEO_WERKZEUG)
 
@@ -897,14 +922,9 @@ class Werkzeuge:
     def _videos_bei(self, anbieter: str, anfrage: str, anzahl: int) -> list[dict]:
         ws = self.cfg["websuche"]
         if anbieter == "searxng":
-            basis = ws["searxng_url"].rstrip("/")
-            r = self.http.get(basis + "/search", params={
-                "q": anfrage, "format": "json", "categories": "videos", "safesearch": 1,
-                "language": ws.get("region", "de-de").split("-")[0]})
-            r.raise_for_status()
-            absolut = lambda u: urljoin(basis + "/", u) if u else ""   # noqa: E731
-            return [{"url": x.get("url", ""), "titel": x.get("title", ""), "vorschau": absolut(x.get("thumbnail")),
-                     "dauer": x.get("length") or "", "dienst": x.get("engine", "")} for x in r.json().get("results", [])]
+            return [{"url": x.get("url", ""), "titel": x.get("title", ""), "vorschau": self._searxng_adresse(x.get("thumbnail")),
+                     "dauer": x.get("length") or "", "dienst": x.get("engine", "")}
+                    for x in self._searxng(anfrage, categories="videos", safesearch=1)]
         from ddgs import DDGS
 
         ergebnisse = DDGS(timeout=10).videos(anfrage, region=ws.get("region", "de-de"), safesearch="moderate",
@@ -952,25 +972,15 @@ class Werkzeuge:
 
     def _seitenanfang(self, url: str, max_bytes: int = 300_000) -> str:
         """Die ersten Bytes einer öffentlichen Seite (für den <head>); Weiterleitungen werden einzeln geprüft."""
-        for _ in range(4):
-            teile = urlparse(url)
-            if teile.scheme not in ("http", "https") or not teile.hostname or not self._oeffentlich(teile.hostname):
+        with self._oeffentlich_oeffnen(url, {"Accept-Language": SPRACHEN}) as r:
+            if r is None or r.status_code >= 400 or "html" not in r.headers.get("content-type", ""):
                 return ""
-            with self.http.stream("GET", url, follow_redirects=False, headers={
-                    "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) local-smarthome",
-                    "Accept-Language": "de-DE,de;q=0.9,en;q=0.5"}) as r:
-                if r.is_redirect and r.headers.get("location"):
-                    url = urljoin(url, r.headers["location"])
-                    continue
-                if r.status_code >= 400 or "html" not in r.headers.get("content-type", ""):
-                    return ""
-                daten = b""
-                for stueck in r.iter_bytes():
-                    daten += stueck
-                    if len(daten) >= max_bytes:
-                        break
-                return daten[:max_bytes].decode(r.encoding or "utf-8", errors="replace")
-        return ""
+            daten = b""
+            for stueck in r.iter_bytes():
+                daten += stueck
+                if len(daten) >= max_bytes:
+                    break
+            return daten[:max_bytes].decode(r.encoding or "utf-8", errors="replace")
 
     def rezept_beilegen(self, ergebnis: dict, versuche: int = 3, sekunden: float = 8.0) -> dict:
         """Ergebnis einer Rezeptsuche: Das erste lesbare Rezept kommt gleich mit, das Modell liest die Zutaten daraus.
@@ -1013,9 +1023,7 @@ class Werkzeuge:
                 return {"fehler": "Nur http- und https-Adressen."}
             if not self._oeffentlich(teile.hostname):
                 return {"fehler": "Adressen im Heimnetz werden nicht geladen."}
-            r = self.http.get(url, follow_redirects=False, headers={
-                "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) local-smarthome",
-                "Accept-Language": "de-DE,de;q=0.9,en;q=0.5"})
+            r = self.http.get(url, follow_redirects=False, headers={"User-Agent": BROWSER_KENNUNG, "Accept-Language": SPRACHEN})
             if r.is_redirect and r.headers.get("location"):
                 url = urljoin(url, r.headers["location"])
                 continue
@@ -1133,8 +1141,8 @@ class Werkzeuge:
         c = self.cfg["strom"]
         zustand = self._ha("GET", f"/api/states/{entity or c['zaehler_sensor']}")
         wert = strom._zahl(zustand.get("state"))
-        if wert is not None and str(zustand.get("attributes", {}).get("unit_of_measurement", "W")).lower() == "kw":
-            wert *= 1000
+        if wert is not None:
+            wert *= strom.watt_faktor(zustand)
         if wert is not None and entity is None and c.get("vorzeichen", "bezug_positiv") != "bezug_positiv":
             wert = -wert
         return wert
@@ -1169,8 +1177,10 @@ class Werkzeuge:
 
     def _ha_leistung_mittel(self, entity: str, minuten: int) -> float:
         """Mittelwert der Leistung in W über die letzten Minuten (fällt auf den aktuellen Wert zurück)."""
+        from . import strom
+
         aktuell = self._ha("GET", f"/api/states/{entity}")
-        faktor = 1000.0 if str(aktuell.get("attributes", {}).get("unit_of_measurement", "W")).lower() == "kw" else 1.0
+        faktor = strom.watt_faktor(aktuell)
         werte = []
         try:
             start = (datetime.now(self.zone) - timedelta(minutes=minuten)).isoformat()
@@ -1364,7 +1374,7 @@ class Werkzeuge:
         return self._einkauf
 
     def _w_einkaufsliste_hinzufuegen(self, artikel: list[str] | str) -> dict:
-        e = self.einkaufsliste().hinzufuegen([artikel] if isinstance(artikel, str) else artikel)
+        e = self.einkaufsliste().hinzufuegen(_als_liste(artikel))
         schon = list(dict.fromkeys(e.get("stand_schon_drauf") or []))   # „Zucker“ viermal genannt: einmal melden
         e["stand_schon_drauf"] = schon
         # SmolLM3 las „stand_schon_drauf“ als Fehler: „wurden nicht auf die Liste gesetzt“ (19.12.2026)
@@ -1376,7 +1386,7 @@ class Werkzeuge:
         return e
 
     def _w_einkaufsliste_entfernen(self, artikel: list[str] | str) -> dict:
-        return self.einkaufsliste().entfernen([artikel] if isinstance(artikel, str) else artikel)
+        return self.einkaufsliste().entfernen(_als_liste(artikel))
 
     def _w_einkaufsliste_anzeigen(self) -> dict:
         return self.einkaufsliste().anzeigen()
@@ -1475,7 +1485,10 @@ class Werkzeuge:
         "{%- endfor -%}{{ ns.l | to_json }}"
     )
 
+    # Gemerkt mit Zeitpunkt. Werden nur ersetzt, nie verändert
     _geraetestand: tuple[float | None, list[dict]] = (None, [])     # letzte Geräteliste, siehe _raum_frei
+    _aliase: tuple[float | None, dict] = (None, {})
+    _raeume: tuple[float | None, list[str]] = (None, [])
 
     def schalt_arten(self) -> list[str]:
         return schalten.erlaubte_arten(self.cfg["homeassistant"]["erlaubte_domains"])
@@ -1499,7 +1512,7 @@ class Werkzeuge:
 
     def _aliase_eintragen(self, geraete: list[dict]) -> None:
         """Ergänzt die Zweitnamen aus Home Assistant (10 Minuten gemerkt). Ohne sie geht es auch."""
-        stand, aliase = getattr(self, "_aliase", (None, {}))
+        stand, aliase = self._aliase
         if stand is None or time.monotonic() - stand > 600:
             try:
                 aliase = self._registrierung([g["entity_id"] for g in geraete])
@@ -1515,7 +1528,7 @@ class Werkzeuge:
 
     def raeume(self) -> list[str]:
         """Räume mit schaltbaren Geräten, für den Prompt (10 Minuten gemerkt). Ohne Home Assistant: leer."""
-        stand, liste = getattr(self, "_raeume", (None, []))
+        stand, liste = self._raeume
         if stand is None or time.monotonic() - stand > 600:
             try:
                 self.schaltgeraete()

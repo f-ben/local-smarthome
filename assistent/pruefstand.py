@@ -88,7 +88,7 @@ def main():
     werkzeuge = Werkzeuge(cfg, ansage=print, zwischendurch=lambda t: None)
     gehirn = gehirn_erstellen(cfg, werkzeuge)
     gehirn.app = a.app
-    print(f"Gehirn: {gehirn.beschreibung}" + (" (Kompaktmodus)" if getattr(gehirn, "kompakt", lambda: False)() else ""))
+    print(f"Gehirn: {gehirn.beschreibung}" + (" (Kompaktmodus)" if gehirn.kompakt() else ""))
 
     liste_vorher = None
     if werkzeuge.ha_aktiv or cfg["einkaufsliste"]["quelle"] == "lokal":

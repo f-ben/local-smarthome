@@ -135,13 +135,15 @@ class StromCache:
 
 def strom_kw(werkzeuge) -> float | None:
     """Leistung am Netzzähler in kW: Bezug (+) bzw. Einspeisung (−), unabhängig von strom.vorzeichen."""
+    from . import strom
+
     c = werkzeuge.cfg.get("strom", {})
     sensor = c.get("zaehler_sensor")
     if not (getattr(werkzeuge, "ha_aktiv", False) and sensor):
         return None
     z = werkzeuge._ha("GET", f"/api/states/{sensor}")
     wert = float(z["state"])
-    if (z.get("attributes", {}).get("unit_of_measurement") or "W").strip().lower() != "kw":
+    if strom.watt_faktor(z) == 1:
         wert /= 1000
     if c.get("vorzeichen", "bezug_positiv") == "einspeisung_positiv":
         wert = -wert

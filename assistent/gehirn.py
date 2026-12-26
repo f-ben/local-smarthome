@@ -13,6 +13,7 @@ import httpx
 
 from . import radio, schalten, waehrung
 from .hilfen import json_dict
+from .timerliste import TIMER_WERKZEUGE
 from .werkzeuge import AKTIONEN, HANDELN, NACHSEHEN, SMARTHOME_WERKZEUGE, Werkzeuge, ha_erledigt
 
 if TYPE_CHECKING:
@@ -197,13 +198,32 @@ def faktenfrage(text: str) -> bool:
     return bool(_FAKT_JA.search(text)) and not _FAKT_NEIN.search(text)
 
 
+def _ganzzahl(wert, sonst: int) -> int:
+    """Zahl aus dem Aufruf eines Modells; sonst: fehlt, 0 oder unbrauchbar."""
+    try:
+        return int(wert or sonst)
+    except (TypeError, ValueError):
+        return sonst
+
+
+def _aufruf(kennung: str, name: str, argumente: dict) -> dict:
+    """Ein Werkzeugaufruf, so wie ihn der KI-Server schicken würde."""
+    return {"id": kennung, "type": "function", "function": {"name": name, "arguments": json.dumps(argumente, ensure_ascii=False)}}
+
+
+def _sagen(satz: str, gesamt: list[str], bei_text: Callable[[str], None]) -> None:
+    """Text sofort ausgeben und für die ganze Antwort merken."""
+    gesamt.append(satz)
+    bei_text(satz)
+
+
 PLATZHALTER = ("name", "ort_text", "persoenlichkeit", "websuche", "smarthome", "notizen")
 PLATZHALTER_KLEIN = ("name", "ort_text", "persoenlichkeit")
 
 
-def vorlage_fuellen(vorlage: str, werte: dict) -> str:
+def vorlage_fuellen(vorlage: str, werte: dict, platzhalter: tuple[str, ...] = PLATZHALTER) -> str:
     """Nur die bekannten {platzhalter} ersetzen – andere geschweifte Klammern im Text bleiben stehen."""
-    for k in PLATZHALTER:
+    for k in platzhalter:
         vorlage = vorlage.replace("{" + k + "}", str(werte.get(k, "")))
     return vorlage
 
@@ -225,9 +245,8 @@ def _ort_text(a: dict) -> str:
 def kleiner_prompt(cfg: dict) -> str:
     a = cfg["assistent"]
     text, _ = kleine_vorlage_laden(cfg)
-    for k, wert in zip(PLATZHALTER_KLEIN, (a["name"], _ort_text(a), str(a["persoenlichkeit"]).strip())):
-        text = text.replace("{" + k + "}", str(wert))
-    return text.strip()
+    werte = {"name": a["name"], "ort_text": _ort_text(a), "persoenlichkeit": str(a["persoenlichkeit"]).strip()}
+    return vorlage_fuellen(text, werte, PLATZHALTER_KLEIN).strip()
 
 
 def _vorlage_lesen(cfg: dict, schluessel: str, eingebaut: str) -> tuple[str, str | None]:
@@ -290,6 +309,10 @@ class GehirnBasis:
         self._blind = False                     # lokal: Der Server nimmt keine Bilder an
         self._bild: dict | None = None          # gefundenes Bild, das das Modell noch ansehen soll
         self._offen: tuple[float, schalten.Plan] | None = None   # wartet auf „Ja“: geprüfter Plan, noch nichts geschaltet
+
+    def kompakt(self) -> bool:
+        """Kleines Modell mit kurzem Systemprompt? Claude nie, für die anderen siehe GehirnLokal."""
+        return False
 
     def _definitionen(self) -> list[dict]:
         """Werkzeuge fürs Modell; die App bekommt zusätzlich Bilder- und Videosuche (der Lautsprecher hat keinen
@@ -370,7 +393,7 @@ class GehirnBasis:
             return self._bilder_zeigen(eingabe or {})
         if name == "video_zeigen" and self.app:
             return self._videos_zeigen(eingabe or {})
-        if self._handy_timer is not None and name in ("timer_stellen", "timer_auflisten", "timer_loeschen"):
+        if self._handy_timer is not None and name in TIMER_WERKZEUGE:
             return self._handy_timer.ausfuehren(name, eingabe or {})
         if name == "webseite_lesen" and self.app and VIDEO_WUNSCH.search(self._frage_jetzt or "") \
                 and getattr(self.werkzeuge, "bilder_aktiv", False):
@@ -580,8 +603,7 @@ class GehirnBasis:
                 self._gesperrt or self._anderes_getan and not schalten.schaltsatz(self._frage_jetzt)):
             return
         log.warning("Nichts geschaltet, die Antwort sagt es nicht (%r) – sage es selbst", text)
-        gesamt.append((" " if "".join(gesamt).strip() else "") + NICHTS_GESCHALTET)
-        bei_text(gesamt[-1])
+        _sagen((" " if "".join(gesamt).strip() else "") + NICHTS_GESCHALTET, gesamt, bei_text)
         if letzte["role"] == "assistant":
             letzte["content"] = f"{text} {NICHTS_GESCHALTET}".strip()
         else:
@@ -594,8 +616,7 @@ class GehirnBasis:
             if name == "smarthome_schalten" and ('"typ": "trocken"' in ergebnis or '"typ": "unbestaetigt"' in ergebnis):
                 satz = json.loads(ergebnis)["sagen"] + " "
                 if satz not in gesamt:
-                    gesamt.append(satz)
-                    bei_text(satz)
+                    _sagen(satz, gesamt, bei_text)
 
     def _rezept_beilegen(self, eingabe: dict, ausgabe: str) -> str:
         """Rezept gesucht: Das erste lesbare kommt mit den Treffern, siehe Werkzeuge.rezept_beilegen."""
@@ -660,10 +681,7 @@ class GehirnBasis:
             # Qwen3.5-2B: Adresse einer YouTube-Suche oder der Suchbegriff selbst im Feld url
             log.info("Video: %r ist keine Video-Adresse – suche nach %r", url, anfrage or begriff)
             url, anfrage = "", anfrage or begriff
-        try:
-            anzahl = int(eingabe.get("anzahl") or 3)
-        except (TypeError, ValueError):
-            anzahl = 3
+        anzahl = _ganzzahl(eingabe.get("anzahl"), 3)
         karten = []
         try:
             if url:
@@ -685,7 +703,7 @@ class GehirnBasis:
         else:
             self._videos_gezeigt = f"Hier sind Videos zu {anfrage}." if anfrage else "Hier sind die Videos."
         ergebnis = {"gezeigt": len(karten), "titel": [k["titel"] for k in karten if k["titel"]]}
-        if getattr(self, "kompakt", lambda: False)():
+        if self.kompakt():
             ergebnis.pop("titel")
         return json.dumps(ergebnis, ensure_ascii=False)
 
@@ -719,10 +737,7 @@ class GehirnBasis:
         anfrage = str(eingabe.get("anfrage") or "").strip()
         if not anfrage:
             return json.dumps({"fehler": "Suchbegriff fehlt."}, ensure_ascii=False)
-        try:
-            anzahl = int(eingabe.get("anzahl") or 8)
-        except (TypeError, ValueError):
-            anzahl = 8
+        anzahl = _ganzzahl(eingabe.get("anzahl"), 8)
         try:
             bilder = self.werkzeuge.bilder_suchen(anfrage, anzahl)
         except Exception as e:  # noqa: BLE001
@@ -734,7 +749,7 @@ class GehirnBasis:
             self._bei_bildern(bilder)
         self._bilder_gezeigt = anfrage
         ergebnis = {"gezeigt": len(bilder), "titel": [b["titel"] for b in bilder[:5] if b["titel"]]}
-        if getattr(self, "kompakt", lambda: False)():
+        if self.kompakt():
             ergebnis.pop("titel")   # Qwen 2.5 1,5B zählte sonst alle Titel als Liste mit Links auf
         rest = self._nach_dem_bild()
         if rest:
@@ -889,6 +904,13 @@ class GehirnBasis:
         n = int(self.c["max_runden"])
         self.runden = self.runden[-(n - 1):] if n > 1 else []
 
+    def _frage_beginnen(self, text: str, bei_text, bei_bildern, bei_videos, handy_timer) -> str | None:
+        """Anfang jeder Frage. → die fertige Antwort, wenn es nur ein Ja oder Nein auf eine Rückfrage war, sonst None."""
+        self._bei_bildern, self._bei_videos, self._handy_timer = bei_bildern, bei_videos, handy_timer
+        self._frage_jetzt = text
+        self._verlauf_vorbereiten()
+        return self._rueckfrage_beantworten(text, bei_text)
+
     def vergessen(self):
         with self._lock:
             self.runden = []
@@ -967,12 +989,7 @@ class Gehirn(GehirnBasis):
         """
         abbruch = abbruch or threading.Event()
         with self._lock:
-            self._bei_bildern = bei_bildern
-            self._bei_videos = bei_videos
-            self._handy_timer = handy_timer
-            self._frage_jetzt = text
-            self._verlauf_vorbereiten()
-            antwort = self._rueckfrage_beantworten(text, bei_text)
+            antwort = self._frage_beginnen(text, bei_text, bei_bildern, bei_videos, handy_timer)
             if antwort is not None:
                 return antwort
             self._quittung_beginnen(text, bool(anhang))
@@ -996,8 +1013,7 @@ class Gehirn(GehirnBasis):
                             log.info("Antwort abgebrochen")
                             return "".join(gesamt)
                         if ereignis.type == "content_block_delta" and ereignis.delta.type == "text_delta":
-                            gesamt.append(ereignis.delta.text)
-                            bei_text(ereignis.delta.text)
+                            _sagen(ereignis.delta.text, gesamt, bei_text)
                         elif ereignis.type == "content_block_start" and \
                                 ereignis.content_block.type in ("server_tool_use", "tool_use"):
                             # Bisherigen Text sofort sprechen ("Moment, ich schau nach."),
@@ -1045,8 +1061,7 @@ class Gehirn(GehirnBasis):
                         break
                     fester_satz = self._schalt_antwort(aufrufe) or self._radio_antwort(aufrufe)
                     if fester_satz:
-                        gesamt.append(fester_satz)
-                        bei_text(fester_satz)
+                        _sagen(fester_satz, gesamt, bei_text)
                         runde.append({"role": "assistant", "content": fester_satz})
                         break
                     self._trocken_ansagen(aufrufe, gesamt, bei_text)
@@ -1757,10 +1772,11 @@ def such_begriff(frage: str) -> str:
 # Notweg: Ruft das Modell auch nach der Erinnerung nichts auf, macht das Gehirn den Aufruf selbst – soweit sich die
 # Angaben aus dem Satz ablesen lassen (Home Assistant Assist versteht "Licht im Büro an" selbst). Die Einkaufsliste
 # hat keinen Notweg: welche Artikel, weiß nur das Modell.
+NOTWEG = {"smarthome_schalten", "websuche", "bild_suchen", "video_zeigen"}
+
+
 def notweg_name(auftrag: tuple) -> str:
-    return {"smarthome_schalten": "smarthome_schalten", "websuche": "websuche", "bild_suchen": "bild_suchen",
-            "video_zeigen": "video_zeigen"}.get(
-        auftrag[0], "")
+    return auftrag[0] if auftrag[0] in NOTWEG else ""
 
 
 # Was nach dem Namen eines Senders (im_satz) ein Auftrag ist: „SWR3 an“, „ich will 1LIVE hören“, „schalt auf SWR1 um“
@@ -2063,14 +2079,19 @@ def mit_zutaten_regel(definitionen: list[dict]) -> list[dict]:
     return neu
 
 
+_JA = {"ja", "true", "an", "1", "on"}           # Ja und Nein in config.yaml, auch in Anführungszeichen
+_NEIN = {"nein", "false", "aus", "0", "off"}
+
+
 def kompakt_fuer(c: dict) -> bool:
     """Kompaktmodus laut Abschnitt lokal/openai der Einstellungen (kompakt: auto | true | false, kompakt_bis_b)."""
     wahl = c.get("kompakt", "auto")
     if isinstance(wahl, bool):
         return wahl
-    if str(wahl).strip().lower() in ("ja", "true", "an", "1"):
+    wahl = str(wahl).strip().lower()
+    if wahl in _JA:
         return True
-    if str(wahl).strip().lower() in ("nein", "false", "aus", "0"):
+    if wahl in _NEIN:
         return False
     groesse = modell_groesse(c.get("modell") or "")
     return groesse is not None and groesse <= float(c.get("kompakt_bis_b", 8))
@@ -2223,16 +2244,16 @@ class GehirnLokal(GehirnBasis):
 
     def denken_an(self) -> bool:
         """lokal.denken: an – immer mit Denkphase (schickt MIT_DENKEN; bei auto entscheidet der Server)."""
-        return str(self.c.get("denken", "auto")).strip().lower() in ("an", "true", "ja", "1", "on")
+        return str(self.c.get("denken", "auto")).strip().lower() in _JA
 
     def denken_aus(self) -> bool:
         """lokal.denken: aus | an | auto (aus bei kleinen Modellen) | websuche (siehe denken_websuche; hier: aus). Für
         einen Sprachassistenten kostet die Denkphase vor allem Zeit; SmolLM3 rief mit ihr seltener die richtigen
         Werkzeuge auf (18 statt 23 von 24, 19.12.2026)."""
         wahl = str(self.c.get("denken", "auto")).strip().lower()
-        if wahl in ("aus", "false", "nein", "0", "off", "websuche"):
+        if wahl in _NEIN or wahl == "websuche":
             return True
-        if wahl in ("an", "true", "ja", "1", "on"):
+        if wahl in _JA:
             return False
         return self.kompakt()
 
@@ -2276,8 +2297,7 @@ class GehirnLokal(GehirnBasis):
             return []
         if not (klar[1]["art"] == "alles" or radio.nur_radio(text) or radio.nur_sender(text, self._sender())):
             return []
-        return [{"id": "direkt_0", "type": "function", "function": {
-            "name": klar[0], "arguments": json.dumps(klar[1], ensure_ascii=False)}}]
+        return [_aufruf("direkt_0", *klar)]
 
     def _notweg(self, auftrag: tuple, text: str, runde: list[dict]) -> tuple[str, dict] | None:
         if auftrag[0] == "video_zeigen" and self._kennt(auftrag[0]):
@@ -2296,6 +2316,12 @@ class GehirnLokal(GehirnBasis):
         wahl = self._werkzeug_waehlen(text, [d for d in super()._definitionen() if d["name"] in auftrag])
         return wahl if isinstance(wahl, tuple) else None
 
+    def _inhalt_holen(self, anfrage: dict) -> str:
+        """Kurze Anfrage ohne Datenstrom → Text der Antwort. Jeder Fehler kommt als Ausnahme zum Aufrufer."""
+        r = self.http.post(self.url, json=anfrage)
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"].get("content") or ""
+
     def _ki_json(self, system: str, *verlauf: str) -> dict | None:
         anfrage = {"model": self.c["modell"], "stream": False, self.TOKEN_FELD: 700,
                    "messages": [{"role": "system", "content": system}, *_abwechselnd(verlauf)],
@@ -2304,9 +2330,7 @@ class GehirnLokal(GehirnBasis):
             self._vorlage_setzen(anfrage, **self.OHNE_DENKEN.get("chat_template_kwargs", {}))
             anfrage.update({k: v for k, v in self.OHNE_DENKEN.items() if k != "chat_template_kwargs" and k not in anfrage})
         try:
-            r = self.http.post(self.url, json=anfrage)
-            r.raise_for_status()
-            return _json_objekt(r.json()["choices"][0]["message"].get("content") or "")
+            return _json_objekt(self._inhalt_holen(anfrage))
         except Exception as e:  # noqa: BLE001
             log.warning("JSON-Anfrage nicht möglich: %s", e)
             return None
@@ -2320,8 +2344,7 @@ class GehirnLokal(GehirnBasis):
         aktionen = self.schalt_absicht(text)
         if not aktionen:
             return None if aktionen == [] else []
-        return [{"id": "direkt_0", "type": "function", "function": {
-            "name": "smarthome_schalten", "arguments": json.dumps({"satz": text, "aktionen": aktionen}, ensure_ascii=False)}}]
+        return [_aufruf("direkt_0", "smarthome_schalten", {"satz": text, "aktionen": aktionen})]
 
     def _kandidaten(self, text: str) -> list[dict]:
         """Kompaktmodus: Werkzeuge, deren Schlagwörter zur Frage passen (ohne die immer dabeistehende Websuche). Antwortet das
@@ -2352,9 +2375,7 @@ class GehirnLokal(GehirnBasis):
         if self.denken_aus() and self._denk_felder:
             self._vorlage_setzen(anfrage, **self.OHNE_DENKEN.get("chat_template_kwargs", {}))
         try:
-            r = self.http.post(self.url, json=anfrage)
-            r.raise_for_status()
-            inhalt = r.json()["choices"][0]["message"].get("content") or ""
+            inhalt = self._inhalt_holen(anfrage)
         except Exception as e:  # noqa: BLE001
             log.warning("Werkzeugwahl nicht möglich: %s", e)
             return None
@@ -2386,9 +2407,7 @@ class GehirnLokal(GehirnBasis):
                                     frage)}],
                    **(self.c.get("extra") or {})}
         try:
-            r = self.http.post(self.url, json=anfrage)
-            r.raise_for_status()
-            inhalt = r.json()["choices"][0]["message"].get("content") or ""
+            inhalt = self._inhalt_holen(anfrage)
         except Exception as e:  # noqa: BLE001
             log.warning("Artikel für die Einkaufsliste nicht ermittelbar: %s", e)
             return [link] if link else []
@@ -2561,12 +2580,7 @@ class GehirnLokal(GehirnBasis):
                handy_timer=None, anhang=None, bei_videos: Callable[[list[dict]], None] | None = None) -> str:
         abbruch = abbruch or threading.Event()
         with self._lock:
-            self._bei_bildern = bei_bildern
-            self._bei_videos = bei_videos
-            self._handy_timer = handy_timer
-            self._verlauf_vorbereiten()
-            self._frage_jetzt = text
-            antwort = self._rueckfrage_beantworten(text, bei_text)
+            antwort = self._frage_beginnen(text, bei_text, bei_bildern, bei_videos, handy_timer)
             if antwort is not None:
                 return antwort
             # Aufträge, die einen Werkzeugaufruf brauchen: bis er kommt, wird Text zurückgehalten (siehe AUFTRAEGE)
@@ -2645,8 +2659,7 @@ class GehirnLokal(GehirnBasis):
                     # Ebenso nach „habe ich in der Musiksammlung nichts gefunden“ (25.12.2026).
                     text_teil = " ".join([*timer_saetze, musik_satz]).strip()
                     log.info("Leere Antwort nach Timer oder Musik – Bestätigung aus dem Ergebnis")
-                    gesamt.append(text_teil)
-                    bei_text(text_teil)
+                    _sagen(text_teil, gesamt, bei_text)
                 # Leer heißt: gar nichts – ein verworfener (unbrauchbarer) Aufruf war eine Antwort, kein Denk-Problem
                 if not text_teil.strip() and not gehalten.strip() and not aufrufe and not leer_wiederholt \
                         and not self._verworfen:
@@ -2666,8 +2679,7 @@ class GehirnLokal(GehirnBasis):
                     # Nemotron E4B fragte bei „Ich will Radio hören“ nach dem Sender und bei „Spiel Musik“ in 11 von 20 Fällen nach
                     # dem Künstler, statt anzufangen (25.12.2026)
                     log.info("Musikwunsch ohne Aufruf beantwortet (%r) – starte es selbst: %s", gehalten, klar[1])
-                    aufrufe = [{"id": f"musik_{schritt}", "type": "function",
-                                "function": {"name": klar[0], "arguments": json.dumps(klar[1], ensure_ascii=False)}}]
+                    aufrufe = [_aufruf(f"musik_{schritt}", *klar)]
                     text_teil = gehalten = ""
                 if not aufrufe and wenn_dann and not aufgerufen and not rueckfrage(gehalten):
                     wenn_dann = False
@@ -2692,14 +2704,12 @@ class GehirnLokal(GehirnBasis):
                         aufrufe = [{**a, "id": f"spaeter_{schritt}_{i}"} for i, a in enumerate(zurueck)]
                         text_teil = ""
                     else:
-                        gesamt.append(gehalten)
-                        bei_text(gehalten)
+                        _sagen(gehalten, gesamt, bei_text)
                         text_teil = gehalten
                 elif not aufrufe and gehalten and (fehlt or zurueck or pruefen or wenn_dann) and \
                         (rueckfrage(gehalten) if zurueck or wenn_dann else gehalten.rstrip().endswith("?")):
                     # Rückfrage ("Welches Licht meinst du?"): gleich durchlassen, ohne Erinnerungsrunde
-                    gesamt.append(gehalten)
-                    bei_text(gehalten)
+                    _sagen(gehalten, gesamt, bei_text)
                     text_teil = gehalten
                 elif not aufrufe and pruefen and not fehlt:
                     # Kleines Modell, passende Werkzeuge, aber kein Aufruf: per JSON klären, ob einer nötig war
@@ -2707,14 +2717,12 @@ class GehirnLokal(GehirnBasis):
                     wahl = self._werkzeug_waehlen(text, kandidaten)
                     if isinstance(wahl, tuple):
                         log.warning("Modell hat kein Werkzeug aufgerufen (%r) – Werkzeugwahl: %s(%s)", gehalten, *wahl)
-                        aufrufe = [{"id": f"wahl_{schritt}", "type": "function",
-                                    "function": {"name": wahl[0], "arguments": json.dumps(wahl[1], ensure_ascii=False)}}]
+                        aufrufe = [_aufruf(f"wahl_{schritt}", *wahl)]
                         text_teil = ""
                     else:
                         if wahl == UNGUELTIG:   # es wollte etwas tun, konnte es aber nicht: nichts Falsches behaupten
                             gehalten = "Das hat leider nicht geklappt, ich konnte es nicht ausführen."
-                        gesamt.append(gehalten)
-                        bei_text(gehalten)
+                        _sagen(gehalten, gesamt, bei_text)
                         text_teil = gehalten
                 elif not aufrufe and fehlt:
                     auftrag = fehlt[0]
@@ -2734,16 +2742,13 @@ class GehirnLokal(GehirnBasis):
                     if notweg:
                         # Das Modell hat es trotz Erinnerung nicht getan: selbst aufrufen, Ergebnis ans Modell geben
                         log.warning("Modell ruft %s nicht auf (%r) – Notweg: %s(%s)", namen, gehalten, *notweg)
-                        aufrufe = [{"id": f"notweg_{schritt}", "type": "function",
-                                    "function": {"name": notweg[0],
-                                                 "arguments": json.dumps(notweg[1], ensure_ascii=False)}}]
+                        aufrufe = [_aufruf(f"notweg_{schritt}", *notweg)]
                         text_teil = ""
                     else:
                         if not gehalten.rstrip().endswith("?"):   # eine Rückfrage darf durch, ein "Erledigt." nicht
                             log.warning("Auftrag auch nach Erinnerung nicht ausgeführt: %r", gehalten)
                             gehalten = "Das hat leider nicht geklappt, ich konnte es nicht ausführen."
-                        gesamt.append(gehalten)
-                        bei_text(gehalten)
+                        _sagen(gehalten, gesamt, bei_text)
                         text_teil = gehalten
                 if aufrufe and self.kompakt():
                     if NACHSEHEN.intersection(a["function"]["name"] for a in aufrufe):      # erst nachsehen, dann handeln
@@ -2806,8 +2811,7 @@ class GehirnLokal(GehirnBasis):
                     erledigt.append((a["function"]["name"], ausgabe))
                     if a["function"]["name"].startswith("musik") and nr not in spaeter:
                         musik_satz = "Das hat leider nicht geklappt." if ausgabe.startswith(("Ungültig", "Fehler", "{")) else ausgabe
-                    if a["function"]["name"] in ("timer_stellen", "timer_auflisten", "timer_loeschen") and \
-                            nr not in spaeter:
+                    if a["function"]["name"] in TIMER_WERKZEUGE and nr not in spaeter:
                         timer_saetze.append("Das mit dem Timer hat leider nicht geklappt."
                                             if ausgabe.startswith(("Ungültig", "Fehler")) else ausgabe)
                 if self._zustand_unbekannt:     # an nichts erinnern, was von der unbekannten Bedingung abhängt
@@ -2824,8 +2828,7 @@ class GehirnLokal(GehirnBasis):
                     break
                 fester_satz = "" if self._weggelassen else self._schalt_antwort(erledigt) or self._radio_antwort(erledigt)
                 if fester_satz:
-                    gesamt.append(fester_satz)
-                    bei_text(fester_satz)
+                    _sagen(fester_satz, gesamt, bei_text)
                     runde.append({"role": "assistant", "content": fester_satz})
                     break
                 self._trocken_ansagen(erledigt, gesamt, bei_text)
@@ -2994,8 +2997,7 @@ class GehirnLokal(GehirnBasis):
             if erstes is None:
                 erstes = time.monotonic() - t
             teile.append(s)
-            gesamt.append(s)
-            bei_text(s)
+            _sagen(s, gesamt, bei_text)
 
         def bild_zuvor():
             """Nur Bilder zeigen: Was das Modell vor dem Aufruf schrieb, fällt weg („Ich werde das Werkzeug
@@ -3081,8 +3083,7 @@ class GehirnLokal(GehirnBasis):
                     log.warning("Aufruf aus dem Text verworfen: %s(%s) passt nicht zum Schema", name, argumente)
                     self._verworfen = True
                     continue
-                liste.append({"id": f"text_{len(liste)}", "type": "function",
-                              "function": {"name": name, "arguments": json.dumps(geprueft, ensure_ascii=False)}})
+                liste.append(_aufruf(f"text_{len(liste)}", name, geprueft))
             if liste:
                 log.info("%d Werkzeugaufruf(e) aus dem Text gelesen", len(liste))
         # Derselbe Aufruf mehrfach (SmolLM3 schrieb einmal 24 gleiche) wird nur einmal ausgeführt

@@ -228,6 +228,7 @@ _GATTUNG = {"licht": "licht", "lichter": "licht", "lichtes": "licht", "lampe": "
             "steckdose": "steckdose", "steckdosen": "steckdose", "schalter": "schalter", "gerat": "gerat", "gerate": "gerat",
             "szene": "szene", "lichtstimmung": "szene", "wc": "wc", "klo": "wc"}
 _ALLGEMEIN = {"licht", "rollo", "heizung", "steckdose", "schalter", "gerat", "szene"}
+_ETAGEN = {"og", "eg", "ug"}
 _FUELL = {"der", "die", "das", "den", "dem", "des", "im", "in", "ins", "am", "an", "auf", "aus", "bei", "beim", "vom", "von", "zum",
           "zur", "und", "mit", "ein", "eine", "einen", "einer", "mein", "meine", "unser", "unsere", "bitte", "raum", "zimmer",
           "all", "alle", "allen", "alles", "beide", "beiden", "samtliche", "nicht", "ganze", "ganzen", "komplett"}
@@ -387,6 +388,7 @@ class _Haus:
         self.raum_weit = {e: self.raum[e].union(*(self.w(a) for a in g.get("bereich_aliase") or ())) for e, g in self.alle.items()}
         self.etage = {e: set().union(*(self.w(n) for n in (g.get("etage") or "", *(g.get("etage_aliase") or ()))))
                       for e, g in self.alle.items()}
+        self.raumwoerter = _basen(set().union(*self.raum_weit.values(), *self.etage.values()))
         self.vorspann = self._vorspann()
         self.mitglieder = {e: self._blaetter(e, set()) for e, g in self.alle.items() if g.get("mitglieder")}
 
@@ -457,7 +459,7 @@ class _Haus:
         # „Küche“ gegen „Wohnküche“ nicht, aber Ess-/Wohn-: Esszimmer = Essbereich
         verwandt = {e for e, r in self.raum.items() if r and _basen(w) <= _basen(r)}
         name = {e for e, n in self.worte.items() if _basen(w) <= _basen(n | self.etage[e])}
-        if w <= {"og", "eg", "ug"}:     # Etage: nicht nur der „OG Flur“, sondern alles, was dazugehört
+        if w <= _ETAGEN:     # Etage: nicht nur der „OG Flur“, sondern alles, was dazugehört
             return [darin | etage | name]
         if weit:
             return [genau | darin | etage] if genau | darin | etage else [verwandt or name]
@@ -639,13 +641,17 @@ _KLINGT_NACH_AUSNAHME = re.compile(r"\b(außer\w*|ausser\w*|bis auf|ausgenommen|
                                    r"|(da)?lass\w*|rest\w*|übrig\w*|ander\w*|abgesehen|statt|sonst)\b", re.IGNORECASE)
 
 
+def _genannte_namen(aktionen: list[dict]) -> list[str]:
+    """Alles, was die KI an Geräten, Ausnahmen und Räumen hingeschrieben hat."""
+    return [x for a in aktionen for k in ("geraete", "ausser", "bereiche") for x in _liste(a.get(k))]
+
+
 def _namen_pruefen(satz: str, aktionen: list, haus: "_Haus") -> None:
     """Nennt der Satz ein Wort, an dem man ein Gerät erkennt („Deckenlampe“, „linkes Rollo“), muss es in geraete oder ausser
     stehen. Ornith ließ den Namen weg und schaltete dafür den ganzen Raum (24.12.2026)."""
-    gesagt = {w for w in haus.w(satz) if not w.isdigit()} - _ALLGEMEIN - haus.vorspann - {"og", "eg", "ug"}
-    raeume = _basen(set().union(*haus.raum_weit.values(), *haus.etage.values()))
-    gesagt = {w for w in gesagt if _basis(w) not in raeume}
-    uebernommen = set().union(*(haus.w(_wie_gesagt(x, satz)) for a in aktionen for k in ("geraete", "ausser", "bereiche") for x in _liste(a.get(k))))
+    gesagt = {w for w in haus.w(satz) if not w.isdigit()} - _ALLGEMEIN - haus.vorspann - _ETAGEN
+    gesagt = {w for w in gesagt if _basis(w) not in haus.raumwoerter}
+    uebernommen = set().union(*(haus.w(_wie_gesagt(x, satz)) for x in _genannte_namen(aktionen)))
     if any(_ohne_namen(a, satz) for a in aktionen):     # setzt _aktion_lesen selbst ein
         uebernommen |= haus.w(_genanntes_geraet(satz, haus))
     erkennbar = set().union(*(haus.worte[e] for e in haus.art("light", "switch", "fan", "cover", "climate", "media_player")))
@@ -653,7 +659,7 @@ def _namen_pruefen(satz: str, aktionen: list, haus: "_Haus") -> None:
         if haus.w(wort) <= gesagt | _ALLGEMEIN and any(haus.aehnlich(wort, e) for e in haus.alle):
             erkennbar |= haus.w(wort) - _ALLGEMEIN
     # Eine Etage gilt auch als übernommen, wenn sie im Namen des Raums steckt („Flur oben“)
-    etagen = haus.w(satz) & {"og", "eg", "ug"} & set().union(*haus.raum.values(), *haus.etage.values(), *haus.worte.values())
+    etagen = haus.w(satz) & _ETAGEN & set().union(*haus.raum.values(), *haus.etage.values(), *haus.worte.values())
     fehlt = ((gesagt & erkennbar) | etagen) - uebernommen
     if etagen & fehlt and len(etagen) == 1 and any(_liste(a.get("bereiche")) for a in aktionen):
         fehlt -= etagen if not any(_raum_gesagt(b, satz, haus) for a in aktionen for b in _liste(a.get("bereiche"))) else set()
@@ -707,10 +713,10 @@ def _nichts_vergessen(satz: str, aktionen: list, fertig: list["_Aktion"], haus: 
     """Kommt jeder genannte Raum und bei mehreren Wünschen jede genannte Geräteart in den Aktionen vor? Nemotron ließ bei
     „Kaffeemaschine und Küchenlicht aus“ das Licht weg, und es klang trotzdem nach „erledigt“ (24.12.2026)."""
     ids = set().union(*(a.ids | haus.einzeln(a.ids) | a.verschont for a in fertig))
-    felder = [haus.w(_wie_gesagt(x, satz)) for a in aktionen for k in ("geraete", "ausser", "bereiche") for x in _liste(a.get(k))]
+    felder = [haus.w(_wie_gesagt(x, satz)) for x in _genannte_namen(aktionen)]
     genannt = set().union(*felder, *(haus.raumname(f) for f in felder))
     da = _basen(genannt.union(*(haus.raum_weit[e] | haus.etage[e] | haus.worte[e] for e in ids)))
-    raeume = _basen(set().union(*haus.raum_weit.values())) - _basen(_ALLGEMEIN | {"og", "eg", "ug"})
+    raeume = _basen(set().union(*haus.raum_weit.values())) - _basen(_ALLGEMEIN | _ETAGEN)
     mehrere = re.search(r"\bund\b|\bsowie\b|,", satz, re.IGNORECASE)
     for wort in re.findall(r"[^\W\d_]+", satz):
         w = haus.w(wort)
@@ -758,12 +764,11 @@ def _genanntes_geraet(satz: str, haus: _Haus) -> str:
     """Der Gerätename aus dem Satz, wenn die KI ihn vergessen hat: die Wörter, an denen man hier ein Gerät erkennt. Leer: keins
     oder nicht eindeutig."""
     pool = [e for e in haus.art(*AN_AUS) if _art(e) != "light"]
-    raeume = _basen(set().union(*haus.raum_weit.values(), *haus.etage.values()))
     kennt = set().union(*(haus.worte[e] for e in pool)) - _ALLGEMEIN - haus.vorspann
 
     def gehoert_dazu(wort: str) -> bool:
         w = haus.w(wort) - _ALLGEMEIN
-        return bool(w) and not _basen(w) <= raeume and (w <= kennt or any(haus.aehnlich(wort, e) for e in pool if len(wort) >= 7))
+        return bool(w) and not _basen(w) <= haus.raumwoerter and (w <= kennt or any(haus.aehnlich(wort, e) for e in pool if len(wort) >= 7))
     name = " ".join(x for x in re.findall(r"[^\W_]+", satz) if gehoert_dazu(x))
     return name if name and haus.finden(name, pool) else ""
 
@@ -796,7 +801,7 @@ def _raum_gesagt(raum: str, satz: str, haus: _Haus) -> bool:
 
 def _name_gesagt(name: set[str], gesagt: set[str]) -> bool:
     eigen = {_basis(w) for w in name if not w.isdigit()}
-    eigen = eigen - {"og", "eg", "ug"} or eigen        # „Flur oben“ ist nicht gemeint, nur weil „Obergeschoss“ fällt
+    eigen = eigen - _ETAGEN or eigen        # „Flur oben“ ist nicht gemeint, nur weil „Obergeschoss“ fällt
     return any(g.startswith(w) or difflib.SequenceMatcher(None, _basis(g), w).ratio() >= 0.8 for g in gesagt for w in eigen)
 
 
@@ -834,7 +839,7 @@ def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None)
     if satz and bereiche:       # Nemotron zählte bei „Obergeschoss“ fünf Räume auf, auch falsche (24.12.2026)
         ausgenommen = [haus.raumname(haus.w(a)) for a in _liste(roh.get("ausser"))]
         genannt = [b for b in bereiche if _raum_gesagt(b, satz, haus) and haus.raumname(haus.w(b)) not in ausgenommen]
-        etage = haus.w(satz) & {"og", "eg", "ug"}
+        etage = haus.w(satz) & _ETAGEN
         if not genannt and len(etage) == 1:
             genannt = sorted(etage)
         if not genannt and not geraete:
@@ -879,6 +884,8 @@ def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None)
 def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, erlaubt, auswahl) -> set[str]:
     ohne_raum = [e for e in haus.art(domain) if not haus.raum[e]] if bereiche else []
     andere = [d for d in AN_AUS if d != domain and d in erlaubt] if domain in AN_AUS and not werte else []
+    # dieselben Räume, aber die anderen Gerätearten
+    dort = set().union(*(haus.im_raum(b, tuple(andere)) for b in bereiche)) if bereiche else set(haus.art(*andere))
 
     def suche(arten_pool):
         # Der Name kann der Raum selbst sein: geraete ["Rollo Büro"] – dann alles dieser Art dort
@@ -895,14 +902,12 @@ def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, erlaubt, auswahl
     # Heißt in einer anderen Geräteart etwas genau so, gilt das: „Fernseher“ ist die Steckdose Fernseher, nicht „Fire TV“
     eigen = haus.w(wunsch) - _ALLGEMEIN
     if treffer and andere and eigen and not any(haus.heisst(e, eigen) for e in treffer):
-        wo = set().union(*(haus.im_raum(b, tuple(andere)) for b in bereiche)) if bereiche else set(haus.art(*andere))
-        genau = [e for e in haus.art(*andere) if e in wo and haus.heisst(e, eigen) and not _weg(haus.alle[e])]
+        genau = [e for e in haus.art(*andere) if e in dort and haus.heisst(e, eigen) and not _weg(haus.alle[e])]
         if genau:
             treffer, klar = genau, haus.eindeutig(wunsch, genau)
     if not treffer and andere:      # andere Geräteart, aber nur wenn der ganze Name passt („Lampe“ ist kein Ventilator)
         voll = haus.w(wunsch)
-        raum = set().union(*(haus.im_raum(b, tuple(andere)) for b in bereiche)) if bereiche else set(haus.art(*andere))
-        raum |= {e for e in haus.art(*andere) if not haus.raum[e]}
+        raum = dort | {e for e in haus.art(*andere) if not haus.raum[e]}
         treffer = haus.finden(wunsch, [e for e in haus.art(*andere) if e in raum and (
             voll <= haus.worte[e] | haus.raum_weit[e] or haus.aehnlich(wunsch, e))])
         klar = haus.eindeutig(wunsch, treffer)
@@ -990,13 +995,15 @@ def _farbname(werte: dict) -> str:
     return next((d for d, k in WEISS.items() if k == kelvin), f"{kelvin} Kelvin").capitalize()
 
 
+def _und(namen: list[str]) -> str:
+    return f"{', '.join(namen[:-1])} und {namen[-1]}" if len(namen) > 1 else "".join(namen)
+
+
 def _schritt_text(s: Schritt, plan: Plan) -> str:
     einzeln = [e for e in plan.betroffen if _art(e) == s.domain] if len(plan.schritte) == 1 else s.ids
     namen = [plan.namen[e] for e in einzeln]
-    was = (", ".join(namen[:-1]) + " und " + namen[-1] if len(namen) > 1 else "".join(namen)) if len(namen) <= 3 \
-        else f"{len(namen)} {ARTEN[s.domain][1]}"
-    if s.domain == "switch" and 3 < len(namen) <= 8:       # bei Schaltern zählt, was dranhängt
-        was = ", ".join(namen[:-1]) + " und " + namen[-1]
+    # bei Schaltern zählt, was dranhängt
+    was = _und(namen) if len(namen) <= (8 if s.domain == "switch" else 3) else f"{len(namen)} {ARTEN[s.domain][1]}"
     if s.dienst == "set_temperature":
         return f"{was} auf {s.werte['temperature']:g} Grad stellen".replace(".", ",")
     if s.dienst == "set_cover_position":
@@ -1077,10 +1084,9 @@ def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt) -> dict:
         return a
     werte = a.get("werte") if isinstance(a.get("werte"), dict) else {}
     geraete = _liste(a.get("geraete"))
-    raeume = _basen(set().union(*haus.raum_weit.values(), *haus.etage.values()))
 
     def nur_raum(text: str) -> bool:        # „Wohnzimmerlampen“. „Nordlichter“ dagegen steckt nur in Szenennamen (24.12.2026)
-        return _basen(haus.w(text) - _ALLGEMEIN) <= raeume
+        return _basen(haus.w(text) - _ALLGEMEIN) <= haus.raumwoerter
     farbe = werte.get("color_name")
     if geraete:
         if len(geraete) > 1 or haus.finden(geraete[0], haus.art(*AN_AUS)) or nur_raum(geraete[0]):

@@ -15,6 +15,12 @@ log = logging.getLogger(__name__)
 PERFORMANCE_RATIO = 0.85  # Verluste Wechselrichter, Temperatur, Verschmutzung
 
 
+def watt_faktor(zustand: dict) -> float:
+    """Womit der Wert eines Sensors malzunehmen ist, damit Watt herauskommen: 1000 bei kW, sonst 1."""
+    einheit = zustand.get("attributes", {}).get("unit_of_measurement") or "W"
+    return 1000.0 if str(einheit).strip().lower() == "kw" else 1.0
+
+
 @dataclass
 class Messung:
     ueberschuss_w: float              # positiv = Strom übrig (Einspeisung), negativ = Netzbezug
