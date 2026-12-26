@@ -120,6 +120,33 @@ def fehlt(e: str, dienst: str, werte: dict, vorher: dict | None, jetzt: dict | N
     return "wert" if prozent is not None and abs((j.get("percentage") or 0) - prozent) > 17 else ""
 
 
+def stand(d: dict) -> str:
+    """Zustand eines Geräts fürs Log: „an 50 %“, „aus“, „offen 40 %“, „heat 21 Grad“."""
+    z = d.get("zustand")
+    teile = [{"on": "an", "off": "aus", "open": "offen", "closed": "zu", "unavailable": "nicht erreichbar"}.get(z, str(z))]
+    if z == "on" and d.get("brightness") is not None:
+        teile.append(f"{d['brightness'] / 2.55:.0f} %")
+    for feld, einheit in (("current_position", "%"), ("percentage", "%"), ("temperature", "Grad")):
+        if d.get(feld) is not None:
+            teile.append(f"{d[feld]} {einheit}")
+    return " ".join(teile)
+
+
+def schon_so_hell(ziele: list[tuple[str, str, dict]], vorher: dict[str, dict]) -> str:
+    """„Licht auf 50 Prozent“, und jede Lampe stand vor dem Schalten schon so: der Satz dafür. Sonst leer. Ohne ihn klang „Erledigt“
+    so, als hätte sich etwas geändert (26.12.2026). Enger als _licht: Von 45 auf 50 Prozent ist eine Änderung.
+    ziele: (entity_id, Dienst, Werte) für jedes einzelne Gerät."""
+    prozente = {w.get("brightness_pct") for _, _, w in ziele}
+    if len(prozente) != 1 or not (prozent := prozente.pop()):
+        return ""
+    for e, dienst, werte in ziele:
+        v = vorher.get(e) or {}
+        if not e.startswith("light.") or dienst != "turn_on" or set(werte) != {"brightness_pct"} or v.get("zustand") != "on" \
+                or abs((v.get("brightness") or 0) / 2.55 - prozent) > 2:
+            return ""
+    return f"{'Das Licht war' if len(ziele) == 1 else 'Die Lichter waren'} schon auf {prozent:g} Prozent."
+
+
 def _aufzaehlen(namen: list[str]) -> str:
     if len(namen) > 3:
         return f"{', '.join(namen[:2])} und {len(namen) - 2} weitere"

@@ -57,12 +57,15 @@ homeassistant:
 4. **Nachfragen**, wenn es heikel ist: ab 8 Geräten (`rueckfrage_ab`), bei der Heizung (`rueckfrage_arten`), bei Toren, bei „alle
    Schalter“ und beim Ausschalten von PC, Server, Router, Gefrier- und Kühlschrank (`rueckfrage_namen`). Das Mikrofon bleibt für die Antwort einmal offen, auch bei `nachfrage_modus: aus`. Nur ein klares „Ja“ schaltet;
    „Ja, aber nicht im Bad“ ist ein neuer Auftrag. Nach 60 Sekunden, „Stopp“ oder einer anderen Frage verfällt der Plan.
-5. **Schalten**, ein Aufruf je Dienst.
+5. **Schalten**, ein Aufruf je Dienst. Direkt davor liest das Programm den Stand jedes einzelnen Geräts frisch aus Home Assistant und
+   schreibt ihn ins Log (`Stand vorher: DeckeWohn an 50 %, …`). Gesendet wird immer, auch wenn angeblich schon alles stimmt.
 6. **Nachprüfen** (`nachpruefen.py`): Home Assistant bestätigt nur, dass der Befehl angekommen ist. Deshalb liest das Programm danach
    den Zustand der einzelnen Geräte, bis sie das Ziel melden, höchstens 4 Sekunden (`nachpruefen_s`), Rollos und Heizung doppelt so
    lange. Erst dann kommt der Bestätigungston oder die Antwort. Sonst sagt das Programm, wörtlich, was fehlt: „Fire TV hat nicht
    reagiert. Der Rest ist erledigt.“
    - Es zählt das Ziel, nicht die Änderung: Ein Licht, das schon an war, ist „an“.
+   - Standen bei „Licht auf 50 Prozent“ alle Lampen schon vorher so, sagt der Assistent „Die Lichter waren schon auf 50 Prozent.“ statt
+     des Tons. Brennt das Licht sichtbar anders, stimmt der Stand in Home Assistant nicht. Geplante Aktionen bleiben dabei still.
    - Helligkeit und Farbe haben etwas Spielraum. Kann eine Lampe keine Farben, wird das gesagt.
    - Rollos müssen nur losfahren. Bei der Heizung zählt die eingestellte Temperatur.
    - Geprüft werden die Lampen, nicht ihre Gruppe: Eine Hue-Gruppe steht auch dann auf „an“, wenn ihre Lampe stromlos ist.

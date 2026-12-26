@@ -1586,8 +1586,13 @@ class Werkzeuge:
                     "geraete": namen}
         fertig = 0
         pruefen = float(self.cfg["homeassistant"].get("nachpruefen_s", 4) or 0)
-        # „heller“ und Rollos lassen sich nur mit dem Stand von vorher beurteilen
-        vorher = self._zustaende(plan) if pruefen and any(s.domain == "cover" or "brightness_step_pct" in s.werte for s in plan.schritte) else {}
+        # Frisch aus Home Assistant: „heller“ und Rollos lassen sich nur so beurteilen, und im Log steht, ob sich etwas geändert hat
+        vorher = self._zustaende(plan) if pruefen else {}
+        if vorher is None:
+            log.info("Schalten %s: Stand vorher nicht lesbar, schalte trotzdem", plan.id)
+        elif vorher:
+            log.info("Schalten %s: Stand vorher: %s", plan.id,
+                     ", ".join(f"{plan.namen.get(e, e)} {nachpruefen.stand(d)}" for e, d in vorher.items()))
         try:
             for pfad, daten in aufrufe:
                 self._ha("POST", pfad, json=daten)
@@ -1604,8 +1609,10 @@ class Werkzeuge:
             return {"typ": "unbestaetigt", "id": plan.id, "sagen": f"{sagen} {plan.hinweis}".strip(),
                     "ohne_bestaetigung": namen if offen is None else [plan.namen.get(e, e) for e in sorted(offen)]}
         log.info("Schalten %s: erledigt%s", plan.id, " und nachgeprüft" if pruefen else "")
+        schon = nachpruefen.schon_so_hell([(e, s.dienst, s.werte) for s in plan.schritte for e in self._zu_pruefen(s, plan)], vorher or {})
         return {"typ": "action_done", "id": plan.id, "erfolgreich": namen, "ausgefuehrt": plan.text(),
-                **({"sagen": f"Erledigt. {plan.hinweis}"} if plan.hinweis else {})}
+                **({"sagen": f"{schon or 'Erledigt.'} {plan.hinweis}".strip()} if schon or plan.hinweis else {}),
+                **({"unveraendert": True} if schon else {})}
 
     @staticmethod
     def _zu_pruefen(s: schalten.Schritt, plan: schalten.Plan) -> list[str]:

@@ -211,7 +211,7 @@ wirklich. Sperrt auch die Einkaufsliste in Home Assistant und die Schalter in de
 [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 
 `homeassistant.nachpruefen_s` (Standard 4): so viele Sekunden hat ein Gerät Zeit, den neuen Zustand zu melden, bevor der Assistent
-sagt, dass es nicht reagiert hat (Rollos und Heizung doppelt so lange). 0 = nicht nachprüfen.
+sagt, dass es nicht reagiert hat (Rollos und Heizung doppelt so lange). 0 = nicht nachprüfen, dann wird auch der Stand vorher nicht gelesen.
 
 `homeassistant.bestaetigung` (Standard `ton`): nach erfolgreichem Schalten nur ein kurzer Ton, `sprache` = gesprochene
 Bestätigung. Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).

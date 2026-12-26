@@ -562,14 +562,17 @@ class GehirnBasis:
             self._schalt_gesagt = True
             return schluss
         saetze, frage, fest = [], False, True
-        for _, ergebnis in aufrufe:
-            d = json.loads(ergebnis)
+        ergebnisse = [json.loads(e) for _, e in aufrufe]
+        for d in ergebnisse:
             fest = fest and d.get("typ") in ("trocken", "action_done", "unbestaetigt")
             if d.get("typ") != "action_done" or d.get("sagen"):
                 if not d.get("sagen"):
                     return ""
                 saetze.append(d["sagen"])
                 frage = frage or d.get("typ") == "rueckfrage"
+        # „Die Lichter waren schon auf 50 Prozent.“ allein klänge, als wäre der andere Auftrag vergessen
+        if saetze and all(d.get("unveraendert") or not d.get("sagen") for d in ergebnisse) and not all(d.get("sagen") for d in ergebnisse):
+            saetze.append("Der Rest ist erledigt.")
         # Im Trockenmodus formulierte Ornith „ich würde“ zu „sind eingeschaltet worden“ um (24.12.2026)
         if not saetze or not (frage or schalten.nur_schalten(self._frage_jetzt)
                               or (fest and not schalten.noch_offen(self._frage_jetzt, self._schaltsaetze))):
