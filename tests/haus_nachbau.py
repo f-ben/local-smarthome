@@ -294,6 +294,19 @@ NEU = [     # vor der Arbeit am Prompt festgelegt; erste Messung 31/36, danach w
     ("nichts", "Mach das Licht im Bad lieber nicht aus", {}),
 ]
 
+UM = [      # umschalten: was im Haus anfangs an ist, soll aus, und umgekehrt (26.12.2026)
+    ("um", "Licht im Büro umschalten", auf("off", *alle("light", "Büro"))),
+    ("um", "Licht im Büro umschalten", auf("on", *alle("light", "Büro"))),
+    ("um", "Schalte das Licht im Bad um", auf("off", *alle("light", "Badezimmer"))),
+    ("um", "Kannst du bitte die Stehlampe umschalten?", auf("on", "light.wozi_stehpampe")),
+    ("um", "Schalt mal die Kaffeemaschine um", auf("off", "switch.kaffee")),
+    ("um", "Deckenlampe im Wohnzimmer umschalten", auf("off", "light.deckewohn")),
+    ("um", "Kaffeemaschine und Weihnachtsbaum umschalten", {**auf("on", "switch.kaffee"), **auf("off", "switch.weihnachtsbaum")}),
+    ("um", "Schalte das Licht im Flur und in der Küche um", auf("off", "light.flur_eg", "light.deckekuche")),
+    ("um", "Im Schlafzimmer alle Lampen umschalten", auf("on", *alle("light", "Schlafzimmer"))),
+    ("um", "Schalte das Licht im Büro um und sag mir, wie das Wetter wird", auf("off", *alle("light", "Büro"))),
+]
+
 FRISCH = [  # festgelegt, bevor die Fehler aus NEU behoben wurden; nur für die Schlussmessung, nie zum Verbessern
     ("einfach", "Kannst du bitte das Licht im Schlafzimmer ausmachen?", auf("off", *alle("light", "Schlafzimmer"))),
     ("einfach", "Terrassenlicht an", auf("on", *alle("light", "Terrasse"))),

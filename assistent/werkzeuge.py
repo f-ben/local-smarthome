@@ -1533,10 +1533,11 @@ class Werkzeuge:
                                rueckfrage_namen=ha.get("rueckfrage_namen") or [])
 
     def smarthome_schalten(self, aktionen, satz: str = "", auswahl=None, bestaetigt: bool = False,
-                           fertig: set[str] = frozenset()) -> tuple[dict, schalten.Plan | None]:
+                           fertig: set[str] = frozenset(), umgeschaltet: set[str] = frozenset()) -> tuple[dict, schalten.Plan | None]:
         """→ (Ergebnis, Plan). "typ": action_done (nachgeprüft) · unbestaetigt (gesendet, aber das Gerät meldet es nicht) · rueckfrage (Plan aufheben, nach „Ja“ schalt_ausfuehren) · trocken ·
         error. Steht "sagen" dabei, ist das die fertige Antwort; ohne "sagen" soll das Modell es neu versuchen.
-        fertig: Lampen, deren Farben in dieser Antwort schon verteilt sind – die bleiben, wie sie sind."""
+        fertig: Lampen, deren Farben in dieser Antwort schon verteilt sind – die bleiben, wie sie sind.
+        umgeschaltet: Geräte, die in dieser Antwort schon umgeschaltet wurden – noch einmal, und alles wäre wie vorher."""
         try:
             plan = self.schalt_plan(aktionen, satz, auswahl)
         except schalten.SchaltFehler as e:
@@ -1553,6 +1554,10 @@ class Werkzeuge:
             log.info("Schalten %s: nicht ausgeführt, die Farben sind schon verteilt", plan.id)
             return {"typ": "schon_fertig", "hinweis": "Nicht ausgeführt: Diese Lampen sind schon richtig eingestellt und bleiben so. "
                                                       "Es gibt nicht genug Lampen für alle Farben. Schalte sie nicht noch einmal."}, None
+        if umgeschaltet.intersection(plan.betroffen):
+            log.info("Schalten %s: nicht ausgeführt, schon umgeschaltet", plan.id)
+            return {"typ": "schon_fertig", "hinweis": "Nicht ausgeführt: Das ist in dieser Antwort schon umgeschaltet worden und bleibt so. "
+                                                      "Schalte es nicht noch einmal."}, None
         if plan.frage and not bestaetigt:
             return {"typ": "rueckfrage", "id": plan.id, "sagen": plan.frage,
                     "geraete": [plan.namen[e] for e in plan.betroffen]}, plan

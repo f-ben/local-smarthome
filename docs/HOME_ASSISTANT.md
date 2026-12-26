@@ -113,6 +113,10 @@ Lesebefehle); klappt das nicht, steht es im Log und alles andere geht weiter.
 
 **Räume pflegen lohnt sich:** Geräte ohne Bereich findet der Assistent nur über ihren Namen.
 
+**Umschalten:** „Licht im Büro umschalten“ und „schalte die Stehlampe um“ sehen nach dem echten Zustand: Ist davon noch etwas an,
+geht alles aus, sonst alles an. Mehrere genannte Geräte („Kaffeemaschine und Weihnachtsbaum umschalten“) zählen jedes für sich. Das
+entscheidet das Programm, nicht die KI. Rollos lassen sich so nicht umschalten, und „Büro um und Flur aus“ muss man einzeln sagen.
+
 **Zeitversetzt:** `aktion_planen` prüft den Auftrag sofort und führt ihn später **ohne Rückfrage** aus.
 
 ```yaml

@@ -279,6 +279,7 @@ class GehirnBasis:
         self._frage_jetzt = ""     # die laufende Frage (Kontext je nach Frage, Werkzeugauswahl im Kompaktmodus)
         self._schaltsaetze: list[str] = []      # was in dieser Frage nur im Trockenmodus „geschaltet“ wurde
         self._farben_fertig: set[str] = set()   # Lampen, auf die in dieser Antwort schon mehrere Farben verteilt wurden
+        self._umgeschaltet: set[str] = set()    # Geräte, die in dieser Antwort schon umgeschaltet wurden
         self._bild_nachrichten: list[dict] = []   # lokal: Nachrichten mit gefundenem Bild, kommen nicht in den Verlauf
         self._schalt_fehler = 0                 # so viele Schaltaufträge sind in dieser Antwort gescheitert
         self._gesperrt = 0                      # davon, weil der Satz wie eine Frage klang
@@ -448,12 +449,12 @@ class GehirnBasis:
         gesagt = self._frage_jetzt if self._frage_jetzt.strip() != satz else ""
         for versuch in (1, 2):
             try:    # auch gegen das wirklich Gesagte: Beim Umformulieren verlor Nemotron eine Ausnahme (24.12.2026)
-                schalten.gesagt_pruefen(gesagt, aktionen)
+                schalten.gesagt_pruefen(gesagt, aktionen, satz)
             except schalten.SchaltFehler as e:
                 ergebnis, plan = {"typ": "error", "fehler": str(e)}, None
             else:
                 ergebnis, plan = self.werkzeuge.smarthome_schalten(aktionen, satz, self._geraete_waehlen(satz),
-                                                                    fertig=self._farben_fertig)
+                                                                    fertig=self._farben_fertig, umgeschaltet=self._umgeschaltet)
             if ergebnis["typ"] != "error" or ergebnis.get("sagen"):
                 break
             if ergebnis.get("sonst_sagen"):      # Ornith schickte sonst jede Farbe einzeln, und die letzte gewann (24.12.2026)
@@ -474,6 +475,8 @@ class GehirnBasis:
             self._schaltsaetze.append(satz)
             if plan and plan.hinweis:
                 self._farben_fertig.update(plan.betroffen)
+            if plan and plan.umgeschaltet:
+                self._umgeschaltet.update(plan.betroffen)
         if ergebnis["typ"] in ("trocken", "unbestaetigt"):
             offen = schalten.noch_offen(self._frage_jetzt, self._schaltsaetze)
             if offen:
@@ -788,6 +791,7 @@ class GehirnBasis:
         self._schalt_fehler = self._gesperrt = 0
         self._schalt_gesagt = self._anderes_getan = False
         self._farben_fertig = set()
+        self._umgeschaltet = set()
         self._nachgesehen = mit_anhang
         self._zustand_unbekannt = False
         self._bild = None

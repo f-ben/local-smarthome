@@ -144,7 +144,12 @@ _WOHIN = (r"\b(an|aus|ein|auf|zu|hoch|runter|rauf|raus|rein|ausfahren|einfahren|
           r"|ausmachen|zumachen|aufmachen|hochfahren|runterfahren|schließen|öffnen|dimmen|prozent|grad)\b|%|°")
 # „Badstrip1 gelb und Badstrip2 grün“: ohne Verb und ohne „Licht“. Über den langen Weg sprach Nemotron den Werkzeugnamen aus (24.12.2026)
 _NUR_FARBE = rf"^(?!.*\b(ist|sind|war\w*|bin|mag|finde|habe?|hat|heißt)\b)[\w\s,.-]{{3,80}}{_FARBWORT}\W*$"
-_SCHALTSATZ = re.compile(rf"{_NUR_FARBE}|(?=.*{_DING})(?=.*({_TUN}|{_WOHIN}|{_FARBWORT}))|(?=.*{_TUN})(?=.*({_WOHIN})\W*$)|\bszene\b"
+# „Licht im Büro umschalten“, „schalte die Lampe um“. Nicht: „schalte um 8 Uhr das Licht an“
+_UMSCHALTEN = (r"\b(umschalte[nt]?|umzuschalten|umgeschaltet|umknipsen)\b"
+               r"|\b(schalt|knips)\w*\b[^.!?]*\bum(?=\W*$|\s*[.!?,]|\s+(?:und|bitte|mal|danke)\b)")
+# „Schalte auf SWR3 um“ und „schalte auf Rot um“ heißt: etwas anderes nehmen, nicht an gegen aus tauschen
+_UM_AUF = r"\bauf\b(?!\s+de[rmn]\b)"
+_SCHALTSATZ = re.compile(rf"{_NUR_FARBE}|^(?!.*{_UM_AUF})(?=.*({_UMSCHALTEN}))|(?=.*{_DING})(?=.*({_TUN}|{_WOHIN}|{_FARBWORT}))|(?=.*{_TUN})(?=.*({_WOHIN})\W*$)|\bszene\b"
                          rf"|^[\w\s-]{{3,40}}\b(an|aus)\W*$", re.IGNORECASE | re.DOTALL)
 # Anderes Thema im selben Satz oder ein Zeitpunkt: Dann soll das Modell mit allen Werkzeugen entscheiden
 _ANDERES = re.compile(
@@ -160,6 +165,15 @@ _FRAGT = re.compile(r"^\W*(ist|sind|war\w*|wie|was|welche\w*|wo|wann|wer|warum|w
 def schaltsatz(satz: str) -> bool:
     """Klingt der Satz nach Schalten (Licht, Rollos, Geräte …) und ist keine Frage?"""
     return bool(_SCHALTSATZ.search(satz)) and not _FRAGT.search(satz)
+
+
+_UM = re.compile(_UMSCHALTEN, re.IGNORECASE)
+_UM_UND_RICHTUNG = re.compile(r"\b(an|aus|ein|auf|zu|hoch|runter)(?=\W*$|\s*[.!?,]|\s+und\b)|\b(an|aus|ein|ab)(schalten|machen)\b", re.IGNORECASE)
+
+
+def umschalten(satz: str) -> bool:
+    """„Umschalten“: Was an ist, soll aus, was aus ist, an. Die Modelle kennen nur an und aus und nahmen immer „an“ (26.12.2026)."""
+    return bool(_UM.search(satz or ""))
 
 
 def noch_offen(frage: str, saetze: list[str]) -> str:
@@ -342,6 +356,7 @@ class Plan:
     frage: str = ""                     # nicht leer: erst nachfragen
     betroffen: list[str] = field(default_factory=list)     # einzelne Geräte (ohne Gruppen), für Anzeige und Zählung
     hinweis: str = ""                   # was nicht ganz so geht wie gewünscht, wird mit angesagt
+    umgeschaltet: bool = False          # an gegen aus getauscht: ein zweites Mal ausgeführt, wäre alles wie vorher
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:6])
 
     def text(self) -> str:
@@ -706,11 +721,13 @@ def _nichts_vergessen(satz: str, aktionen: list, fertig: list["_Aktion"], haus: 
                 raise SchaltFehler(f"Im Satz steht „{wort}“, dafür fehlt eine eigene Aktion.", endgueltig=False)
 
 
-def gesagt_pruefen(gesagt: str, aktionen) -> None:
-    """Gegen den wirklich gesprochenen Satz: Fehlt eine gesagte Ausnahme, wird nichts geschaltet. Nemotron überhörte „außer
+def gesagt_pruefen(gesagt: str, aktionen, satz: str | None = None) -> None:
+    """Gegen den wirklich gesprochenen Satz (satz: was das Modell daraus gemacht hat, None: dasselbe): Fehlt eine gesagte Ausnahme, wird nichts geschaltet. Nemotron überhörte „außer
     der Stehlampe“ in 1 von 30 Versuchen und schaltete dann alles aus (24.12.2026)."""
     if not gesagt or not schaltsatz(gesagt):
         return
+    if satz is not None and umschalten(gesagt) and not umschalten(satz) and not _UM_UND_RICHTUNG.search(gesagt):
+        raise SchaltFehler("Gesagt wurde „umschalten“, das fehlt im Satz.", endgueltig=False)
     aktionen = [a for a in ([aktionen] if isinstance(aktionen, dict) else aktionen or []) if isinstance(a, dict)]
     # „Licht“ ist keine Ausnahme: Damit umging Nemotron bei „Licht im Bad lieber nicht aus“ die Sperre (24.12.2026)
     echte_ausnahme = any(worte(str(x)) - _ALLGEMEIN for a in aktionen for x in _liste(a.get("ausser")))
@@ -795,7 +812,7 @@ def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None)
     if domain not in erlaubt:
         raise SchaltFehler(f"{ARTEN[domain][1]} sind per Sprache nicht freigegeben.")
     werte = _werte(domain, dienst, roh.get("werte"))
-    if not werte:       # „… und stell es im Flur auf 20 Prozent“ ist turn_on, auch wenn vorher „aus“ gesagt wurde
+    if not werte and not umschalten(satz):       # „… und stell es im Flur auf 20 Prozent“ ist turn_on, auch wenn vorher „aus“ gesagt wurde
         richtung_pruefen(satz, dienst)
     zahl_pruefen(satz, werte)
     alle = roh.get("alle") is True or str(roh.get("alle")).strip().lower() in ("true", "ja")
@@ -1083,6 +1100,36 @@ def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt) -> dict:
     return a
 
 
+def _an(g: dict) -> bool | None:
+    """None: nicht erreichbar oder unbekannt."""
+    z = g.get("zustand")
+    return None if z in (None, "", "unavailable", "unknown") else z not in ("off", "standby")
+
+
+def _einzeln_umschalten(aktionen: list[dict]) -> list[dict]:
+    """„Stehlampe und Kaffeemaschine umschalten“: jedes genannte Gerät für sich, also je eine Aktion."""
+    aus = []
+    for a in aktionen:
+        a = {**a, "dienst": "turn_on"} if str(a.get("dienst")).split(".")[-1] == "toggle" else a
+        namen = _liste(a.get("geraete"))
+        aus += [{**a, "geraete": [n]} for n in namen] if len(namen) > 1 else [a]
+    return aus
+
+
+def _richtung_waehlen(a: _Aktion, haus: _Haus) -> None:
+    """Umschalten: Ist davon noch etwas an, geht alles aus, sonst alles an. So machen es auch die Gruppen in Home Assistant."""
+    if a.werte or a.domain in ("scene", "script"):
+        return
+    if a.dienst not in ("turn_on", "turn_off"):
+        raise SchaltFehler(f"{ARTEN[a.domain][1]} kann ich nicht umschalten. Sag mir bitte, was sie tun sollen.")
+    ids = haus.einzeln(a.ids)
+    staende = {_an(haus.alle[e]) for e in ids} - {None}
+    if ids and not staende:
+        namen = sorted(haus.alle[e]["name"].strip() for e in ids)
+        raise SchaltFehler(f"{namen[0]} ist gerade nicht erreichbar." if len(namen) == 1 else "Die Geräte sind gerade nicht erreichbar.")
+    a.dienst = "turn_off" if True in staende else "turn_on"
+
+
 def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Auswahl | None = None,
            rueckfrage_ab: int = 8, rueckfrage_arten=("climate",), rueckfrage_namen=()) -> Plan:
     """Absicht der KI → geprüfter Plan. geraete: [{"entity_id", "name", "zustand", "bereich", "etage", "klasse", "mitglieder"}].
@@ -1096,9 +1143,18 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
     aktionen = [{k: [haus.trennen(x) if isinstance(x, str) else x for x in v] if k in ("geraete", "ausser") and isinstance(v, list)
                  else v for k, v in a.items()} if isinstance(a, dict) else a for a in aktionen]
     aktionen = [_szene_statt_farbe(a, haus, erlaubt) if isinstance(a, dict) else a for a in aktionen]
+    um = umschalten(satz)
+    if um and _UM_UND_RICHTUNG.search(satz):
+        raise SchaltFehler("Umschalten und An- oder Ausschalten sag mir bitte einzeln.")
     if satz and all(isinstance(a, dict) for a in aktionen):
+        aktionen = _einzeln_umschalten(aktionen) if um else aktionen
         _namen_pruefen(satz, aktionen, haus)
     fertig = [_aktion_lesen(a, haus, erlaubt, satz, auswahl) for a in aktionen]
+    if um:
+        if re.search(_UM_AUF, satz, re.IGNORECASE) and any(a.domain != "light" and not a.werte for a in fertig):
+            raise SchaltFehler("Auf etwas anderes umschalten kann ich das nicht, nur ein- und ausschalten.")
+        for a in fertig:
+            _richtung_waehlen(a, haus)
     if satz:
         _nichts_vergessen(satz, aktionen, fertig, haus)
 
@@ -1134,7 +1190,7 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
 
     betroffen = sorted(e for e in haus.einzeln(e for s in schritte for e in s.ids) if not _weg(haus.alle[e])) \
         or sorted(e for s in schritte for e in s.ids)
-    plan = Plan(schritte, {e: g["name"].strip() for e, g in haus.alle.items()}, betroffen=betroffen, hinweis=hinweis)
+    plan = Plan(schritte, {e: g["name"].strip() for e, g in haus.alle.items()}, betroffen=betroffen, hinweis=hinweis, umgeschaltet=um)
     schalter_alle = any(a.alle and a.domain == "switch" for a in fertig)     # da hängt auch der Gefrierschrank dran
     tore = any(_tor(haus.alle[e]) for s in schritte if s.domain == "cover" and s.dienst != "stop_cover" for e in s.ids)
     strom_weg = any(_heikler_name(haus.alle[e]["name"], rueckfrage_namen) for s in schritte

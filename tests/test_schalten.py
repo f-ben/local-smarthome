@@ -314,3 +314,70 @@ def test_raum_und_geraet_in_einem_wort(satz, name, erwartet):
     assert plane(Haus(), [A("cover", ZU, ["Büro"], [name])], satz).betroffen == erwartet
     with pytest.raises(SchaltFehler):       # den Namen weggelassen: nicht beide schließen
         plane(Haus(), [A("cover", ZU, ["Büro"], alle=True)], satz)
+
+
+# ---------------------------------------------------------------- Umschalten (26.12.2026)
+
+@pytest.mark.parametrize("satz, ja", [
+    ("Licht im Büro umschalten", True), ("Schalte das Licht im Büro um", True), ("Kannst du die Stehlampe bitte umschalten?", True),
+    ("Schalt die Kaffeemaschine um, bitte", True), ("Licht auf der Terrasse umschalten", True),
+    ("Schalte um 8 Uhr das Licht an", False), ("Mach das Licht an", False), ("Fahr das Rollo um die Hälfte runter", False),
+    ("Umschalter aus", False)])
+def test_umschalten_erkannt(satz, ja):
+    assert schalten.umschalten(satz) is ja
+    assert not ja or schalten.schaltsatz(satz)
+
+
+@pytest.mark.parametrize("satz", ["Schalte auf SWR3 um", "Schalte den Sender auf die ARD um"])
+def test_auf_etwas_umschalten_ist_kein_schaltsatz(satz):
+    assert not schalten.schaltsatz(satz)
+
+
+@pytest.mark.parametrize("von_der_ki", [AN, AUS, "toggle"])
+@pytest.mark.parametrize("stand, danach", [("on", "off"), ("off", "on")])
+def test_umschalten_richtet_sich_nach_dem_zustand_nicht_nach_der_ki(stand, danach, von_der_ki):
+    """Aus „Licht im Büro umschalten“ machte Nemotron immer turn_on: Eine brennende Lampe ging nie aus (Log 26.12.2026)."""
+    haus = Haus()
+    lampen = ("light.buro_deckenlampe", "light.schreibtisch")
+    haus.stand.update(dict.fromkeys(lampen, stand))
+    plan = plane(haus, [A("light", von_der_ki, ["Büro"], alle=True)], "Schalte das Licht im Büro um")
+    ausfuehren(haus, plan)
+    assert plan.umgeschaltet and [haus.stand[e] for e in lampen] == [danach, danach]
+    assert plan.text().endswith("ausschalten" if danach == "off" else "einschalten")
+
+
+def test_umschalten_gemischt_geht_alles_aus_einzeln_genannte_jedes_fuer_sich():
+    haus = Haus()
+    haus.stand["light.schreibtisch"] = "off"
+    ausfuehren(haus, plane(haus, [A("light", AN, ["Büro"], alle=True)], "Licht im Büro umschalten"))
+    assert haus.stand["light.schreibtisch"] == haus.stand["light.buro_deckenlampe"] == "off"
+    haus = Haus()
+    haus.stand["switch.kaffee"] = "off"
+    ausfuehren(haus, plane(haus, [A("switch", AN, geraete=["Kaffeemaschine", "Weihnachtsbaum"])],
+                           "Kaffeemaschine und Weihnachtsbaum umschalten"))
+    assert (haus.stand["switch.kaffee"], haus.stand["switch.weihnachtsbaum"]) == ("on", "off")
+    assert haus.beruehrt == {"switch.kaffee", "switch.weihnachtsbaum"}
+
+
+@pytest.mark.parametrize("satz, aktion, grund", [
+    ("Schalte die Rollos im Büro um", A("cover", ZU, ["Büro"], alle=True), "Rollos kann ich nicht umschalten"),
+    ("Schalte das Licht im Büro um und im Flur aus", A("light", AN, ["Büro", "Flur"], alle=True), "einzeln"),
+    ("Schalte den Fernseher auf HDMI um", A("media_player", AN, geraete=["Fernseher"]), "Auf etwas anderes"),
+    ("Schalte das Licht im Büro um", A("light", AN, ["Büro"], alle=True), "nicht erreichbar"),
+])
+def test_umschalten_schaltet_im_zweifel_nichts(satz, aktion, grund):
+    haus = Haus()
+    geraete = haus.geraete() + [{"entity_id": "media_player.b", "name": "Beamer Fernseher", "zustand": "on", "bereich": ""}]
+    if "erreichbar" in grund:
+        for g in geraete:       # der Wandschalter ist aus: Die Gruppe meldet noch „an“, die Lampen sind weg
+            if g["entity_id"] in ("light.buro_deckenlampe", "light.schreibtisch"):
+                g["zustand"] = "unavailable"
+    with pytest.raises(SchaltFehler, match=grund) as e:
+        planen([aktion], geraete, ERLAUBT, satz)
+    assert e.value.endgueltig
+
+
+def test_umschalten_mit_wert_ist_ein_einschalten():
+    haus = Haus()
+    plan = plane(haus, [A("light", AN, ["Büro"], alle=True, color_name="rot")], "Schalte das Licht im Büro auf Rot um")
+    assert [s.dienst for s in plan.schritte] == [AN] and plan.schritte[0].werte == {"color_name": "red"}

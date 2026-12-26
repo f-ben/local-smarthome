@@ -490,3 +490,37 @@ def test_mikrofon_bleibt_fuer_die_antwort_offen_auch_wenn_nachfragen_aus_sind(of
     laufen_lassen(a, 3)
     assert a.gehirn.fragen_liste == ["Mach alle Rollos zu"]
     assert (True in nachfragen) is offen
+
+
+# ---------------------------------------------------------------- Umschalten (26.12.2026)
+
+BUERO = {"light.buro_deckenlampe", "light.schreibtisch"}
+
+
+def test_umschalten_zweimal_gesagt_ist_aus_und_wieder_an(cfg):
+    g, haus, api = _bauen(cfg, [_ki(L("turn_on", "Büro")), _ki(L("turn_on", "Büro"))])
+    for dienst in ("turn_off", "turn_on"):
+        haus.gesendet.clear()
+        assert _sag(g, "Licht im Büro umschalten") == "" and g.quittung
+        assert [d for d, _ in haus.gesendet] == [f"light.{dienst}"] and haus.beruehrt == BUERO
+    assert "tools" not in api.anfragen[0]       # kurzer Weg
+
+
+def test_umschalten_in_einer_antwort_nur_einmal(cfg):
+    """Ruft das Modell das Werkzeug zweimal auf, wäre sonst alles wieder wie vorher, und es klänge nach „erledigt“."""
+    auf = _aufrufe(("smarthome_schalten", {"satz": "Schalte das Licht im Büro um"}))
+    g, haus, api = _bauen(cfg, [auf, _ki(L("turn_on", "Büro")), auf, _ki(L("turn_on", "Büro")), _text("Das Licht ist aus.")])
+    g._direkt_schalten = lambda text: []
+    g._quittung_pruefen = lambda aufrufe: False
+    assert _sag(g, "Schalte das Licht im Büro um") == "Das Licht ist aus."
+    assert [d for d, _ in haus.gesendet] == ["light.turn_off"]
+    assert "schon_fertig" in json.dumps(api.anfragen[-1], ensure_ascii=False)
+
+
+def test_umschalten_beim_umformulieren_verloren(cfg):
+    g, haus, api = _bauen(cfg, [_aufrufe(("smarthome_schalten", {"satz": "Schalte das Licht im Büro ein"})),
+                                _ki(L("turn_on", "Büro")), _ki(L("turn_on", "Büro")), _text("Erledigt.")])
+    g._direkt_schalten = lambda text: []
+    _sag(g, "Schalte das Licht im Büro um")
+    assert [d for d, _ in haus.gesendet] == ["light.turn_off"]
+    assert "umschalten" in api.anfragen[2]["messages"][-1]["content"]

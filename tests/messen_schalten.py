@@ -21,7 +21,7 @@ p.add_argument("--projekt", default=str(Path(__file__).resolve().parent.parent))
 p.add_argument("--modell")
 p.add_argument("--url")
 p.add_argument("--laeufe", type=int, default=1)
-p.add_argument("--teil", choices=("ueben", "neu", "frisch", "zwei", "alle"), default="alle")
+p.add_argument("--teil", choices=("ueben", "neu", "frisch", "zwei", "um", "alle"), default="alle")
 p.add_argument("--ohne_direkt", action="store_true", help="kurzen Weg abschalten: Das Modell wählt mit allen Werkzeugen selbst")
 p.add_argument("--prompt", help="Datei mit einer anderen Fassung von SCHALT_PROMPT")
 p.add_argument("--json", help="Ergebnisse in diese Datei schreiben")
@@ -32,7 +32,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 sys.stdout.reconfigure(encoding="utf-8")
 
 import httpx  # noqa: E402
-from haus_nachbau import FRISCH, NEU, UEBEN, Haus  # noqa: E402
+from haus_nachbau import FRISCH, NEU, UEBEN, UM, Haus  # noqa: E402
 from haus_zwei import ZWEI, HausZwei  # noqa: E402
 
 from assistent import config  # noqa: E402
@@ -70,7 +70,7 @@ gehirn.aufwaermen()
 gehirn.fragen("Licht im Büro aus", lambda s: None)     # ohne Wertung, damit alle Prompts im Zwischenspeicher liegen
 daten = []
 for lauf in range(a.laeufe):
-    for teil, saetze in (("ueben", UEBEN), ("neu", NEU), ("frisch", FRISCH), ("zwei", ZWEI)):
+    for teil, saetze in (("ueben", UEBEN), ("neu", NEU), ("frisch", FRISCH), ("zwei", ZWEI), ("um", UM)):
         if a.teil in (teil, "alle"):
             werkzeuge._raeume = (None, [])      # anderes Haus, andere Räume
             haus = (HausZwei if teil == "zwei" else Haus)()
@@ -99,7 +99,7 @@ for lauf in range(a.laeufe):
 if a.json:
     Path(a.json).write_text(json.dumps(daten, ensure_ascii=False, indent=1), encoding="utf-8")
 print(f"\n{cfg['lokal']['modell']} · {'Version 2' if V2 else 'heutiger Assistent'}{' · ohne kurzen Weg' if a.ohne_direkt else ''}")
-for teil in ("ueben", "neu", "frisch", "zwei"):
+for teil in ("ueben", "neu", "frisch", "zwei", "um"):
     d = [x for x in daten if x["teil"] == teil]
     if d:
         gruppen = ", ".join(f"{g} {sum(x['sauber'] for x in d if x['gruppe'] == g)}/{sum(x['gruppe'] == g for x in d)}"

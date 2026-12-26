@@ -117,6 +117,10 @@ Nach allen Korrekturen dieses Tages, beide Häuser, 113 Sätze je zweimal, „sa
 - **Qwen3.5-2B** bleibt zum Schalten ungeeignet: Ausnahmen 3 von 36.
 - Der kurze Weg ist bei allen schneller und bei allen treffsicherer, am deutlichsten bei Qwen3.5-2B und Ornith.
 
+**Umschalten, 26.12.2026:** Aus „Licht im Büro umschalten“ machte Nemotron immer `turn_on` und meldete trotzdem „umgeschaltet“. Jetzt
+tauscht das Programm die Richtung nach dem echten Zustand, der Prompt blieb gleich. Nemotron, 10 Sätze (`--teil um`): vorher 2/10,
+nachher 20/20 in zwei Läufen. Die 113 übrigen Sätze danach in einem Lauf: 112 („Mach es im Flur hell“ wie bisher).
+
 Nachmessen: `python tests/messen_schalten.py` (schaltet nichts Echtes).
 
 ## Das neue Werkzeug `smarthome_schalten`
