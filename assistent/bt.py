@@ -9,22 +9,15 @@ from __future__ import annotations
 import logging
 import re
 import shutil
-import subprocess
 import threading
 import time
 from typing import Callable
 
+from .hilfen import befehl_ausfuehren
+
 log = logging.getLogger(__name__)
 
 MAC = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
-
-
-def _ausfuehren(befehl: list[str], timeout: float = 10.0) -> tuple[int, str]:
-    try:
-        r = subprocess.run(befehl, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, (r.stdout or "") + (r.stderr or "")
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return 1, str(e)
 
 
 class Bluetooth:
@@ -32,7 +25,7 @@ class Bluetooth:
         c = (cfg or {}).get("bluetooth", {})
         self.kopplung_s = int(c.get("kopplung_s", 120))
         self.name = c.get("name", "local-smarthome")
-        self._run = ausfuehren or _ausfuehren
+        self._run = ausfuehren or befehl_ausfuehren
         self._fenster_bis = 0.0
         self._lock = threading.Lock()
         self._pausiert: list[str] = []
@@ -43,7 +36,7 @@ class Bluetooth:
         return self._run(["bluetoothctl", *argumente], timeout)
 
     def verfuegbar(self) -> bool:
-        if self._run is _ausfuehren and not shutil.which("bluetoothctl"):
+        if self._run is befehl_ausfuehren and not shutil.which("bluetoothctl"):
             return False
         rc, aus = self._ctl("show")
         return rc == 0 and "Controller" in aus

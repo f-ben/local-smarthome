@@ -8,14 +8,13 @@ import threading
 from pathlib import Path
 from typing import Callable
 
+from .hilfen import json_schreiben, umlaute
+
 log = logging.getLogger(__name__)
 
 
 def _norm(text: str) -> str:
-    t = text.lower().strip()
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
-        t = t.replace(a, b)
-    return re.sub(r"[^a-z0-9 ]", "", t)
+    return re.sub(r"[^a-z0-9 ]", "", umlaute(text.lower().strip()))
 
 
 _LINK = re.compile(r"^([a-z][a-z0-9+.-]*://|www\.)", re.IGNORECASE)
@@ -71,10 +70,7 @@ class LokaleListe:
             return []
 
     def _speichern(self, liste: list[dict]):
-        self.datei.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.datei.with_suffix(".tmp")
-        tmp.write_text(json.dumps(liste, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.datei)
+        json_schreiben(self.datei, liste)
 
     def offen(self) -> list[str]:
         return [e["artikel"] for e in self._laden() if not e.get("erledigt")]

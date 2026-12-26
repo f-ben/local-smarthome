@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from ..hilfen import befehl_ausfuehren as ausfuehren
+
 DIENST = "local-smarthome"
 # sudo protokolliert jeden Aufruf (der WLAN-Wächter fragt alle 15 s nmcli) – im Webinterface nur Rauschen
 RAUSCHEN = re.compile(r" sudo\[\d+\]: | pam_unix\(sudo:session\)")
@@ -27,14 +29,6 @@ DOPPELTE_ZEIT = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+(?:[+-]\d\d:?\d\d|Z)? (?=\S
 
 def zeit_entdoppeln(zeile: str) -> str:
     return DOPPELTE_ZEIT.sub("", zeile, count=1)
-
-
-def ausfuehren(befehl: list[str], timeout: float = 20.0) -> tuple[int, str]:
-    try:
-        r = subprocess.run(befehl, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, (r.stdout or "") + (r.stderr or "")
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return 1, str(e)
 
 
 def _lesen(pfad: str) -> str:

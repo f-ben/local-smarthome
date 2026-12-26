@@ -17,6 +17,7 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 | Datei | Prüft |
 |---|---|
 | `test_logik.py` | Text fürs Vorlesen, SatzSplitter, Konfiguration, Timer, Werkzeuge |
+| `test_hilfen.py` | gemeinsame Helfer: Umlaute, Befehle mit Eingabe und Zeitgrenze, JSON lesen, Datei in einem Zug mit Rechten ersetzen |
 | `test_ablauf.py` | Hauptschleife mit nachgebautem Mikro/STT/Gehirn: Wake Word, Halbduplex, Vorlauf, Nachfrage, Unterbrechen |
 | `test_lokal.py` | lokales Gehirn (Streaming, Tool-Calls, Denkfilter), Vorab-Suche, `faktenfrage`, Websuche-Fallback, Uhrzeiten/Daten |
 | `test_kleine_modelle.py` | andere/kleine Modelle: Werkzeuge als Text, Prüfung des Servers, Denkmodelle, Aufträge mit Erinnerung und Notweg, Kompaktmodus (große Modelle unverändert) |

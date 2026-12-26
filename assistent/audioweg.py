@@ -15,7 +15,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from .bt import MAC, _ausfuehren
+from .bt import MAC
+from .hilfen import befehl_ausfuehren, umlaute
 
 log = logging.getLogger(__name__)
 
@@ -24,10 +25,7 @@ UUID_AUDIO_SOURCE = "0000110a"  # Gerät kann Ton senden → Handy
 
 
 def _woerter(text: str) -> set[str]:
-    t = text.lower()
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
-        t = t.replace(a, b)
-    return {w for w in re.split(r"[^a-z0-9]+", t) if len(w) > 1}
+    return {w for w in re.split(r"[^a-z0-9]+", umlaute(text.lower())) if len(w) > 1}
 
 
 class Audioweg:
@@ -35,7 +33,7 @@ class Audioweg:
 
     def __init__(self, cfg: dict, ausfuehren: Callable | None = None, schlafen: Callable = time.sleep):
         self.cfg = cfg
-        self._run = ausfuehren or _ausfuehren
+        self._run = ausfuehren or befehl_ausfuehren
         self._schlafen = schlafen
         self.datei = Path(cfg.get("daten_ordner", ".")) / "ausgabe.json"
         self._bt_cache = (0.0, False)

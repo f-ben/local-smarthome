@@ -73,7 +73,7 @@ def video_aus_adresse(url: str, titel: str = "", vorschau: str = "", dauer="") -
     if teile.scheme not in ("http", "https") or not teile.hostname:
         return None
     host = _host(teile)
-    karte = {"url": url, "titel": str(titel or "").strip()[:200], "vorschau": _sicher(vorschau), "quelle": host,
+    karte = {"url": url, "titel": str(titel or "").strip()[:200], "vorschau": http_adresse(vorschau), "quelle": host,
              "art": "", "einbetten": "", "dauer": dauer_text(dauer)}
     if yt := _youtube_id(teile):
         return dict(karte, art="youtube", quelle="YouTube", url=f"https://www.youtube.com/watch?v={yt}",
@@ -106,18 +106,19 @@ def karte_pruefen(k: dict) -> dict | None:
     """Fremde Daten (Suchtreffer) auf eine saubere Karte bringen: nur http(s), „einbetten“ nur von bekannten Playern."""
     if not isinstance(k, dict):
         return None
-    url = _sicher(k.get("url"))
+    url = http_adresse(k.get("url"))
     if not url:
         return None
-    einbetten = _sicher(k.get("einbetten"))
+    einbetten = http_adresse(k.get("einbetten"))
     if einbetten and (urlparse(einbetten).scheme != "https" or urlparse(einbetten).hostname not in EINBETT_HOSTS):
         einbetten = ""
-    return {"url": url, "titel": str(k.get("titel") or "").strip()[:200], "vorschau": _sicher(k.get("vorschau")),
+    return {"url": url, "titel": str(k.get("titel") or "").strip()[:200], "vorschau": http_adresse(k.get("vorschau")),
             "quelle": str(k.get("quelle") or _host(urlparse(url)))[:60], "art": str(k.get("art") or "video")[:20],
             "einbetten": einbetten, "dauer": dauer_text(k.get("dauer"))}
 
 
-def _sicher(wert) -> str:
+def http_adresse(wert) -> str:
+    """Nur vollständige http(s)-Adressen (keine data:-Bilder, nichts Kaputtes), höchstens 2000 Zeichen."""
     u = str(wert or "").strip()
     if len(u) > 2000:
         return ""

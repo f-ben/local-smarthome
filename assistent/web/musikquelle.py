@@ -7,23 +7,16 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Callable
+
+from ..hilfen import befehl_ausfuehren
 
 HELFER = "/usr/local/sbin/local-smarthome-musik-einhaengen"
 # Wie im Helfer: keine Zeichen, die in einer systemd-Unit oder der Shell etwas bedeuten
 _FREIGABE = re.compile(r"^//[A-Za-z0-9._-]+(/[^/%$`\"\\;|&<>*?']+)+$")
 _BENUTZER = re.compile(r"^[A-Za-z0-9._@-]*$")
 _OPTIONEN = re.compile(r"^[A-Za-z0-9=.,_-]*$")
-
-
-def mit_eingabe(befehl: list[str], eingabe: str, timeout: float = 60) -> tuple[int, str]:
-    try:
-        r = subprocess.run(befehl, input=eingabe, capture_output=True, text=True, timeout=timeout)
-        return r.returncode, (r.stdout or "") + (r.stderr or "")
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return 1, str(e)
 
 
 def freigabe_normalisieren(text: str) -> str:
@@ -47,7 +40,7 @@ def pruefen(freigabe: str, benutzer: str, optionen: str) -> str | None:
 
 
 class Musikquelle:
-    def __init__(self, run: Callable, eingabe_run: Callable = mit_eingabe, helfer: str = HELFER,
+    def __init__(self, run: Callable, eingabe_run: Callable = befehl_ausfuehren, helfer: str = HELFER,
                  mpv_da: Callable[[], bool] = lambda: shutil.which("mpv") is not None):
         self.run = run
         self.eingabe_run = eingabe_run
@@ -71,7 +64,7 @@ class Musikquelle:
         if "\n" in passwort or "\r" in passwort or len(passwort) > 200:
             return {"fehler": "Ungültiges Passwort."}
         rc, aus = self.eingabe_run(["sudo", "-n", self.helfer, "einhaengen", freigabe, benutzer, optionen],
-                                   passwort + "\n", 60)
+                                   timeout=60, eingabe=passwort + "\n")
         text = aus.strip()[-800:]
         if rc != 0:
             return {"fehler": _fehler_erklaeren(text) or "Einhängen fehlgeschlagen.", "ausgabe": text}

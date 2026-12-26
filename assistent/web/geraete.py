@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from ..hilfen import json_schreiben
+
 log = logging.getLogger(__name__)
 
 KOPPLUNG_S = 600
@@ -49,11 +51,7 @@ class Geraete:
             return []
 
     def _speichern(self):
-        self.datei.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.datei.with_name(self.datei.name + ".neu")
-        tmp.write_text(json.dumps(self._geraete, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.chmod(0o600)
-        tmp.replace(self.datei)
+        json_schreiben(self.datei, self._geraete, rechte=0o600)
 
     # ------------------------------------------------------------ Koppeln
 

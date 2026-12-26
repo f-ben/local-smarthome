@@ -16,6 +16,8 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .hilfen import json_schreiben
+
 log = logging.getLogger(__name__)
 
 HOECHSTENS = 50
@@ -229,11 +231,8 @@ class Senderliste:
             return self.speichern(rest)
 
     def _schreiben(self, liste: list[dict]) -> dict:
-        tmp = self.datei.with_name(self.datei.name + ".neu")
         try:
-            self.datei.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(liste, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.datei)      # in einem Zug: der Assistent liest nie eine halbe Datei
+            json_schreiben(self.datei, liste)      # in einem Zug: der Assistent liest nie eine halbe Datei
         except OSError as e:
             log.warning("%s nicht schreibbar: %s", self.datei, e)
             return {"fehler": f"Senderliste nicht gespeichert: {e}"}

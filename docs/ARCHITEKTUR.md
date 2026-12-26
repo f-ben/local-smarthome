@@ -6,6 +6,7 @@
 |---|---|
 | `assistent/__main__.py` | Klasse `Assistent`: Hauptschleife, Zustände, Halbduplex, Unterbrechen; Testmodi und CLI; `wakeword_entfernen`, `nachfrage_noetig` |
 | `assistent/config.py` | `STANDARD`-Werte, `laden()` (config.yaml + .env), `yaml_laden()` mit Erkennung doppelter Schlüssel |
+| `assistent/hilfen.py` | Gemeinsame Helfer für mehrere Module und das Webinterface, nur Standardbibliothek: Umlaute umschreiben, Befehl ausführen, JSON-Objekt lesen, JSON-Datei in einem Zug ersetzen |
 | `assistent/audio.py` | `Mikrofon` (sounddevice, Kanalwahl, Verstärkung, 16 kHz-Frames à 80 ms), `Lautsprecher` (eigener Thread, Warteschlange, Wiederverbinden, Wachhalten, Sprache vs. Signalton), Signaltöne |
 | `assistent/hoeren.py` | `WakeWord` (openWakeWord ONNX), `Aufnahme` (WebRTC-VAD, Vorlauf, Ende nach Stille), STT (Groq/OpenAI/faster-whisper) |
 | `assistent/gehirn.py` | `Gehirn` (Claude-SDK, Streaming, Anthropic-Websuche) und `GehirnLokal` (OpenAI-kompatibel, Streaming, Tool-Calls, `DenkFilter`), Systemprompt-Vorlage, `faktenfrage()`, Vorab-Suche |

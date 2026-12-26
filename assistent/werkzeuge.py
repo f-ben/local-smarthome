@@ -20,6 +20,7 @@ import httpx
 
 from . import nachpruefen, schalten, waehrung
 from .radio import Senderliste
+from .videos import http_adresse
 
 log = logging.getLogger(__name__)
 
@@ -736,7 +737,7 @@ class Werkzeuge:
                 params["time_range"] = {"tag": "day", "woche": "week", "monat": "month", "jahr": "year"}[zeitraum]
             r = self.http.get(ws["searxng_url"].rstrip("/") + "/search", params=params)
             r.raise_for_status()
-            return [{"titel": x.get("title", ""), "url": _http_adresse(x.get("url")), "auszug": x.get("content", ""),
+            return [{"titel": x.get("title", ""), "url": http_adresse(x.get("url")), "auszug": x.get("content", ""),
                      "maschinen": x.get("engines") or [m for m in [x.get("engine")] if m]}
                     for x in r.json().get("results", [])]
         from ddgs import DDGS
@@ -755,12 +756,12 @@ class Werkzeuge:
                 continue
             # Nur vollständige Adressen: Im Modus "auto" kamen Treffer mit "/go/v1/…" ohne Host (ddgs 9.16,
             # 20.12.2026) – daraus wurden kaputte Rezeptlinks. Dann lieber die nächsten Suchmaschinen fragen.
-            brauchbar = [x for x in ergebnisse or [] if _http_adresse(x.get("href"))]
+            brauchbar = [x for x in ergebnisse or [] if http_adresse(x.get("href"))]
             if ergebnisse and not brauchbar:
                 log.warning("Websuche über ddgs (%s): %d Treffer, aber keiner mit vollständiger Adresse (z. B. %r)",
                             backend, len(ergebnisse), str(ergebnisse[0].get("href", ""))[:60])
             if brauchbar:
-                return [{"titel": x.get("title", ""), "url": _http_adresse(x.get("href")), "auszug": x.get("body", ""),
+                return [{"titel": x.get("title", ""), "url": http_adresse(x.get("href")), "auszug": x.get("body", ""),
                          "maschinen": [f"ddgs-Backend {backend}"]}
                         for x in brauchbar]
         if letzter:
@@ -786,11 +787,11 @@ class Werkzeuge:
                 continue
             bilder, gesehen = [], set()
             for b in roh:
-                bild, vorschau = _http_adresse(b.get("bild")), _http_adresse(b.get("vorschau"))
+                bild, vorschau = http_adresse(b.get("bild")), http_adresse(b.get("vorschau"))
                 if not bild or bild in gesehen:
                     continue
                 gesehen.add(bild)
-                seite = _http_adresse(b.get("seite"))
+                seite = http_adresse(b.get("seite"))
                 bilder.append({"bild": bild, "vorschau": vorschau or bild, "titel": str(b.get("titel") or "")[:160],
                                "seite": seite, "quelle": (urlparse(seite or bild).hostname or "").removeprefix("www.")})
                 if len(bilder) >= anzahl:
@@ -943,7 +944,7 @@ class Werkzeuge:
                 return None
         karte["titel"] = karte["titel"] or meta.get("og:title", "")[:200]
         if not karte["vorschau"]:
-            karte["vorschau"] = _http_adresse(meta.get("og:image") or meta.get("twitter:image"))
+            karte["vorschau"] = http_adresse(meta.get("og:image") or meta.get("twitter:image"))
         if not karte["dauer"]:
             sekunden = meta.get("og:video:duration") or meta.get("video:duration") or ""
             karte["dauer"] = dauer_text(int(sekunden) if sekunden.isdigit() else 0)
@@ -1822,15 +1823,6 @@ def _html_text(html: str) -> tuple[str, str]:
     p.feed(html)
     zeilen = [z.strip() for z in "".join(p.teile).split("\n")]
     return p.titel.strip(), "\n".join(z for z in zeilen if z)
-
-
-def _http_adresse(wert) -> str:
-    """Nur vollständige http(s)-Adressen (keine data:-Bilder, nichts Kaputtes), höchstens 2000 Zeichen."""
-    u = str(wert or "").strip()
-    if len(u) > 2000:
-        return ""
-    teile = urlparse(u)
-    return u if teile.scheme in ("http", "https") and teile.hostname else ""
 
 
 # ---------------------------------------------------------------- Übersicht fürs Webinterface (Reiter „Werkzeuge“)

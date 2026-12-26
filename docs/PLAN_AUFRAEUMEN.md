@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 und 2 sind umgesetzt**, die Schritte 3 bis 8 sind offen.
+Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 3 sind umgesetzt**, die Schritte 4 bis 8 sind offen.
 
 ## Kurzfassung
 
@@ -29,7 +29,7 @@ Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 und 2 sind umgesetz
 |---|---|---|
 | 1 | ✓ Zwei Fehler beheben, mit Regressionstests | klein |
 | 2 | ✓ Toten Code entfernen (Python, App, Tests, Webseite) | sehr klein |
-| 3 | Gemeinsame Helfer in `assistent/hilfen.py`, Kopien ersetzen | klein |
+| 3 | ✓ Gemeinsame Helfer in `assistent/hilfen.py`, Kopien ersetzen | klein |
 | 4 | Webinterface: `web/server.py`, `web/modelle.py`, `seite.html` | mittel |
 | 5 | Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
 | 6 | Gehirn, Werkzeuge, Schalten | mittel |
@@ -81,6 +81,13 @@ ersten lagen beide Modelle nachher etwas niedriger; bei Ornith hat sich das nich
 Alle mit (2) markierten Änderungen sind umgesetzt, außer 7.25 (siehe dort). Außerdem heißt die Grenze aus 3.3 `MAX_SCHRITTE`,
 weil es in `config.yaml` schon `max_runden` mit anderer Bedeutung gibt. Tests: 1441 in Python und 133 in der App bestehen, einer
 wird wie bisher übersprungen.
+
+### Ergebnis von Schritt 3 (26.12.2026)
+
+`assistent/hilfen.py` ist da, alle mit (3) markierten Kopien sind ersetzt. Vor dem Ersetzen entstanden 16 Tests (`test_hilfen.py`).
+Alte und neue Fassung lieferten bei 40.000 zufälligen Eingaben (Texte, Adressen, Gesprächsverläufe) dasselbe Ergebnis.
+Einziger sichtbarer Unterschied: Die Nebendatei der lokalen Einkaufsliste endet beim Schreiben auf `.json.neu` statt `.tmp`.
+Tests: 1457 in Python bestehen, einer wird wie bisher übersprungen.
 
 ---
 

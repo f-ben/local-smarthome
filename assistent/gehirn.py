@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Callable
 import httpx
 
 from . import radio, schalten, waehrung
+from .hilfen import json_dict
 from .werkzeuge import AKTIONEN, HANDELN, NACHSEHEN, SMARTHOME_WERKZEUGE, Werkzeuge, ha_erledigt
 
 if TYPE_CHECKING:
@@ -599,11 +600,8 @@ class GehirnBasis:
 
         if not rezept_gesucht(self._frage_jetzt or "", str(eingabe.get("anfrage") or "")):
             return ausgabe
-        try:
-            d = json.loads(ausgabe)
-        except ValueError:
-            return ausgabe
-        if not isinstance(d, dict) or not d.get("treffer"):
+        d = json_dict(ausgabe)
+        if not d or not d.get("treffer"):
             return ausgabe
         return json.dumps(self.werkzeuge.rezept_beilegen(d), ensure_ascii=False)
 
@@ -613,11 +611,8 @@ class GehirnBasis:
         Flugzeugbau bei AIRBUS – YouTube“, das Modell schrieb „Hier sind einige Dokumentationen“ – zu sehen war nichts."""
         if self._bei_videos is None or not VIDEO_WUNSCH.search(self._frage_jetzt or ""):
             return ausgabe
-        try:
-            d = json.loads(ausgabe)
-        except ValueError:
-            return ausgabe
-        if not isinstance(d, dict):
+        d = json_dict(ausgabe)
+        if d is None:
             return ausgabe
         karten = []
         from .videos import gehoert_zum_anderen_wunsch
@@ -699,11 +694,8 @@ class GehirnBasis:
         url = str(eingabe.get("url") or "")
         if self._bei_videos is None or not ist_video(url):
             return ausgabe
-        try:
-            d = json.loads(ausgabe)
-        except ValueError:
-            d = None
-        titel = str(d.get("titel") or "") if isinstance(d, dict) else ""
+        d = json_dict(ausgabe)
+        titel = str(d.get("titel") or "") if d else ""
         # YouTube-Titel nur ohne Anhängsel („- YouTube“ allein: das Video gibt es nicht, video_karte prüft das dann)
         titel = re.sub(r"\s*-\s*YouTube\s*$", "", titel) if "YouTube" in titel else titel.split(" - ")[0]
         try:
@@ -714,7 +706,7 @@ class GehirnBasis:
         if not karte or not self._videos_senden([karte]):
             return ausgabe
         log.info("Video-Seite gelesen: Karte gezeigt (%s)", karte["quelle"])
-        if isinstance(d, dict):
+        if d is not None:
             d["video"] = "Das Video ist unter deiner Antwort zu sehen und lässt sich dort abspielen."
             return json.dumps(d, ensure_ascii=False)
         return ausgabe
@@ -1523,11 +1515,8 @@ def videos_im_verlauf(nachrichten: list[dict]) -> list[tuple[str, str]]:
             continue
         teile = [inhalt] if isinstance(inhalt, str) else [b.get("content") for b in inhalt if isinstance(b, dict)]
         for teil in teile:
-            try:
-                d = json.loads(teil) if isinstance(teil, str) else None
-            except ValueError:
-                continue
-            if not isinstance(d, dict):
+            d = json_dict(teil)
+            if d is None:
                 continue
             kandidaten = [(t.get("url"), t.get("titel")) for t in d.get("treffer") or [] if isinstance(t, dict)]
             kandidaten.append((d.get("url"), d.get("titel")))
@@ -1627,11 +1616,8 @@ def letzter_link(nachrichten: list[dict], treffer: bool = False) -> str | None:
     if link or not treffer:
         return link
     for m in reversed(nachrichten):
-        try:
-            daten = json.loads(str(m.get("content") or "")) if m.get("role") == "tool" else None
-        except json.JSONDecodeError:
-            continue
-        liste = daten.get("treffer") if isinstance(daten, dict) else None
+        daten = json_dict(m.get("content")) if m.get("role") == "tool" else None
+        liste = daten.get("treffer") if daten else None
         if isinstance(liste, list):
             for t in liste:
                 if isinstance(t, dict) and isinstance(t.get("url"), str) and ist_link(t["url"]):
@@ -1679,11 +1665,8 @@ def _treffer_aus(nachrichten: list[dict]) -> list[dict]:
     for m in nachrichten:
         if m.get("role") != "tool":
             continue
-        try:
-            daten = json.loads(str(m.get("content") or ""))
-        except (json.JSONDecodeError, TypeError):
-            continue
-        if not isinstance(daten, dict):
+        daten = json_dict(m.get("content"))
+        if daten is None:
             continue
         for t in daten.get("treffer") or ([daten] if daten.get("url") else []):
             if isinstance(t, dict) and isinstance(t.get("url"), str) and ist_link(t["url"]):
@@ -1735,11 +1718,8 @@ def _letzter_link(nachrichten: list[dict]) -> str | None:
     for m in reversed(nachrichten):
         inhalt = str(m.get("content") or "")
         if m.get("role") == "tool":
-            try:
-                daten = json.loads(inhalt)
-            except (json.JSONDecodeError, TypeError):
-                continue
-            if isinstance(daten, dict) and isinstance(daten.get("url"), str) and ist_link(daten["url"]):
+            daten = json_dict(inhalt)
+            if daten and isinstance(daten.get("url"), str) and ist_link(daten["url"]):
                 return daten["url"]
             continue
         treffer = _URL.findall(inhalt)

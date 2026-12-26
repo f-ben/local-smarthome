@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 from typing import Callable, Iterable
 
+from .hilfen import umlaute
+
 log = logging.getLogger(__name__)
 
 ENDUNGEN = {".mp3", ".ogg", ".oga", ".opus", ".flac", ".m4a", ".aac", ".wav", ".wma"}
@@ -55,9 +57,8 @@ CREATE TABLE IF NOT EXISTS info (schluessel TEXT PRIMARY KEY, wert TEXT);
 
 def normalisieren(text: str) -> str:
     """'Die Ärzte – Schrei nach Liebe!' → 'die aerzte schrei nach liebe' (für die Suche)."""
-    t = str(text or "").lower()
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"), ("é", "e"), ("è", "e"), ("á", "a"),
-                 ("à", "a"), ("ó", "o"), ("í", "i"), ("ñ", "n"), ("&", " und ")):
+    t = umlaute(str(text or "").lower())
+    for a, b in (("é", "e"), ("è", "e"), ("á", "a"), ("à", "a"), ("ó", "o"), ("í", "i"), ("ñ", "n"), ("&", " und ")):
         t = t.replace(a, b)
     return " ".join(re.split(r"[^a-z0-9]+", t)).strip()
 
