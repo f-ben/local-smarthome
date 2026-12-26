@@ -4,9 +4,9 @@ from __future__ import annotations
 import pytest
 
 from assistent import schalten
-from assistent.schalten import SchaltFehler, auswahl_lesen, ist_ja, ist_nein, nur_schalten, planen, schalt_prompt, schaltsatz
+from assistent.schalten import SchaltFehler, nur_schalten, planen
 
-from .haus_nachbau import NAMEN, NEU, UEBEN, Haus
+from .haus_nachbau import NEU, UEBEN, Haus
 
 ERLAUBT = ["light", "switch", "cover", "climate", "fan", "media_player", "scene", "script", "sensor"]
 AUS, AN, ZU, HOCH = "turn_off", "turn_on", "close_cover", "open_cover"

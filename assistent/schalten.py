@@ -341,7 +341,6 @@ class Plan:
     namen: dict[str, str]
     frage: str = ""                     # nicht leer: erst nachfragen
     betroffen: list[str] = field(default_factory=list)     # einzelne Geräte (ohne Gruppen), für Anzeige und Zählung
-    nicht_erreichbar: list[str] = field(default_factory=list)
     hinweis: str = ""                   # was nicht ganz so geht wie gewünscht, wird mit angesagt
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:6])
 
@@ -845,7 +844,7 @@ def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None)
     ids: set[str] = set()
     if geraete:
         for g in geraete:
-            ids |= _geraet(g, bereiche, pool, domain, dienst, werte, haus, erlaubt, satz, auswahl)
+            ids |= _geraet(g, bereiche, pool, domain, werte, haus, erlaubt, auswahl)
     else:
         ids = {e for e in pool if not _weg(haus.alle[e])}
         if domain == "cover" and not re.search(r"\w*(tor|tore|garage)\b", satz, re.IGNORECASE):
@@ -855,12 +854,12 @@ def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None)
                                f"{ARTEN[domain][1]} erreichbar.")
     verschont: set[str] = set()
     for a in _liste(roh.get("ausser")):
-        verschont |= _ausnahme(_wie_gesagt(a, satz), ids, haus, satz, auswahl)
+        verschont |= _ausnahme(_wie_gesagt(a, satz), ids, haus, auswahl)
     rest = haus.ohne(ids, verschont)
     return _Aktion(domain, dienst, werte, rest, verschont, alle and not geraete)
 
 
-def _geraet(wunsch, bereiche, pool, domain, dienst, werte, haus: _Haus, erlaubt, satz, auswahl) -> set[str]:
+def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, erlaubt, auswahl) -> set[str]:
     ohne_raum = [e for e in haus.art(domain) if not haus.raum[e]] if bereiche else []
     andere = [d for d in AN_AUS if d != domain and d in erlaubt] if domain in AN_AUS and not werte else []
 
@@ -917,7 +916,7 @@ def _geraet(wunsch, bereiche, pool, domain, dienst, werte, haus: _Haus, erlaubt,
     raise SchaltFehler(f"{wunsch[:1].upper() + wunsch[1:]} finde ich nicht" + (f" im Bereich {' und '.join(bereiche)}." if bereiche else "."))
 
 
-def _ausnahme(wunsch: str, ids: set[str], haus: _Haus, satz: str, auswahl: Auswahl | None) -> set[str]:
+def _ausnahme(wunsch: str, ids: set[str], haus: _Haus, auswahl: Auswahl | None) -> set[str]:
     """Was verschont bleibt. Lieber zu viel verschonen; ist gar nicht klar, was gemeint ist, wird nichts geschaltet."""
     raum = set().union(*haus.raeume(wunsch, weit=True)) if haus.w(wunsch) else set()
     genauer_raum = {e for e, r in haus.raum.items() if r and r == haus.raumname(haus.w(wunsch))}
@@ -1046,14 +1045,14 @@ def zustand(satz: str, geraete: list[dict]) -> dict | None:
             staende.setdefault(name, []).append(haus.alle[e]["name"].strip())
     if not set(staende) - {"nicht erreichbar"}:
         return None
-    if len(weg := staende.pop("nicht erreichbar", [])) > 0:
+    if weg := staende.pop("nicht erreichbar", []):
         staende["nicht erreichbar"] = weg if len(weg) <= 3 else [f"{len(weg)} Geräte"]
     staende = {z: staende[z] for z in ("an", "offen", "aus", "zu", "nicht erreichbar") if z in staende}
     gesamt = next(iter(staende))      # eine Lampe an heißt: Es ist Licht an
     return {"typ": "query_answer", "zustand": gesamt, "geraete": staende}
 
 
-def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt, satz: str) -> dict:
+def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt) -> dict:
     """„Stell die Farben im Bad auf Entspannung“: Die KI hielt „entspannt“ für eine Farbe, gemeint ist die Szene „Badezimmer
     Entspannen“ (24.12.2026). Oder sie nannte es ein Gerät und wählte dann irgendeine Lampe. Nur für unbekannte Farben und
     Geräte, und nur, wenn es dort eine Szene mit diesem Namen gibt."""
@@ -1096,7 +1095,7 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
     satz = haus.trennen(satz)
     aktionen = [{k: [haus.trennen(x) if isinstance(x, str) else x for x in v] if k in ("geraete", "ausser") and isinstance(v, list)
                  else v for k, v in a.items()} if isinstance(a, dict) else a for a in aktionen]
-    aktionen = [_szene_statt_farbe(a, haus, erlaubt, satz) if isinstance(a, dict) else a for a in aktionen]
+    aktionen = [_szene_statt_farbe(a, haus, erlaubt) if isinstance(a, dict) else a for a in aktionen]
     if satz and all(isinstance(a, dict) for a in aktionen):
         _namen_pruefen(satz, aktionen, haus)
     fertig = [_aktion_lesen(a, haus, erlaubt, satz, auswahl) for a in aktionen]
@@ -1128,8 +1127,9 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
     schritte = [Schritt(d, dienst, haus.knapp(ids), dict(w), sorted(haus.einzeln(haus.knapp(ids)))) for (d, dienst, w), ids in zusammen.items()]
     gegen: dict[str, tuple] = {}
     for s in schritte:
+        was = (s.dienst, tuple(s.werte.items()))
         for e in haus.einzeln(s.ids):
-            if gegen.setdefault(e, (s.dienst, tuple(s.werte.items()))) != (s.dienst, tuple(s.werte.items())):
+            if gegen.setdefault(e, was) != was:
                 raise SchaltFehler(f"{haus.alle[e]['name'].strip()} soll zwei verschiedene Dinge gleichzeitig tun.", endgueltig=False)
 
     betroffen = sorted(e for e in haus.einzeln(e for s in schritte for e in s.ids) if not _weg(haus.alle[e])) \

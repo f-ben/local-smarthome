@@ -1,6 +1,7 @@
 """HTTP-Server des Webinterfaces (nur Standardbibliothek, damit auf dem Pi nichts dazu muss)."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import json
@@ -14,12 +15,13 @@ import threading
 import time
 import urllib.request
 from http.client import HTTPException
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, urlparse
 
-from ..config import BASIS, yaml_laden
+from ..anhaenge import MAX_ANHAENGE, MAX_KOERPER_BYTES as MAX_ANHANG_KOERPER
+from ..config import BASIS, STANDARD, laden, yaml_laden
 from ..protokoll import unterschiede
 from ..radio import Senderliste
 from ..videos import EINBETT_HOSTS
@@ -39,7 +41,6 @@ AUSWEICHPORT = 8080           # wenn Port 80 nicht geht, siehe server_oeffnen
 ENV_BEKANNT = ["ANTHROPIC_API_KEY", "LOKAL_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "HA_TOKEN", "HF_TOKEN", "GRADIUM_API_KEY", "ELEVENLABS_API_KEY",
                "STT_API_KEY", "TTS_API_KEY"]
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
-from ..anhaenge import MAX_ANHAENGE, MAX_KOERPER_BYTES as MAX_ANHANG_KOERPER  # noqa: E402
 MAX_AUDIO = 2_000_000          # Spracheingabe „Remote“ der App (WAV), wie in steuerung.MAX_AUDIO_BYTES
 GEHEIM = {"passwort", "wert", "token", "code"}   # landen nie im Log
 
@@ -271,8 +272,6 @@ class App:
 
     def schnellzugriff(self) -> dict:
         """Kacheln für den Reiter „Schnellzugriff“: die aktuellen, ob sie aus config.yaml kommen, die Standardliste."""
-        from ..config import STANDARD
-
         try:
             eigen = schnellzugriff.eigene_liste(yaml_laden(self.config_lesen()["text"], "config.yaml"))
         except Exception:  # noqa: BLE001
@@ -283,10 +282,6 @@ class App:
     def schnellzugriff_speichern(self, d: dict) -> dict:
         """Kacheln in config.yaml schreiben (nur der Block app.befehle) und sofort übernehmen – die App holt sie
         beim nächsten Aktualisieren, ein Neustart ist nicht nötig. standard=True: Block entfernen."""
-        import copy
-
-        from ..config import STANDARD
-
         if d.get("standard"):
             liste = None
         else:
@@ -315,16 +310,15 @@ class App:
 
     # ------------------------------------------------------------ Musik
 
-    def musik_einstellungen(self, mit_status: bool = True) -> dict:
+    def musik_einstellungen(self) -> dict:
         """Für den Reiter „Musik“: was eingetragen ist, ob eingerichtet, ob eingehängt, die Sammlung."""
         m = self.cfg.get("musik") or {}
         e = {"freigabe": str(m.get("freigabe") or ""), "benutzer": str(m.get("benutzer") or ""),
              "smb_optionen": str(m.get("smb_optionen") or ""), "ordner": str(m.get("ordner") or "/mnt/local_smarthome_musik"),
              "beim_sprechen": str(m.get("beim_sprechen") or "pausieren"),
              **self.musikquelle.eingerichtet()}
-        if mit_status:
-            e["einhaengen"] = self.musikquelle.status() if e["freigabe"] else {"ok": False, "text": ""}
-            code, e["musik"] = self.steuerung_anfrage("/musik", timeout=5)
+        e["einhaengen"] = self.musikquelle.status() if e["freigabe"] else {"ok": False, "text": ""}
+        _, e["musik"] = self.steuerung_anfrage("/musik", timeout=5)
         return e
 
     def musik_verbinden(self, d: dict) -> dict:
@@ -345,7 +339,7 @@ class App:
         if "fehler" in gespeichert:
             return {"fehler": f"Eingehängt, aber config.yaml nicht gespeichert: {gespeichert['fehler']}"}
         self.cfg.setdefault("musik", {}).update(freigabe=freigabe, benutzer=benutzer, smb_optionen=optionen)
-        code, einlesen = self.steuerung_anfrage("/musik", {"einlesen": True}, timeout=10)
+        code, _ = self.steuerung_anfrage("/musik", {"einlesen": True}, timeout=10)
         hinweis = "Verbunden. Die Sammlung wird jetzt eingelesen – das dauert beim ersten Mal ein paar Minuten."
         if code != 200:
             hinweis = "Verbunden. Der Assistent läuft gerade nicht – er liest die Sammlung nach dem Start ein."
@@ -394,8 +388,6 @@ class App:
             f.write(text)
             tmp = Path(f.name)
         try:
-            from ..config import laden
-
             laden(tmp)
         except Exception as e:  # noqa: BLE001
             tmp.unlink(missing_ok=True)
@@ -439,7 +431,7 @@ class App:
 
     def systemprompt_vorlage(self) -> dict:
         """Eingebaute und eigene Vorlage (eigener Prozess: das Gehirn lädt anthropic und httpx)."""
-        rc, aus = self.run([sys.executable, "-m", "assistent", "--systemprompt-vorlage"], 60)
+        _, aus = self.run([sys.executable, "-m", "assistent", "--systemprompt-vorlage"], 60)
         for zeile in reversed(aus.splitlines()):
             if zeile.startswith("{"):
                 try:
@@ -1037,9 +1029,9 @@ def handler_fuer(app: App):
                 elif aktion == "trennen":
                     e = app.musik_trennen()
                 elif aktion == "einlesen":
-                    code, e = app.steuerung_anfrage("/musik", {"einlesen": True}, timeout=10)
+                    _, e = app.steuerung_anfrage("/musik", {"einlesen": True}, timeout=10)
                 else:   # Probe aus dem Webinterface: wie in der App
-                    code, e = app.steuerung_anfrage("/musik", musik_befehl(d), timeout=15)
+                    _, e = app.steuerung_anfrage("/musik", musik_befehl(d), timeout=15)
                 return self._json(400 if "fehler" in e else 200, e)
             if p == "/api/geraete":
                 if not app.geraete.entfernen(str(d.get("entfernen", ""))):

@@ -19,7 +19,7 @@ from assistent.gehirn import Gehirn, GehirnLokal, gehirn_erstellen  # noqa: E402
 from assistent.werkzeuge import Werkzeuge  # noqa: E402
 from test_app_api import anfrage, koppeln, pi  # noqa: E402,F401
 from test_lokal import Attrappe, _text  # noqa: E402
-from test_steuerung import FakeGehirn, _assistent, _ereignisse  # noqa: E402
+from test_steuerung import _assistent, _ereignisse  # noqa: E402
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 

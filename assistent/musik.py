@@ -660,7 +660,7 @@ class Musik:
             self._zufall.shuffle(rest)
             neu = self.liste[:pos + 1] + rest
             # nur die kommenden Titel neu ordnen: den laufenden nicht unterbrechen
-            for i in range(pos + 1, len(neu)):
+            for _ in range(pos + 1, len(neu)):
                 self.mpv.befehl("playlist-remove", pos + 1)
             for e in rest:
                 self.mpv.befehl("loadfile", str(self.ordner / e["pfad"]), "append")

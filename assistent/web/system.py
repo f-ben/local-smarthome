@@ -89,10 +89,10 @@ class System:
 
     # ------------------------------------------------------------ Dienste
 
-    def dienst(self, aktion: str, dienst: str = DIENST) -> tuple[int, str]:
-        if aktion not in ("start", "stop", "restart") or dienst not in (DIENST, "local-smarthome-web"):
+    def dienst(self, aktion: str) -> tuple[int, str]:
+        if aktion not in ("start", "stop", "restart"):
             return 1, "nicht erlaubt"
-        return self.sudo("/usr/bin/systemctl", aktion, dienst)
+        return self.sudo("/usr/bin/systemctl", aktion, DIENST)
 
     def neustarten(self) -> tuple[int, str]:
         return self.sudo("/usr/bin/systemctl", "reboot")

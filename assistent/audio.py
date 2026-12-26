@@ -127,7 +127,7 @@ class Lautsprecher:
         with self._lock:
             return self._offen_sprache > 0
 
-    def _erledigt(self, sprache: bool = True):
+    def _erledigt(self, sprache: bool):
         with self._lock:
             self._offen = max(0, self._offen - 1)
             self._offen_sprache = max(0, self._offen_sprache - int(sprache))
@@ -231,10 +231,6 @@ def ton_verstanden(rate: int) -> np.ndarray:
 def ton_bestaetigung(rate: int) -> np.ndarray:
     """"Erledigt" nach einer Smart-Home-Aktion, statt eines gesprochenen Satzes."""
     return np.concatenate([_ton(rate, 1047, 0.07, 0.3), _stille(rate, 0.03), _ton(rate, 1568, 0.11, 0.3)])
-
-
-def ton_fehler(rate: int) -> np.ndarray:
-    return np.concatenate([_ton(rate, 330, 0.15), _stille(rate, 0.05), _ton(rate, 262, 0.25)])
 
 
 def ton_alarm(rate: int, wiederholungen: int = 3) -> np.ndarray:

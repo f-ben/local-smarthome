@@ -605,7 +605,7 @@ class Werkzeuge:
             except ValueError:
                 return f"Uhrzeit '{uhrzeit}' nicht verstanden, bitte als HH:MM."
             if ziel <= jetzt:
-                ziel = ziel + _EIN_TAG
+                ziel += timedelta(days=1)
             sekunden = (ziel - jetzt).total_seconds()
         if sekunden is None or not 0 < float(sekunden) <= MAX_PLAN_S:
             return "Ungültige Zeit – gib 'sekunden' (bis 7 Tage) oder 'uhrzeit' an."
@@ -1738,9 +1738,6 @@ class Werkzeuge:
         return " ".join(zeilen)
 
 
-_EIN_TAG = timedelta(days=1)
-
-
 def _zeitraum(wert) -> str | None:
     """Kleine Modelle schreiben "wöchentlich", "week" oder "7 Tage" statt "woche". Unbekanntes heißt: ohne Zeitraum."""
     w = str(wert or "").strip().lower()
@@ -1756,7 +1753,7 @@ def _zeitraum(wert) -> str | None:
 def _fehlgeschlagen(ergebnis: str) -> bool:
     """Erkennt Fehler in Werkzeug-Ergebnissen (Text oder JSON der smarthome-Werkzeuge)."""
     text = ergebnis.strip()
-    if text.startswith(("Fehler", "Unbekanntes Werkzeug", "Domain '")):
+    if text.startswith(("Fehler", "Unbekanntes Werkzeug")):
         return True
     try:
         d = json.loads(text)
@@ -1908,7 +1905,7 @@ def werkzeug_uebersicht(cfg: dict) -> dict:
     alle.append(dict(VIDEO_WERKZEUG, _hinweis="nur in Handy-App und Web-Chat; Suche nach Videos braucht "
                                                "websuche.anbieter, Adressen aus Suchtreffern gehen immer"))
     aktiv_namen.add("video_zeigen")
-    if bool(w.web_anbieter):
+    if w.web_anbieter:
         aktiv_namen.add("bild_suchen")
     alle.append({"name": "web_search", "_hinweis": "läuft bei Anthropic, nicht auf dem Pi",
                  "description": "Websuche von Anthropic: Claude sucht selbst im Internet.", "input_schema": {}})

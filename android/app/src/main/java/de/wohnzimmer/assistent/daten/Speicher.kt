@@ -232,8 +232,6 @@ class Speicher(private val context: Context) {
     }
 
     /** Letzte bekannte Liste vom Pi – für den Offline-Modus. */
-    suspend fun einkaufCache(): List<String>? = cacheLesen(context.einstellungen.data.first())
-
     private fun cacheLesen(p: Preferences): List<String>? = p[K.EINKAUF_CACHE]?.let {
         try {
             Api.json.decodeFromString(EinkaufListe.serializer(), it).artikel

@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+MAX_SCHRITTE = 8           # so oft darf das Modell je Frage antworten oder Werkzeuge aufrufen
+
 
 class ServerFehler(RuntimeError):
     """Der KI-Server meldet einen Fehler mitten im Datenstrom (Status 200, dann `data: {"error": …}`)."""
@@ -982,7 +984,7 @@ class Gehirn(GehirnBasis):
             gesamt = []
             mit_bild: list[tuple[dict, str]] = []   # Ergebnisse, an denen ein Bild hängt: im Verlauf bleibt nur der Text
 
-            for schritt in range(8):
+            for _ in range(MAX_SCHRITTE):
                 if abbruch.is_set():
                     return "".join(gesamt)
                 t = time.monotonic()
@@ -2181,9 +2183,9 @@ class GehirnLokal(GehirnBasis):
     NAME = "Eigener Server"
     SCHLUESSEL_PFLICHT = False      # ein eigener Server verlangt nicht unbedingt einen Schlüssel
     WERKZEUGE_PRUEFEN = True        # bei werkzeuge: auto nachsehen, ob der Server die Werkzeugliste überhaupt nutzt
-    # Zweiter Versuch nach einer leeren Antwort (Denkmodell hat alle Tokens verdacht): Denkphase aus
     # Was "denken" an den Server schickt – beide Wege, weil jedes Modell auf einen anderen hört: Nemotron auf
-    # reasoning_effort, Qwen3.5 nur auf enable_thinking (in der Modellvorlage), Qwen 3/SmolLM3 auch auf /no_think
+    # reasoning_effort, Qwen3.5 nur auf enable_thinking (in der Modellvorlage), Qwen 3/SmolLM3 auch auf /no_think.
+    # OHNE_DENKEN gilt auch beim zweiten Versuch nach einer leeren Antwort (Denkmodell hat alle Tokens verdacht)
     OHNE_DENKEN: dict = {"chat_template_kwargs": {"enable_thinking": False}, "reasoning_effort": "none"}
     MIT_DENKEN: dict = {"chat_template_kwargs": {"enable_thinking": True}}
 
@@ -2212,7 +2214,6 @@ class GehirnLokal(GehirnBasis):
         self._denken_aus = False         # nach einer leeren Antwort: Denkphase dauerhaft aus (siehe fragen)
         self._denk_felder = True         # False, wenn der Server die Felder für die Denkphase ablehnt
         self._jetzt_denken = False       # denken: websuche – diese Anfrage mit Denkphase (siehe fragen)
-        self._frage_jetzt = ""           # Kompaktmodus: danach richtet sich die Werkzeugauswahl
 
     def _tools(self) -> list[dict]:
         return [{"type": "function",
@@ -2633,7 +2634,7 @@ class GehirnLokal(GehirnBasis):
             if direkt is None:
                 direkt, kandidaten = [], []
                 offen = [w for w in offen if "smarthome_schalten" not in w]
-            for schritt in range(8):
+            for schritt in range(MAX_SCHRITTE):
                 if abbruch.is_set():
                     return "".join(gesamt)
                 fehlt = [w for w in offen if not aufgerufen.intersection(w)]

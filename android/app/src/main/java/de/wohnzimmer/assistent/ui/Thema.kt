@@ -6,18 +6,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-/** Farben wie im Mockup (docs/android/mockup.png): Tannengrün, Bernstein, warmes Papier. */
+/** Einzelne Farben, die nicht aus dem Farbschema unten kommen. */
 object Farben {
-    val Gruen = Color(0xFF2F5D56)
-    val GruenHell = Color(0xFFDCE9E5)
-    val Bernstein = Color(0xFFE0953A)
     val BernsteinHell = Color(0xFFFBE9D2)
-    val Papier = Color(0xFFFBF8F3)
-    val Papier2 = Color(0xFFF1EBE1)
-    val Linie = Color(0xFFE3DCCF)
-    val Tinte = Color(0xFF1C2725)
-    val Tinte2 = Color(0xFF56625F)
-    val Tinte3 = Color(0xFF8A938F)
     /** Gedecktes Rot für den Offline-Balken (nicht zu knallig). */
     val Offline = Color(0xFFB85C55)
 }

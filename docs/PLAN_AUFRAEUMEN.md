@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 ist umgesetzt**, die Schritte 2 bis 8 sind offen.
+Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 und 2 sind umgesetzt**, die Schritte 3 bis 8 sind offen.
 
 ## Kurzfassung
 
@@ -28,7 +28,7 @@ Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 ist umgesetzt**, di
 | Schritt | Inhalt | Risiko |
 |---|---|---|
 | 1 | ✓ Zwei Fehler beheben, mit Regressionstests | klein |
-| 2 | Toten Code entfernen (Python, App, Tests, Webseite) | sehr klein |
+| 2 | ✓ Toten Code entfernen (Python, App, Tests, Webseite) | sehr klein |
 | 3 | Gemeinsame Helfer in `assistent/hilfen.py`, Kopien ersetzen | klein |
 | 4 | Webinterface: `web/server.py`, `web/modelle.py`, `seite.html` | mittel |
 | 5 | Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
@@ -76,6 +76,12 @@ ersten lagen beide Modelle nachher etwas niedriger; bei Ornith hat sich das nich
   runter“). Der Unterschied liegt an der Grenze zum Zufall (p = 0,05).
 - **Im Alltag betrifft das keins der drei:** Mit `werkzeuge: auto` wählen alle den direkten Weg (`nativ`), nicht den Text.
 
+### Ergebnis von Schritt 2 (26.12.2026)
+
+Alle mit (2) markierten Änderungen sind umgesetzt, außer 7.25 (siehe dort). Außerdem heißt die Grenze aus 3.3 `MAX_SCHRITTE`,
+weil es in `config.yaml` schon `max_runden` mit anderer Bedeutung gibt. Tests: 1441 in Python und 133 in der App bestehen, einer
+wird wie bisher übersprungen.
+
 ---
 
 ## 2. Neue Datei für gemeinsame Helfer
@@ -99,7 +105,7 @@ ersten lagen beide Modelle nachher etwas niedriger; bei Ornith hat sich das nich
 |---|---|---|---|
 | 3.1 (6) | `name in ("timer_stellen", "timer_auflisten", "timer_loeschen")` in Zeile 369 und 2820 | `name in TIMER_WERKZEUGE` | Die Konstante gibt es schon in `timerliste.py`, sie wird aber nirgends benutzt. |
 | 3.2 (6) | `def notweg_name(auftrag): return {"smarthome_schalten": "smarthome_schalten", "websuche": "websuche", …}.get(auftrag[0], "")` | `NOTWEG = {"smarthome_schalten", "websuche", "bild_suchen", "video_zeigen"}`<br>`return auftrag[0] if auftrag[0] in NOTWEG else ""` | Das Wörterbuch bildet jeden Namen auf sich selbst ab. |
-| 3.3 (2) | `for schritt in range(8):` in `Gehirn.fragen` | `for _ in range(MAX_RUNDEN):` | `schritt` wird dort nie gelesen. Die `8` steht zweimal und bekommt einen Namen; in `GehirnLokal.fragen` bleibt `schritt`. |
+| 3.3 (2) | `for schritt in range(8):` in `Gehirn.fragen` | `for _ in range(MAX_SCHRITTE):` | `schritt` wird dort nie gelesen. Die `8` steht zweimal und bekommt einen Namen; in `GehirnLokal.fragen` bleibt `schritt`. |
 | 3.4 (6) | `getattr(self, "kompakt", lambda: False)()` in Zeile 688 und 740 | `self.kompakt()`, dazu in `GehirnBasis`: `def kompakt(self): return False` | Einfacher zu lesen, gleiches Ergebnis. |
 | 3.5 (3) | JSON lesen in `_rezept_beilegen`, `_videos_aus_websuche`, `_video_zur_seite`, `videos_im_verlauf`, `letzter_link`, `_treffer_aus`, `_letzter_link` | `d = json_dict(ausgabe)` | Siehe 2.4. |
 | 3.6 (6) | Zweimal `try: anzahl = int(eingabe.get("anzahl") or 3) except (TypeError, ValueError): anzahl = 3` | `anzahl = _ganzzahl(eingabe.get("anzahl"), 3)` | Bei Bildern ist der Ersatzwert 8. |
@@ -330,7 +336,7 @@ ersten lagen beide Modelle nachher etwas niedriger; bei Ornith hat sich das nich
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
 | 7.24 (2) | `let dienstLaeuft = true, configGeladen = null;` und `dienstLaeuft = an;` | `let configGeladen = null;` | Wird gesetzt, aber nie gelesen. |
-| 7.25 (2) | `id="karte-musik"` | ohne `id` | Weder Skript noch Gestaltung benutzen sie. |
+| 7.25 (2) | `id="karte-musik"` | bleibt | War ein Irrtum: `test_radio.py` braucht die Kennung, um die Reihenfolge im Reiter „Musik“ zu prüfen. |
 | 7.26 (4) | `serverAdresse()` und Zeile 1363: `….value.trim().replace(/\/+$/, "")` | `urlOhneStrich($("lokalurl").value)` | Die Funktion gibt es schon, sie muss nur weiter nach oben. |
 | 7.27 (4) | 13-mal `$("…").className = "meldung"` | `meldungWeg("…")` | Eine Funktion mit klarem Namen. |
 | 7.28 (4) | `ladePrompt` und `ladeKlein`: Vorlage, Sperre, Quelle und Platzhalter setzen | `vorlageZeigen(stand, "prompt", j)` für diese vier Zeilen | Nur der gleiche Teil. Die Hinweise zum Kompaktmodus sind verschieden und bleiben getrennt. |
@@ -450,8 +456,8 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 - **Teils gelesen, teils mit Prüfskript:** die Handy-App. `AppModell.kt` und `Api.kt` größtenteils, die übrigen Dateien nur
   an den gemeldeten Stellen. Dort können noch kleinere Kopien stecken.
 - **Nur mit Prüfskript:** HTML und CSS der Webseite, die Tests, die Gehäuse-Skripte.
-- **Gegenprobe:** Toter Python-Code wurde im ganzen Projekt gesucht, auch in Tests und Doku. Die App-Tests (Gradle) liefen
-  noch nicht; sie sind der erste Handgriff in Schritt 7.
+- **Gegenprobe:** Toter Python-Code wurde im ganzen Projekt gesucht, auch in Tests und Doku. Die 133 App-Tests (Gradle)
+  bestehen vor und nach Schritt 2.
 - **Dateien ohne Befund:** in `assistent/` `anhaenge.py`, `config.py`, `einrichten.py`, `ha_aliase.py`, `leds.py`,
   `nachpruefen.py`, `protokoll.py`, `rezept.py`, `waehrung.py`; in `assistent/web/` `aktualisieren.py`, `netz.py`, `qr.py`,
   `probe.py`, `regler.py`; dazu `install.sh`, `web_einrichten.sh`, `musik_einrichten.sh`, `musik_einhaengen.sh`,

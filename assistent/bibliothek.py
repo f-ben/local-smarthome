@@ -287,7 +287,7 @@ class Bibliothek:
         """
         zufall = zufall or random.Random()
         art = (art or "auto").lower()
-        if art == "alles" or (not normalisieren(suche) and art in ("auto", "alles")):
+        if art == "alles" or (art == "auto" and not normalisieren(suche)):
             with self._lock:
                 zeilen = self._db.execute("SELECT * FROM titel ORDER BY RANDOM() LIMIT ?", (max_titel,)).fetchall()
             return {"art": "alles", "name": "alles", "titel": [self._als_dict(r) for r in zeilen]}
@@ -303,7 +303,7 @@ class Bibliothek:
                 return self.suchen("", "alles", max_titel, mischen, zufall)
             if ohne and ohne != woerter:
                 q, woerter, zeilen = " ".join(ohne), ohne, self._treffer(ohne)
-        if not zeilen and art in ("auto",):
+        if not zeilen and art == "auto":
             liste = self._liste(suche, max_titel)
             if liste["titel"]:
                 return liste

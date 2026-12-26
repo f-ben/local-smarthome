@@ -9,7 +9,6 @@ from http.server import ThreadingHTTPServer
 
 import httpx
 import numpy as np
-import pytest
 
 from assistent import audio
 from assistent.config import STANDARD, _mischen

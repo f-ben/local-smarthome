@@ -31,6 +31,8 @@ def _woerter(text: str) -> set[str]:
 
 
 class Audioweg:
+    _letzter_connect = (1, "")      # Ergebnis des letzten Verbindungsversuchs zu einer Box, für _diagnose
+
     def __init__(self, cfg: dict, ausfuehren: Callable | None = None, schlafen: Callable = time.sleep):
         self.cfg = cfg
         self._run = ausfuehren or _ausfuehren
@@ -188,7 +190,7 @@ class Audioweg:
         _, info = self._bt("info", mac)
         def ja(feld):
             return re.search(rf"^\s*{feld}:\s*yes", info, re.MULTILINE) is not None
-        rc, aus = getattr(self, "_letzter_connect", (1, ""))
+        _, aus = self._letzter_connect
         aus = " ".join(aus.split())[-160:]
         if not ja("Paired"):
             return "Die Box ist nicht gekoppelt. Box in den Kopplungsmodus bringen und 'Neue Box suchen' nochmal versuchen."

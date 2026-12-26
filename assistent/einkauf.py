@@ -10,6 +10,7 @@ from typing import Callable
 
 log = logging.getLogger(__name__)
 
+
 def _norm(text: str) -> str:
     t = text.lower().strip()
     for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
@@ -17,6 +18,7 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", t)
 
 
+_LINK = re.compile(r"^([a-z][a-z0-9+.-]*://|www\.)", re.IGNORECASE)
 _KLAMMER = re.compile(r"\([^()]*\)")
 _MENGE = re.compile(r"^\s*[\d.,/½¼¾-]+\s*(g|kg|mg|ml|l|el|tl|stück|stk|packung(en)?|päckchen|pck|dosen?|flaschen?|"
                     r"becher|tassen?|bund|liter|gramm)?\.?\s+(?=\D)", re.IGNORECASE)
@@ -24,7 +26,7 @@ _MENGE = re.compile(r"^\s*[\d.,/½¼¾-]+\s*(g|kg|mg|ml|l|el|tl|stück|stk|packu
 
 def _kern(text: str) -> str:
     """Zum Vergleichen ohne Mengen: "Äpfel (säuerlich) (700 g)" und "2 Packungen Butter" → "aepfel", "butter"."""
-    if re.match(r"(?i)^([a-z][a-z0-9+.-]*://|www\.)", text.strip()):
+    if _LINK.match(text.strip()):
         return _norm(text)
     ohne = _MENGE.sub("", _KLAMMER.sub(" ", text))
     return " ".join(_norm(ohne).split()) or _norm(text)
@@ -32,7 +34,7 @@ def _kern(text: str) -> str:
 
 def _schoen(artikel: str) -> str:
     artikel = " ".join(artikel.split()).strip(" .,;")
-    if re.match(r"(?i)^([a-z][a-z0-9+.-]*://|www\.)", artikel):
+    if _LINK.match(artikel):
         return artikel   # Link: nicht „Https://…“ draus machen, sonst lässt er sich nicht mehr öffnen
     return artikel[:1].upper() + artikel[1:] if artikel else artikel
 

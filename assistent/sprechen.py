@@ -551,7 +551,7 @@ def tts_erstellen(cfg: dict):
 class Stimme:
     """Eigener Thread: nimmt Sätze an, synthetisiert sie und reicht sie an den Lautsprecher."""
 
-    def __init__(self, tts: Piper, lautsprecher, beim_sprechen: Callable[[], None] | None = None):
+    def __init__(self, tts, lautsprecher, beim_sprechen: Callable[[], None] | None = None):
         self.tts = tts
         self.lautsprecher = lautsprecher
         self.beim_sprechen = beim_sprechen

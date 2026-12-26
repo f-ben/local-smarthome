@@ -272,7 +272,7 @@ class CloudSTT:
         )
         antwort.raise_for_status()
         text = antwort.json().get("text", "")
-        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / 16000, text)
+        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / RATE_IN, text)
         return bereinigen(text)
 
 
@@ -293,7 +293,7 @@ class LokalesSTT:
             audio, language="de", beam_size=1, vad_filter=False, initial_prompt=self.prompt
         )
         text = " ".join(s.text for s in segmente)
-        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / 16000, text)
+        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / RATE_IN, text)
         return bereinigen(text)
 
 
@@ -314,7 +314,7 @@ class VoskSTT:
 
     def transkribieren(self, pcm: np.ndarray) -> str:
         t = time.monotonic()
-        erkenner = self._vosk.KaldiRecognizer(self.modell, 16000)
+        erkenner = self._vosk.KaldiRecognizer(self.modell, RATE_IN)
         teile = []
         roh = np.asarray(pcm, dtype="<i2")
         for i in range(0, len(roh), self.BLOCK):
@@ -323,7 +323,7 @@ class VoskSTT:
                 teile.append(json.loads(erkenner.Result()).get("text", ""))
         teile.append(json.loads(erkenner.FinalResult()).get("text", ""))
         text = " ".join(x for x in teile if x)
-        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / 16000, text)
+        log.info("STT %s: %.1fs für %.1fs Ton: %r", self.beschreibung, time.monotonic() - t, len(pcm) / RATE_IN, text)
         return bereinigen(text)
 
 

@@ -39,6 +39,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Iterator
+from urllib.parse import parse_qs, urlparse
+
+from .anhaenge import MAX_KOERPER_BYTES
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +52,6 @@ VERBINDUNG_WEG = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError,
 MAX_JSON_BYTES = 10_000
 MAX_AUDIO_BYTES = 2_000_000     # gut 60 s WAV mit 16 kHz/16 bit; die App nimmt höchstens 30 s auf
 MAX_FRAGE_ZEICHEN = 1000
-from .anhaenge import MAX_KOERPER_BYTES  # noqa: E402  (Größe der Frage mit Anhängen)
 MAX_ARTIKEL = 50
 # Lang genug für Links (Rezepte, Produkte): Wird beim Abhaken gekürzt, passt der Eintrag nicht mehr und bleibt stehen
 MAX_ARTIKEL_LAENGE = 2000
@@ -103,8 +105,6 @@ class StromCache:
     Ist der Wert alt, wird er im Hintergrund erneuert und solange der alte geliefert."""
 
     def __init__(self, lesen, zeit=None):
-        import time
-
         self.lesen, self.zeit = lesen, zeit or time.monotonic
         self.wert: float | None = None
         self.stand = -1e9
@@ -231,8 +231,6 @@ def sprechen_strom(a, text: str) -> Iterator[bytes]:
 
 def app_status(a, geraete: list[str] | None = None) -> dict:
     """Für die Statuskarte der App: billig genug, um alle paar Sekunden gefragt zu werden."""
-    import time
-
     z = zustand(a)
     lautsprecher = getattr(a, "lautsprecher", None)
     z["lautstaerke"] = int(lautsprecher.lautstaerke) if lautsprecher is not None else None
@@ -529,8 +527,6 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
             if self.path == "/zustand":
                 return self._antwort(200, zustand(assistent))
             if self.path.split("?")[0] == "/appstatus":
-                from urllib.parse import parse_qs, urlparse
-
                 q = parse_qs(urlparse(self.path).query)
                 geraete = [e for e in q.get("geraete", [""])[0].split(",") if e.strip()]
                 return self._antwort(200, app_status(assistent, geraete))
@@ -548,8 +544,6 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
                     log.warning("Einkaufsliste nicht lesbar: %s", e)
                     return self._antwort(502, {"fehler": "Einkaufsliste nicht erreichbar"})
             if self.path.split("?")[0] in ("/musik", "/musik/suche"):
-                from urllib.parse import parse_qs, urlparse
-
                 url = urlparse(self.path)
                 return self._antwort(*musik_lesen(assistent, url.path, parse_qs(url.query)))
             self._antwort(404, {"fehler": "unbekannt"})

@@ -713,24 +713,24 @@ def main():
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
-    for laut in ("httpx", "httpcore", "anthropic", "urllib3", "primp", "ddgs"):
-        logging.getLogger(laut).setLevel(logging.WARNING)
+    for gespraechig in ("httpx", "httpcore", "anthropic", "urllib3", "primp", "ddgs"):
+        logging.getLogger(gespraechig).setLevel(logging.WARNING)
 
     cfg = laden(args.config)
     from .sprechen import woerterbuch_setzen
 
     woerterbuch_setzen(cfg["tts"].get("aussprache"))
 
+    if args.werkzeuge or args.systemprompt_vorlage:
+        logging.getLogger().setLevel(logging.WARNING)   # das Webinterface liest stdout und stderr zusammen
     if args.werkzeuge:
         import json
 
         from .werkzeuge import werkzeug_uebersicht
 
-        logging.getLogger().setLevel(logging.WARNING)   # das Webinterface liest stdout und stderr zusammen
         print(json.dumps(werkzeug_uebersicht(cfg), ensure_ascii=False))
         return
     if args.systemprompt_vorlage:
-        logging.getLogger().setLevel(logging.WARNING)   # das Webinterface liest stdout und stderr zusammen
         systemprompt_vorlage_json(cfg)
         return
     if args.systemprompt or args.systemprompt_anlegen:

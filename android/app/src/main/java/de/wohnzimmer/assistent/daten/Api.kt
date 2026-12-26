@@ -72,7 +72,6 @@ data class KoppelAntwort(val token: String, val name: String = "Assistent")
 data class AssistentZustand(
     val zustand: String = "",
     val spricht: Boolean = false,
-    @SerialName("letzte_frage") val letzteFrage: String = "",
     @SerialName("letzte_antwort") val letzteAntwort: String = "",
     @SerialName("letzte_zeit") val letzteZeit: Double = 0.0,
     val lautstaerke: Int? = null,

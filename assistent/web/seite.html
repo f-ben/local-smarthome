@@ -789,7 +789,6 @@ async function ladeStatus() {
   const s = j.system || {};
   $("titel").textContent = j.name || "Assistent";
   const an = s.dienst === "active";
-  dienstLaeuft = an;
   $("dienststart").disabled = an; $("dienststopp").disabled = !an;
   $("dienstpunkt").className = "punkt " + (an ? "an" : "aus");
   $("diensttext").textContent = an ? "läuft" : "Dienst: " + (s.dienst || "?");
@@ -1100,7 +1099,7 @@ $("logpause").onclick = () => { logPause = !logPause; $("logpause").textContent 
 $("logneu").onclick = ladeLogs;
 
 /* ---------- config.yaml (System) ---------- */
-let dienstLaeuft = true, configGeladen = null;
+let configGeladen = null;
 async function ladeConfig() {
   const j = await api("/api/config");
   if (j.fehler) return meldung("configmeldung", j);
