@@ -1371,7 +1371,7 @@ You are provided with function signatures within <tools></tools> XML tags:
 
 For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
 <tool_call>
-{{"name": <function-name>, "arguments": <args-json-object>}}
+{"name": <function-name>, "arguments": <args-json-object>}
 </tool_call>
 Die Ergebnisse bekommst du danach als "Ergebnis von …". Schreibe nie selbst ein Ergebnis und behaupte nie, etwas erledigt zu haben, bevor das Ergebnis da ist."""
 
@@ -1507,7 +1507,7 @@ def video_suchbegriff(frage: str) -> str:
 
 _RUECKBEZUG = re.compile(r"\b(das|dieses|den|dem|die|diese)\s+(video|doku\w*|clip|film)\b|\bhier\s*rein\b|\bin den chat\b"
                          r"|\bhier\s+im\s+chat\b|\b(vorhin|eben|gerade)\b", re.IGNORECASE)
-_WORT = re.compile(r"[a-zäöüß0-9]{3,}", re.IGNORECASE)
+_WORT_VIDEO = re.compile(r"[a-zäöüß0-9]{3,}", re.IGNORECASE)      # ab drei Buchstaben: „ISS“
 
 
 def videos_im_verlauf(nachrichten: list[dict]) -> list[tuple[str, str]]:
@@ -1536,15 +1536,19 @@ def videos_im_verlauf(nachrichten: list[dict]) -> list[tuple[str, str]]:
     return gefunden
 
 
+# Sagt nichts über das gesuchte Video. Die kurzen Füllwörter stehen auch in vielen Titeln („Katzen und Hunde“)
+_KEIN_VIDEOTHEMA = {"video", "videos", "doku", "das", "dem", "den", "die", "der", "von", "vom", "zum", "und", "ein", "eine",
+                    "mit", "für", "auf", "hier", "rein", "mir", "mal", "noch", "zeig", "bitte", "chat", "kannst", "www", "com"}
+
+
 def video_aus_verlauf(frage: str, nachrichten: list[dict]) -> str:
     """„Poste das Video vom Airbus A350 hier rein“: die Video-Adresse aus dem Verlauf, deren Titel am besten zur Frage
     passt; sonst bei Rückbezug („das Video“, „hier rein“, „vorhin“) die neueste. Leer: nichts Passendes."""
     videos = videos_im_verlauf(nachrichten)
     if not videos:
         return ""
-    woerter = {w.lower() for w in _WORT.findall(frage)} - {"video", "videos", "doku", "das", "dem", "den", "die", "der",
-                                                          "von", "hier", "rein", "mir", "mal", "chat", "kannst"}
-    punkte = [len(woerter & {w.lower() for w in _WORT.findall(titel + " " + url)}) for url, titel in videos]
+    woerter = {w.lower() for w in _WORT_VIDEO.findall(frage)} - _KEIN_VIDEOTHEMA
+    punkte = [len(woerter & {w.lower() for w in _WORT_VIDEO.findall(titel + " " + url)}) for url, titel in videos]
     beste = max(range(len(videos)), key=lambda i: (punkte[i], -i))
     if punkte[beste] > 0:
         return videos[beste][0]
@@ -2542,7 +2546,7 @@ class GehirnLokal(GehirnBasis):
     def _system_nachricht(self, fest: str) -> dict:
         if self._werkzeuge_modus() == "text":
             liste = "\n".join(json.dumps(t["function"], ensure_ascii=False) for t in self._tools())
-            fest += WERKZEUGE_ALS_TEXT.replace("{liste}", liste).replace("{{", "{").replace("}}", "}")
+            fest += WERKZEUGE_ALS_TEXT.replace("{liste}", liste)
         return {"role": "system", "content": fest}
 
     def aufwaermen(self):

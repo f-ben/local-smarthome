@@ -471,6 +471,27 @@ def test_video_aus_dem_verlauf_passend_zum_titel():
     assert video_aus_verlauf("poste das Video hier rein", []) == ""
 
 
+def _videos(*titel):
+    treffer = {"treffer": [{"url": f"https://www.youtube.com/watch?v={z * 11}", "titel": t} for z, t in zip("abc", titel)]}
+    return [{"role": "tool", "tool_call_id": "c0", "content": json.dumps(treffer, ensure_ascii=False)}]
+
+
+def test_video_aus_dem_verlauf_kurze_woerter_zaehlen():
+    # Das Wortmuster war doppelt vergeben: Wörter mit drei Buchstaben fielen weg, und „ISS“ ergab das Katzenvideo (26.12.2026)
+    from assistent.gehirn import video_aus_verlauf
+
+    v = _videos("Katzen im Garten - YouTube", "Die ISS bei Nacht - YouTube")
+    assert video_aus_verlauf("Poste das Video von der ISS hier rein", v) == "https://www.youtube.com/watch?v=bbbbbbbbbbb"
+
+
+@pytest.mark.parametrize("frage", ["Zeig mir noch was und dann Musik", "Bitte ein Video zum Kuchen mit Obst für heute",
+                                   "Such www Seiten auf"])
+def test_video_aus_dem_verlauf_fuellwoerter_zaehlen_nicht(frage):
+    from assistent.gehirn import video_aus_verlauf
+
+    assert video_aus_verlauf(frage, _videos("Katzen und Hunde für ein Leben mit Tieren auf dem Weg zum Hof")) == ""
+
+
 @pytest.mark.parametrize("frage", [
     "nee kannst du mir eine Dokumentation raussuchen wie so ein fetter Airbus gebaut wird oder so",
     "ich kann das Video nicht sehen kannst du mir das hier in den Chat posten",

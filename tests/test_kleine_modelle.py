@@ -212,6 +212,16 @@ def test_textmodus_ganzer_ablauf(cfg):
     w.ausfuehren("timer_loeschen", {"name": "alle"})
 
 
+def test_textmodus_werkzeugliste_bleibt_gueltiges_json(cfg):
+    # „}}“ in den Beschreibungen wurde zu „}“ gekürzt: Von 27 Werkzeugen war im Prompt keins gültiges JSON (26.12.2026)
+    g, api, _, _ = _gehirn(cfg, [_text("Hallo.")], werkzeuge="text")
+    g.fragen("Hallo", lambda t: None)
+    prompt = api.anfragen[0]["messages"][0]["content"]
+    liste = prompt.split("<tools>\n")[-1].split("\n</tools>")[0].split("\n")
+    assert [json.loads(z) for z in liste] == [t["function"] for t in g._tools()] and len(liste) > 5
+    assert '\n{"name": <function-name>, "arguments": <args-json-object>}\n' in prompt      # Beispiel mit einfachen Klammern
+
+
 def test_gleiche_aufrufe_nur_einmal(cfg):
     # SmolLM3 schrieb denselben Aufruf 24-mal in eine Antwort
     aufruf = '<tool_call>{"name": "notiz_merken", "arguments": {"text": "Ben mag Tee"}}</tool_call>\n'
