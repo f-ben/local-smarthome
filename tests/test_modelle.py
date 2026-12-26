@@ -693,3 +693,124 @@ def test_aktives_gehirn(tmp_path):
     for wert, erwartet in (("lokal", "lokal"), ("openai", "openai"), ("claude", "claude"), ("quatsch", "claude")):
         m = Modelle(tmp_path, lambda w=wert: {"text": f"gehirn: {w}\n"}, lambda t: {}, lambda: (0, ""))
         assert m.aktives_gehirn() == erwartet
+
+
+# ---------------------------------------------------------------- Stimmen testen: alle Motoren, alle Meldungen
+
+SPRACHSERVER_URL = "http://sprachserver:8191/v1"
+# Kennung der Stimme, Text beim Start, Hinweis ohne Übernehmen, Anfang der Meldung bei einem Absturz,
+# was danach unter tts: in der config.yaml steht
+MOTOREN = {
+    "phonon": ("phonon:Nele", "Lade und teste Phonon (beim ersten Mal ca. 75 MB) …", "Phonon läuft.",
+               "Phonon-Test fehlgeschlagen: ", {"engine": "phonon", "phonon_stimme": "Nele"}),
+    "server": ("server:Nele", "Teste den Sprachserver …", "Der Sprachserver antwortet.",
+               "Test des Sprachservers fehlgeschlagen: ",
+               {"engine": "server", "phonon_stimme": "Nele", "server_url": SPRACHSERVER_URL}),
+    "gradium": ("gradium:abc123XYZ", "Teste Gradium …", "Gradium antwortet.", "Gradium-Test fehlgeschlagen: ",
+                {"engine": "gradium", "gradium_stimme": "abc123XYZ"}),
+    "elevenlabs": ("elevenlabs:abcDEF1234567890wxyz", "Teste ElevenLabs …", "ElevenLabs antwortet.",
+                   "ElevenLabs-Test fehlgeschlagen: ",
+                   {"engine": "elevenlabs", "elevenlabs_stimme": "abcDEF1234567890wxyz"}),
+}
+
+
+def _mit_lauf(tmp_path, motor, lauf):
+    """Modelle mit einem nachgebauten Testlauf für diesen Motor; lauf(text) → (wav, fehler)."""
+    m, neustarts = _modelle(tmp_path, text="tts:\n  tempo: 0.95   # ruhig\n")
+    if motor == "phonon":
+        m._phonon_lauf = lambda stimme, text: (*lauf(text), None)
+    elif motor == "server":
+        m._server_anfrage = lambda url, stimme, text: lauf(text)
+    else:
+        setattr(m, f"_{motor}_lauf", lambda stimme, text: lauf(text))
+    return m, neustarts
+
+
+@pytest.mark.parametrize("motor", MOTOREN)
+def test_stimmentest_uebernehmen_nur_testen_und_absturz(tmp_path, motor):
+    wid, start, hinweis, absturz, erwartet = MOTOREN[motor]
+    texte = []
+    m, neustarts = _mit_lauf(tmp_path, motor, lambda text: texte.append(text) or (b"RIFF", ""))
+    datei = tmp_path / "config.yaml"
+    vorher = datei.read_text(encoding="utf-8")
+
+    assert m.laden_starten("stimme", wid, anwenden=False, url=SPRACHSERVER_URL + "/") == {"ok": True}
+    f = _warten(m)
+    assert f == {"art": "stimme", "id": wid, "geladen": 0, "gesamt": 0, "fertig": True, "datei": "", "text": start,
+                 "hinweis": hinweis}
+    assert datei.read_text(encoding="utf-8") == vorher and not neustarts
+
+    m.laden_starten("stimme", wid, anwenden=True, url=SPRACHSERVER_URL + "/")
+    assert "fehler" not in _warten(m) and neustarts == [1]
+    tts = laden(datei)["tts"]
+    assert {k: tts[k] for k in erwartet} == erwartet
+    assert "tempo: 0.95   # ruhig" in datei.read_text(encoding="utf-8")
+    # Cloud-Dienste kosten je Zeichen, darum testen sie mit dem kurzen Satz
+    kurz = "Hallo, so klinge ich."
+    assert texte == [kurz + (" Was kann ich für dich tun?" if motor == "phonon" else "")] * 2
+
+    def kaputt(text):
+        raise RuntimeError("Bumm")
+
+    m, neustarts = _mit_lauf(tmp_path, motor, kaputt)
+    m.laden_starten("stimme", wid, anwenden=True, url=SPRACHSERVER_URL)
+    assert _warten(m)["fehler"] == absturz + "Bumm" and not neustarts
+
+
+@pytest.mark.parametrize("motor", MOTOREN)
+def test_stimmentest_scheitert_dann_bleibt_alles(tmp_path, motor):
+    m, neustarts = _mit_lauf(tmp_path, motor, lambda text: (None, "geht nicht"))
+    vorher = (tmp_path / "config.yaml").read_text(encoding="utf-8")
+    m.laden_starten("stimme", MOTOREN[motor][0], anwenden=True, url=SPRACHSERVER_URL)
+    f = _warten(m)
+    assert f["fehler"] == "geht nicht" and "hinweis" not in f
+    assert not neustarts and (tmp_path / "config.yaml").read_text(encoding="utf-8") == vorher
+
+
+@pytest.mark.parametrize("motor", [*MOTOREN, "piper", "wakeword", "vosk"])
+def test_nur_ein_vorgang_zur_zeit(tmp_path, motor):
+    m, _ = _modelle(tmp_path)
+    m.auftrag = laeuft = {"art": "stimme", "id": "andere", "fertig": False}
+
+    def starten():
+        if motor == "vosk":
+            return m._vosk_starten()
+        if motor == "wakeword":
+            (tmp_path / "oww").mkdir(exist_ok=True)
+            return m.laden_starten("wakeword", "alexa")
+        wid = "de_DE-thorsten-medium" if motor == "piper" else MOTOREN[motor][0]
+        return m.laden_starten("stimme", wid, url=SPRACHSERVER_URL)
+
+    assert starten() == {"fehler": "Es läuft schon ein Download."}
+    assert m.auftrag is laeuft                              # der laufende Vorgang bleibt unberührt
+
+
+@pytest.mark.parametrize("name, wid, schluessel, kopfzeile", [
+    ("Gradium", "gradium:abc123XYZ", "GRADIUM_API_KEY", "X-api-key"),
+    ("ElevenLabs", "elevenlabs:abcDEF1234567890wxyz", "ELEVENLABS_API_KEY", "Xi-api-key")])
+def test_cloud_stimmen_meldungen(tmp_path, monkeypatch, name, wid, schluessel, kopfzeile):
+    monkeypatch.delenv(schluessel, raising=False)
+    anfragen, antwort = [], [None]
+
+    def netz(req, timeout=0):
+        anfragen.append(req)
+        if isinstance(antwort[0], Exception):
+            raise antwort[0]
+        return Antwort(antwort[0])
+
+    m, _ = _modelle(tmp_path, netz)
+    assert m.probe(wid, "Hallo") == (None, f"Für {name} fehlt der {schluessel} – bitte bei den Schlüsseln eintragen.")
+    assert not anfragen
+    m._env = lambda: {schluessel: "geheim"}
+    antwort[0] = b"RIFFton"
+    assert m.probe(wid, "") == (b"RIFFton", "")
+    req = anfragen[-1]
+    assert req.get_method() == "POST" and req.get_header(kopfzeile) == "geheim"
+    assert req.get_header("Content-type") == "application/json" and req.get_header("User-agent") == "local-smarthome"
+    assert json.loads(req.data)["text"] == "Hallo, so klinge ich. Was kann ich für dich tun?"
+    antwort[0] = b"<html>"
+    assert m.probe(wid, "x") == (None, f"{name} hat keinen Ton geliefert.")
+    antwort[0] = urllib.error.HTTPError("http://x", 402, "", {}, io.BytesIO(b"leer" * 100))
+    assert m.probe(wid, "x") == (None, f"{name} lehnt ab (402): " + "leer" * 50)
+    antwort[0] = urllib.error.URLError("kein Netz")
+    assert m.probe(wid, "x") == (None, f"{name} ist nicht erreichbar (<urlopen error kein Netz>).")

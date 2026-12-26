@@ -25,12 +25,16 @@ from pathlib import Path
 from typing import Callable
 
 from ..config import PHONON_DATEIEN, PHONON_ORDNER, VOSK_ORDNER, VOSK_URL, phonon_modell
+from .yaml_text import abschnitt as abschnitt_finden, einrueckung
 
 log = logging.getLogger(__name__)
 
 HF = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 OWW = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/"
 KATALOG_GUELTIG_S = 24 * 3600
+KENNUNG = {"User-Agent": "local-smarthome"}
+KURZER_SATZ = "Hallo, so klinge ich."       # Test vor dem Umstellen; Cloud-Dienste kosten je Zeichen
+PROBESATZ = KURZER_SATZ + " Was kann ich für dich tun?"
 
 # Fertige Wake Words von openWakeWord (englisch gesprochen, funktionieren aber auch mit deutschem Akzent)
 WAKEWORDS = {
@@ -126,7 +130,7 @@ def _herunterladen(url: str, ziel: Path, fortschritt: Callable[[int, int], None]
                    oeffnen=urllib.request.urlopen):
     """Lädt url nach ziel (erst als .part, dann umbenannt). fortschritt(geladen, gesamt) nach jedem Block."""
     teil = ziel.with_name(ziel.name + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "local-smarthome"})
+    req = urllib.request.Request(url, headers=KENNUNG)
     with oeffnen(req, timeout=30) as r, open(teil, "wb") as f:
         gesamt = int(r.headers.get("Content-Length") or 0)
         geladen = 0
@@ -149,13 +153,12 @@ def yaml_wert_setzen(text: str, abschnitt: str, schluessel: str, wert) -> str:
     """Setzt abschnitt.schluessel in config.yaml-Text, ohne Kommentare und Reihenfolge anzufassen."""
     w = json.dumps(wert, ensure_ascii=False) if isinstance(wert, str) else repr(wert)
     zeilen = text.splitlines(keepends=True)
-    kopf = next((i for i, z in enumerate(zeilen) if re.match(rf"^{re.escape(abschnitt)}:\s*(#.*)?$", z)), None)
-    if kopf is None:
+    stelle = abschnitt_finden(zeilen, abschnitt)
+    if stelle is None:
         if text and not text.endswith("\n"):
             text += "\n"
         return text + f"\n{abschnitt}:\n  {schluessel}: {w}\n"
-    ende = next((i for i in range(kopf + 1, len(zeilen)) if zeilen[i].strip() and not zeilen[i][0].isspace()
-                 and not zeilen[i].lstrip().startswith("#")), len(zeilen))
+    kopf, ende = stelle
     muster = re.compile(rf"^(\s+){re.escape(schluessel)}:[ \t]*(?:\"[^\"]*\"|'[^']*'|[^#\r\n]*?)([ \t]*#[^\r\n]*)?(\r?\n)?$")
     for i in range(kopf + 1, ende):
         m = muster.match(zeilen[i])
@@ -165,9 +168,7 @@ def yaml_wert_setzen(text: str, abschnitt: str, schluessel: str, wert) -> str:
                 kommentar = " " + kommentar
             zeilen[i] = f"{m.group(1)}{schluessel}: {w}{kommentar}{m.group(3) or ''}"
             return "".join(zeilen)
-    einrueckung = next((re.match(r"^(\s+)", zeilen[i]).group(1) for i in range(kopf + 1, ende)
-                        if zeilen[i].strip() and not zeilen[i].lstrip().startswith("#")), "  ")
-    zeilen.insert(kopf + 1, f"{einrueckung}{schluessel}: {w}\n")
+    zeilen.insert(kopf + 1, f"{einrueckung(zeilen, kopf, ende)}{schluessel}: {w}\n")
     return "".join(zeilen)
 
 
@@ -269,7 +270,7 @@ class Modelle:
         except (OSError, ValueError):
             pass
         try:
-            req = urllib.request.Request(HF + "voices.json", headers={"User-Agent": "local-smarthome"})
+            req = urllib.request.Request(HF + "voices.json", headers=KENNUNG)
             with self._oeffnen(req, timeout=15) as r:
                 daten = json.loads(r.read())
             cache.parent.mkdir(parents=True, exist_ok=True)
@@ -345,14 +346,58 @@ class Modelle:
             dateien = [(OWW + n, self.ww_ordner / n) for n in namen]
         else:
             return {"fehler": "unbekannte Art"}
+        return self._auftrag_starten(art, wid, self._laden, art, wid, dateien, anwenden, schwelle)
+
+    def _auftrag_starten(self, art: str, wid: str, ziel: Callable, *argumente, text: str = "") -> dict:
+        """ziel(*argumente) in einem eigenen Thread, höchstens einer zur Zeit. text: steht statt des Fortschritts da."""
         with self._lock:
             if self.auftrag and not self.auftrag.get("fertig"):
                 return {"fehler": "Es läuft schon ein Download."}
-            self.auftrag = {"art": art, "id": wid, "geladen": 0, "gesamt": 0, "fertig": False, "datei": ""}
+            self.auftrag = {"art": art, "id": wid, "geladen": 0, "gesamt": 0, "fertig": False, "datei": "",
+                            **({"text": text} if text else {})}
         self._abbrechen.clear()
-        threading.Thread(target=self._laden, args=(art, wid, dateien, anwenden, schwelle), daemon=True,
-                         name="modell-download").start()
+        threading.Thread(target=ziel, args=argumente, daemon=True, name=f"auftrag-{art}").start()
         return {"ok": True}
+
+    # ------------------------------------------------------------ Stimmen testen, dann umstellen
+
+    def _testen(self, name: str, hinweis: str, lauf: Callable, uebernehmen: Callable, anwenden: bool):
+        """Erst testen, dann umstellen. lauf() → (wav, fehler, …), was danach kommt, geht an uebernehmen.
+        hinweis: Meldung, wenn nur getestet wird."""
+        try:
+            wav, fehler, *weiteres = lauf()
+            if wav is None:
+                ergebnis = {"fehler": fehler}
+            elif anwenden:
+                ergebnis = uebernehmen(*weiteres)
+            else:
+                ergebnis = {"hinweis": hinweis}
+        except Exception as e:  # noqa: BLE001
+            log.warning("%s fehlgeschlagen", name, exc_info=True)
+            ergebnis = {"fehler": f"{name} fehlgeschlagen: {e}"}
+        with self._lock:
+            self.auftrag.update(fertig=True, **ergebnis)
+
+    def _stimme_uebernehmen(self, name: str, **werte: str) -> dict:
+        """werte unter tts: in die config.yaml schreiben, dann neu starten."""
+        text = self._config_lesen()["text"]
+        for schluessel, wert in werte.items():
+            text = yaml_wert_setzen(text, "tts", schluessel, wert)
+        return self._speichern_und_neustarten(text, name)
+
+    def _wav_holen(self, dienst: str, url: str, kopf: dict, daten: dict) -> tuple[bytes | None, str]:
+        """Ton von einem Cloud-Dienst → (wav, fehler)."""
+        req = urllib.request.Request(url, data=json.dumps(daten).encode(), method="POST",
+                                     headers={**KENNUNG, "Content-Type": "application/json", **kopf})
+        try:
+            with self._oeffnen(req, timeout=20) as r:
+                wav = r.read()
+        except urllib.error.HTTPError as e:
+            grund = e.read().decode(errors="replace")[:200]
+            return None, f"{dienst} lehnt ab ({e.code}): {grund}"
+        except OSError as e:
+            return None, f"{dienst} ist nicht erreichbar ({e})."
+        return (wav, "") if wav.startswith(b"RIFF") else (None, f"{dienst} hat keinen Ton geliefert.")
 
     # ------------------------------------------------------------ Phonon
 
@@ -362,39 +407,19 @@ class Modelle:
         name = wid[len(PHONON):]
         if name not in PHONON_STIMMEN:
             return {"fehler": "Unbekannte Stimme."}
-        with self._lock:
-            if self.auftrag and not self.auftrag.get("fertig"):
-                return {"fehler": "Es läuft schon ein Download."}
-            self.auftrag = {"art": "stimme", "id": wid, "geladen": 0, "gesamt": 0, "fertig": False, "datei": "",
-                            "text": "Lade und teste Phonon (beim ersten Mal ca. 75 MB) …"}
-        threading.Thread(target=self._phonon_testen, args=(name, anwenden), daemon=True, name="phonon-test").start()
-        return {"ok": True}
+        return self._auftrag_starten("stimme", wid, self._testen, "Phonon-Test", "Phonon läuft.",
+                                     lambda: self._phonon_lauf(name, PROBESATZ),
+                                     lambda zeiten: self._phonon_uebernehmen(name, zeiten), anwenden,
+                                     text="Lade und teste Phonon (beim ersten Mal ca. 75 MB) …")
 
-    def _phonon_testen(self, name: str, anwenden: bool):
-        try:
-            wav, fehler, zeiten = self._phonon_lauf(name, "Hallo, so klinge ich. Was kann ich für dich tun?")
-            if wav is None:
-                ergebnis = {"fehler": fehler}
-            elif anwenden:
-                ergebnis = self._phonon_uebernehmen(name)
-                if zeiten and "hinweis" in ergebnis:
-                    rechen, ton = (f"{z:.1f}".replace(".", ",") for z in zeiten)
-                    ergebnis["hinweis"] += f" Der Testsatz brauchte {rechen} s Rechenzeit für {ton} s Ton."
-                    if zeiten[0] > zeiten[1]:
-                        ergebnis["hinweis"] += " Das ist langsamer als Echtzeit, Piper antwortet hier schneller."
-            else:
-                ergebnis = {"hinweis": "Phonon läuft."}
-        except Exception as e:  # noqa: BLE001
-            log.warning("Phonon-Test fehlgeschlagen", exc_info=True)
-            ergebnis = {"fehler": f"Phonon-Test fehlgeschlagen: {e}"}
-        with self._lock:
-            self.auftrag.update(fertig=True, **ergebnis)
-
-    def _phonon_uebernehmen(self, name: str) -> dict:
-        text = self._config_lesen()["text"]
-        text = yaml_wert_setzen(text, "tts", "phonon_stimme", name)
-        text = yaml_wert_setzen(text, "tts", "engine", "phonon")
-        return self._speichern_und_neustarten(text, f"Phonon mit {name}")
+    def _phonon_uebernehmen(self, name: str, zeiten: tuple[float, float] | None) -> dict:
+        ergebnis = self._stimme_uebernehmen(f"Phonon mit {name}", phonon_stimme=name, engine="phonon")
+        if zeiten and "hinweis" in ergebnis:
+            rechen, ton = (f"{z:.1f}".replace(".", ",") for z in zeiten)
+            ergebnis["hinweis"] += f" Der Testsatz brauchte {rechen} s Rechenzeit für {ton} s Ton."
+            if zeiten[0] > zeiten[1]:
+                ergebnis["hinweis"] += " Das ist langsamer als Echtzeit, Piper antwortet hier schneller."
+        return ergebnis
 
     def _phonon_subprozess(self, name: str, text: str):
         tts = self._aktuell()["tts"]
@@ -423,7 +448,7 @@ class Modelle:
     def _server_anfrage(self, url: str, stimme: str, text: str) -> tuple[bytes | None, str]:
         from ..config import tts_server_adresse
 
-        kopf = {"Content-Type": "application/json", "User-Agent": "local-smarthome"}
+        kopf = {**KENNUNG, "Content-Type": "application/json"}
         schluessel = self._schluessel("TTS_API_KEY")
         if schluessel:
             kopf["Authorization"] = f"Bearer {schluessel}"
@@ -449,33 +474,11 @@ class Modelle:
         url = (url or str(self._aktuell()["tts"].get("server_url") or "")).strip().rstrip("/")
         if not SERVER_URL.match(url):
             return {"fehler": "Bitte die Serveradresse eintragen (beginnt mit http:// oder https://)."}
-        with self._lock:
-            if self.auftrag and not self.auftrag.get("fertig"):
-                return {"fehler": "Es läuft schon ein Download."}
-            self.auftrag = {"art": "stimme", "id": wid, "geladen": 0, "gesamt": 0, "fertig": False, "datei": "",
-                            "text": "Teste den Sprachserver …"}
-        threading.Thread(target=self._server_testen, args=(url, name, anwenden), daemon=True,
-                         name="sprachserver-test").start()
-        return {"ok": True}
-
-    def _server_testen(self, url: str, name: str, anwenden: bool):
-        try:
-            wav, fehler = self._server_anfrage(url, name, "Hallo, so klinge ich.")
-            if wav is None:
-                ergebnis = {"fehler": fehler}
-            elif anwenden:
-                text = self._config_lesen()["text"]
-                text = yaml_wert_setzen(text, "tts", "server_url", url)
-                text = yaml_wert_setzen(text, "tts", "phonon_stimme", name)
-                text = yaml_wert_setzen(text, "tts", "engine", "server")
-                ergebnis = self._speichern_und_neustarten(text, f"Phonon-Server mit {name}")
-            else:
-                ergebnis = {"hinweis": "Der Sprachserver antwortet."}
-        except Exception as e:  # noqa: BLE001
-            log.warning("Test des Sprachservers fehlgeschlagen", exc_info=True)
-            ergebnis = {"fehler": f"Test des Sprachservers fehlgeschlagen: {e}"}
-        with self._lock:
-            self.auftrag.update(fertig=True, **ergebnis)
+        return self._auftrag_starten("stimme", wid, self._testen, "Test des Sprachservers", "Der Sprachserver antwortet.",
+                                     lambda: self._server_anfrage(url, name, KURZER_SATZ),
+                                     lambda: self._stimme_uebernehmen(f"Phonon-Server mit {name}", server_url=url,
+                                                                      phonon_stimme=name, engine="server"),
+                                     anwenden, text="Teste den Sprachserver …")
 
     # ------------------------------------------------------------ Gradium (Cloud)
 
@@ -486,7 +489,7 @@ class Modelle:
             adresse = str(tts["gradium_url"]).rstrip("/") + "/voices/?include_catalog=true&language=de&limit=100"
             try:
                 req = urllib.request.Request(adresse, headers={"x-api-key": schluessel,
-                                                               "User-Agent": "local-smarthome"})
+                                                               **KENNUNG})
                 with self._oeffnen(req, timeout=8) as r:
                     for s in json.loads(r.read()):
                         if GRADIUM_ID.match(str(s["uid"])):
@@ -508,48 +511,17 @@ class Modelle:
             return None, "Für Gradium fehlt der GRADIUM_API_KEY – bitte bei den Schlüsseln eintragen."
         url = str(self._aktuell()["tts"]["gradium_url"]).rstrip("/") + "/speech/tts"
         daten = {"text": text, "voice_id": stimme, "output_format": "wav", "only_audio": True}
-        req = urllib.request.Request(url, data=json.dumps(daten).encode(), method="POST",
-                                     headers={"x-api-key": schluessel, "Content-Type": "application/json",
-                                              "User-Agent": "local-smarthome"})
-        try:
-            with self._oeffnen(req, timeout=20) as r:
-                wav = r.read()
-        except urllib.error.HTTPError as e:
-            grund = e.read().decode(errors="replace")[:200]
-            return None, f"Gradium lehnt ab ({e.code}): {grund}"
-        except OSError as e:
-            return None, f"Gradium ist nicht erreichbar ({e})."
-        return (wav, "") if wav.startswith(b"RIFF") else (None, "Gradium hat keinen Ton geliefert.")
+        return self._wav_holen("Gradium", url, {"x-api-key": schluessel}, daten)
 
     def _gradium_starten(self, wid: str, anwenden: bool) -> dict:
         stimme = wid[len(GRADIUM):]
         if not GRADIUM_ID.match(stimme):
             return {"fehler": "Unbekannte Stimme."}
-        with self._lock:
-            if self.auftrag and not self.auftrag.get("fertig"):
-                return {"fehler": "Es läuft schon ein Download."}
-            self.auftrag = {"art": "stimme", "id": wid, "geladen": 0, "gesamt": 0, "fertig": False, "datei": "",
-                            "text": "Teste Gradium …"}
-        threading.Thread(target=self._gradium_testen, args=(stimme, anwenden), daemon=True, name="gradium-test").start()
-        return {"ok": True}
-
-    def _gradium_testen(self, stimme: str, anwenden: bool):
-        try:
-            wav, fehler = self._gradium_lauf(stimme, "Hallo, so klinge ich.")
-            if wav is None:
-                ergebnis = {"fehler": fehler}
-            elif anwenden:
-                text = self._config_lesen()["text"]
-                text = yaml_wert_setzen(text, "tts", "gradium_stimme", stimme)
-                text = yaml_wert_setzen(text, "tts", "engine", "gradium")
-                ergebnis = self._speichern_und_neustarten(text, "Gradium Cloud")
-            else:
-                ergebnis = {"hinweis": "Gradium antwortet."}
-        except Exception as e:  # noqa: BLE001
-            log.warning("Gradium-Test fehlgeschlagen", exc_info=True)
-            ergebnis = {"fehler": f"Gradium-Test fehlgeschlagen: {e}"}
-        with self._lock:
-            self.auftrag.update(fertig=True, **ergebnis)
+        return self._auftrag_starten("stimme", wid, self._testen, "Gradium-Test", "Gradium antwortet.",
+                                     lambda: self._gradium_lauf(stimme, KURZER_SATZ),
+                                     lambda: self._stimme_uebernehmen("Gradium Cloud", gradium_stimme=stimme,
+                                                                      engine="gradium"),
+                                     anwenden, text="Teste Gradium …")
 
     # ------------------------------------------------------------ ElevenLabs (Cloud)
 
@@ -560,7 +532,7 @@ class Modelle:
             adresse = str(tts["elevenlabs_url"]).rstrip("/") + "/v2/voices?page_size=100"
             try:
                 req = urllib.request.Request(adresse, headers={"xi-api-key": schluessel,
-                                                               "User-Agent": "local-smarthome"})
+                                                               **KENNUNG})
                 with self._oeffnen(req, timeout=8) as r:
                     for s in json.loads(r.read())["voices"]:
                         if ELEVENLABS_ID.match(str(s["voice_id"])):
@@ -588,49 +560,17 @@ class Modelle:
         daten = {"text": text, "model_id": modell}
         if "multilingual_v2" not in modell:
             daten["language_code"] = "de"
-        req = urllib.request.Request(url, data=json.dumps(daten).encode(), method="POST",
-                                     headers={"xi-api-key": schluessel, "Content-Type": "application/json",
-                                              "User-Agent": "local-smarthome"})
-        try:
-            with self._oeffnen(req, timeout=20) as r:
-                wav = r.read()
-        except urllib.error.HTTPError as e:
-            grund = e.read().decode(errors="replace")[:200]
-            return None, f"ElevenLabs lehnt ab ({e.code}): {grund}"
-        except OSError as e:
-            return None, f"ElevenLabs ist nicht erreichbar ({e})."
-        return (wav, "") if wav.startswith(b"RIFF") else (None, "ElevenLabs hat keinen Ton geliefert.")
+        return self._wav_holen("ElevenLabs", url, {"xi-api-key": schluessel}, daten)
 
     def _elevenlabs_starten(self, wid: str, anwenden: bool) -> dict:
         stimme = wid[len(ELEVENLABS):]
         if not ELEVENLABS_ID.match(stimme):
             return {"fehler": "Unbekannte Stimme."}
-        with self._lock:
-            if self.auftrag and not self.auftrag.get("fertig"):
-                return {"fehler": "Es läuft schon ein Download."}
-            self.auftrag = {"art": "stimme", "id": wid, "geladen": 0, "gesamt": 0, "fertig": False, "datei": "",
-                            "text": "Teste ElevenLabs …"}
-        threading.Thread(target=self._elevenlabs_testen, args=(stimme, anwenden), daemon=True,
-                         name="elevenlabs-test").start()
-        return {"ok": True}
-
-    def _elevenlabs_testen(self, stimme: str, anwenden: bool):
-        try:
-            wav, fehler = self._elevenlabs_lauf(stimme, "Hallo, so klinge ich.")
-            if wav is None:
-                ergebnis = {"fehler": fehler}
-            elif anwenden:
-                text = self._config_lesen()["text"]
-                text = yaml_wert_setzen(text, "tts", "elevenlabs_stimme", stimme)
-                text = yaml_wert_setzen(text, "tts", "engine", "elevenlabs")
-                ergebnis = self._speichern_und_neustarten(text, "ElevenLabs")
-            else:
-                ergebnis = {"hinweis": "ElevenLabs antwortet."}
-        except Exception as e:  # noqa: BLE001
-            log.warning("ElevenLabs-Test fehlgeschlagen", exc_info=True)
-            ergebnis = {"fehler": f"ElevenLabs-Test fehlgeschlagen: {e}"}
-        with self._lock:
-            self.auftrag.update(fertig=True, **ergebnis)
+        return self._auftrag_starten("stimme", wid, self._testen, "ElevenLabs-Test", "ElevenLabs antwortet.",
+                                     lambda: self._elevenlabs_lauf(stimme, KURZER_SATZ),
+                                     lambda: self._stimme_uebernehmen("ElevenLabs", elevenlabs_stimme=stimme,
+                                                                      engine="elevenlabs"),
+                                     anwenden, text="Teste ElevenLabs …")
 
     def laden_abbrechen(self) -> dict:
         self._abbrechen.set()
@@ -778,7 +718,7 @@ class Modelle:
                  for n, v in (("model", modell), ("language", "de"), ("response_format", "json"))]
         teile.append(f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="test.wav"\r\n'
                      f"Content-Type: audio/wav\r\n\r\n".encode() + wav + f"\r\n--{grenze}--\r\n".encode())
-        kopf = {"Content-Type": f"multipart/form-data; boundary={grenze}", "User-Agent": "local-smarthome"}
+        kopf = {**KENNUNG, "Content-Type": f"multipart/form-data; boundary={grenze}"}
         schluessel = self._schluessel("STT_API_KEY")
         if schluessel:
             kopf["Authorization"] = f"Bearer {schluessel}"
@@ -822,13 +762,8 @@ class Modelle:
     # ------------------------------------------------------------ Vosk (Spracherkennung auf dem Pi)
 
     def _vosk_starten(self) -> dict:
-        with self._lock:
-            if self.auftrag and not self.auftrag.get("fertig"):
-                return {"fehler": "Es läuft schon ein Download."}
-            self.auftrag = {"art": "stt", "id": "vosk", "geladen": 0, "gesamt": 0, "fertig": False, "datei": ""}
-        self._abbrechen.clear()
-        threading.Thread(target=self._vosk_einrichten, daemon=True, name="vosk").start()
-        return {"ok": True, "laeuft": True}
+        ergebnis = self._auftrag_starten("stt", "vosk", self._vosk_einrichten)
+        return ergebnis if "fehler" in ergebnis else {**ergebnis, "laeuft": True}
 
     def _vosk_herunterladen(self, ziel: Path):
         ziel.parent.mkdir(parents=True, exist_ok=True)
@@ -903,7 +838,7 @@ class Modelle:
 
     def _modell_liste(self, gehirn: str, url: str) -> tuple[list[dict], str]:
         """Fragt Anthropic bzw. den eigenen Server nach seinen Modellen. → (Liste, Grund, falls es nicht ging)"""
-        kopf = {"User-Agent": "local-smarthome"}
+        kopf = dict(KENNUNG)
         if gehirn == "claude":
             ersatz = [{"id": k, "titel": v} for k, v in CLAUDE_OFFLINE.items()]
             schluessel = self._schluessel("ANTHROPIC_API_KEY")
@@ -1002,32 +937,28 @@ class Modelle:
     # ------------------------------------------------------------ Probehören
 
     def probe(self, stimme: str, text: str, url: str = "") -> tuple[bytes | None, str]:
+        text = (text or "").strip()[:200] or PROBESATZ
         if str(stimme).startswith(SPRACHSERVER):
             if stimme[len(SPRACHSERVER):] not in PHONON_STIMMEN:
                 return None, "Unbekannte Stimme."
             url = (url or str(self._aktuell()["tts"].get("server_url") or "")).strip().rstrip("/")
             if not SERVER_URL.match(url):
                 return None, "Bitte die Serveradresse eintragen (beginnt mit http:// oder https://)."
-            text = (text or "").strip()[:200] or "Hallo, so klinge ich. Was kann ich für dich tun?"
             return self._server_anfrage(url, stimme[len(SPRACHSERVER):], text)
         if str(stimme).startswith(ELEVENLABS):
             if not ELEVENLABS_ID.match(stimme[len(ELEVENLABS):]):
                 return None, "Unbekannte Stimme."
-            text = (text or "").strip()[:200] or "Hallo, so klinge ich. Was kann ich für dich tun?"
             return self._elevenlabs_lauf(stimme[len(ELEVENLABS):], text)
         if str(stimme).startswith(GRADIUM):
             if not GRADIUM_ID.match(stimme[len(GRADIUM):]):
                 return None, "Unbekannte Stimme."
-            text = (text or "").strip()[:200] or "Hallo, so klinge ich. Was kann ich für dich tun?"
             return self._gradium_lauf(stimme[len(GRADIUM):], text)
         if str(stimme).startswith(PHONON):
             if stimme[len(PHONON):] not in PHONON_STIMMEN:
                 return None, "Unbekannte Stimme."
-            text = (text or "").strip()[:200] or "Hallo, so klinge ich. Was kann ich für dich tun?"
             return self._phonon_lauf(stimme[len(PHONON):], text)[:2]
         if not STIMME_NAME.match(stimme or "") or not (self.stimmen_ordner / f"{stimme}.onnx").exists():
             return None, "Stimme nicht installiert."
-        text = (text or "").strip()[:200] or "Hallo, so klinge ich. Was kann ich für dich tun?"
         return self._probe_lauf(stimme, text)
 
     def _probe_subprozess(self, stimme: str, text: str) -> tuple[bytes | None, str]:

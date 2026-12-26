@@ -500,3 +500,14 @@ def test_beschreibung_ohne_beispielnamen(tmp_path):
     for name in ("Party", "Queen", "Planet Punk", "Bohemian", "Ärzte"):
         assert name not in d
     assert '"required": []' in d                                  # suche darf leer sein (Zufall)
+
+
+def test_web_zeigt_den_grund_des_assistenten(web):
+    """Früher stand hier „Assistent nicht erreichbar (HTTPError)“, obwohl er geantwortet hatte."""
+    c, *_ = web
+    assert c("/api/sagen", {"text": " "}) == (200, {"fehler": "text fehlt"})
+
+
+def test_suche_nur_noch_fuer_die_app(web):
+    c, *_ = web
+    assert c("/api/musik/suche?q=queen")[0] == 404

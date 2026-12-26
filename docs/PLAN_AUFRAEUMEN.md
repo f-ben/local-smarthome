@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 3 sind umgesetzt**, die Schritte 4 bis 8 sind offen.
+Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 4 sind umgesetzt**, die Schritte 5 bis 8 sind offen.
 
 ## Kurzfassung
 
@@ -30,7 +30,7 @@ Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 3 sind umgesetz
 | 1 | ✓ Zwei Fehler beheben, mit Regressionstests | klein |
 | 2 | ✓ Toten Code entfernen (Python, App, Tests, Webseite) | sehr klein |
 | 3 | ✓ Gemeinsame Helfer in `assistent/hilfen.py`, Kopien ersetzen | klein |
-| 4 | Webinterface: `web/server.py`, `web/modelle.py`, `seite.html` | mittel |
+| 4 | ✓ Webinterface: `web/server.py`, `web/modelle.py`, `seite.html` | mittel |
 | 5 | Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
 | 6 | Gehirn, Werkzeuge, Schalten | mittel |
 | 7 | Handy-App | mittel, eigene Tests mit Gradle |
@@ -88,6 +88,20 @@ wird wie bisher übersprungen.
 Alte und neue Fassung lieferten bei 40.000 zufälligen Eingaben (Texte, Adressen, Gesprächsverläufe) dasselbe Ergebnis.
 Einziger sichtbarer Unterschied: Die Nebendatei der lokalen Einkaufsliste endet beim Schreiben auf `.json.neu` statt `.tmp`.
 Tests: 1457 in Python bestehen, einer wird wie bisher übersprungen.
+
+### Ergebnis von Schritt 4 (26.12.2026)
+
+Alle mit (4) markierten Änderungen sind umgesetzt, dazu Entscheidung B: `/api/musik/suche` gibt es nicht mehr.
+
+- **Zuerst Tests:** 22 neue Tests hielten das alte Verhalten fest, vor allem die Meldungen der vier Stimmentests. Sie bestanden
+  am alten und am neuen Code. Zwei weitere prüfen die gewollten Änderungen.
+- **`config.yaml`:** 201.500 Schreibvorgänge an zufälligen Beispieldateien und an `config.example.yaml` lieferten alt und neu dasselbe.
+- **Im Browser** am PC mit nachgebauten Geräten durchgeklickt: alle neun Reiter, beide Prompt-Karten, Koppeln mit Aussetzer,
+  Stimmentest mit Fehler, Unterhaltung. Keine Skriptfehler.
+- **Gewollte Unterschiede:** Lehnt der Assistent eine Anfrage ab, steht sein Grund da statt „nicht erreichbar (HTTPError)“. Beim
+  Koppeln fragt die Seite nur noch einmal je fünf Sekunden ab.
+
+Tests: 1481 in Python bestehen, einer wird wie bisher übersprungen.
 
 ---
 
@@ -295,14 +309,14 @@ Tests: 1457 in Python bestehen, einer wird wie bisher übersprungen.
 |---|---|---|---|
 | 7.1 (2) | `from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer` | ohne `ThreadingHTTPServer` | Unbenutzt, der Server kommt aus `steuerung.RuhigerServer`. |
 | 7.2 (2) | `code, einlesen = …` (348), `code, e = …` (1040, 1042), `code, e["musik"] = …` (327) | `code, _ = …` bzw. `_, e = …` | Nie gelesene Werte. In Zeile 348 wird `code` gebraucht, `einlesen` nicht. |
-| 7.3 (4) | Fünfmal `port = int(….get("port", 8866))` und `urllib.request.Request(f"http://127.0.0.1:{port}…")` | `self._steuerung_request(pfad, roh, art)` | In `_steuerung`, `steuerung_anfrage`, `steuerung_roh`, `_app_fragen`, `_app_sprechen_strom`. |
+| 7.3 (4) | Fünfmal `port = int(….get("port", 8866))` und `urllib.request.Request(f"http://127.0.0.1:{port}…")` | `app.steuerung_request(pfad, daten, roh, art)` | In `_steuerung`, `steuerung_anfrage`, `steuerung_roh`, `_app_fragen`, `_app_sprechen_strom`. |
 | 7.4 (4) | `_steuerung` mit eigenem Ablauf | `return self.steuerung_anfrage(pfad, daten, timeout=5)[1]` | **Achtung:** Antwortet der Assistent mit einem Fehler, erscheint dann sein Text statt „nicht erreichbar (HTTPError)“. Das ist besser, aber anders. |
-| 7.5 (4) | Fünfmal `{"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"}` | `_nicht_erreichbar(e)` | Ein Text, eine Stelle. |
-| 7.6 (4) | `systemprompt_vorlage` und `werkzeuge`: letzte JSON-Zeile einer Ausgabe suchen | `_json_zeile(aus)` | Gleiche Schleife. |
+| 7.5 (4) | Fünfmal `{"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"}` | `nicht_erreichbar(e)` | Ein Text, eine Stelle. |
+| 7.6 (4) | `systemprompt_vorlage` und `werkzeuge`: letzte JSON-Zeile einer Ausgabe suchen | `json_zeile(aus)` | Gleiche Schleife. |
 | 7.7 (4) | `_app_fragen` und `_logs_live`: sechs gleiche Zeilen Kopfdaten für `text/event-stream` | `self._sse_beginnen()` | Wörtlich gleich. |
 | 7.8 (4) | Elfmal `return self._json(400 if "fehler" in e else 200, e)` | `return self._ergebnis(e)` | Kürzer, gleiche Antwort. |
 | 7.9 (4) | Dreimal `self._json(200 if rc == 0 else 500, {"ok": rc == 0, "ausgabe": aus.strip()[:500]})` | `self._befehl_ergebnis(rc, aus)` | Zeile 985 kürzt auf 300 statt 500 Zeichen, das wird als Wert übergeben. |
-| 7.10 (4) | `/api/musik/suche` und `/api/app/musik/suche` mit denselben zwei Zeilen | `return self._musik_suche(q)` | Siehe auch Entscheidung B. |
+| 7.10 (4) | `/api/musik/suche` und `/api/app/musik/suche` mit denselben zwei Zeilen | die erste fällt weg | Entscheidung B: entfernt am 26.12.2026. |
 | 7.11 (2) | `def musik_einstellungen(self, mit_status: bool = True)` | ohne `mit_status` | Der einzige Aufruf nutzt immer den Standardwert. |
 | 7.12 (2) | `from ..anhaenge import … # noqa: E402` in Zeile 42; zweimal `from ..config import STANDARD`, einmal `laden` in Funktionen | oben in die Importe | `config` ist ohnehin schon geladen. |
 
@@ -311,7 +325,7 @@ Tests: 1457 in Python bestehen, einer wird wie bisher übersprungen.
 | Nr. | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|
 | 7.13 (4) | In `_phonon_starten`, `_server_starten`, `_gradium_starten`, `_elevenlabs_starten`, `_vosk_starten`, `laden_starten`: Sperre, „Es läuft schon ein Download.“, `self.auftrag = {…}`, Thread starten | `return self._auftrag_starten("stimme", wid, "Teste Gradium …", self._gradium_testen, stimme, anwenden)` | Die größte Kopie im Projekt. Prüfen und Setzen bleiben unter derselben Sperre. |
-| 7.14 (4) | `_phonon_testen`, `_server_testen`, `_gradium_testen`, `_elevenlabs_testen`: gleiches `try`, `except`, `self.auftrag.update(fertig=True, **ergebnis)` | `self._testen("Gradium", lauf, uebernehmen, anwenden)` | Der Zusatztext von Phonon zur Rechenzeit bleibt in dessen eigener Funktion. |
+| 7.14 (4) | `_phonon_testen`, `_server_testen`, `_gradium_testen`, `_elevenlabs_testen`: gleiches `try`, `except`, `self.auftrag.update(fertig=True, **ergebnis)` | `self._testen("Gradium-Test", "Gradium antwortet.", lauf, uebernehmen, anwenden)` | Der Zusatztext von Phonon zur Rechenzeit bleibt in dessen eigener Funktion. |
 | 7.15 (4) | `_gradium_anfrage` und `_elevenlabs_anfrage`: gleiche 14 Zeilen für Senden und Fehler | `return self._wav_holen("Gradium", url, {"x-api-key": schluessel}, daten)` | Verschieden sind nur Adresse, Kopfzeile und Inhalt. Die Meldungen bleiben wörtlich gleich. |
 | 7.16 (4) | Fünfmal `(text or "").strip()[:200] or "Hallo, so klinge ich. Was kann ich für dich tun?"` in `probe` | einmal am Anfang von `probe`, dazu `PROBESATZ = "…"` | Auch `_phonon_testen` benutzt den Satz. |
 | 7.17 (4) | Neunmal `{"User-Agent": "local-smarthome"}` | `KENNUNG = {"User-Agent": "local-smarthome"}`, sonst `{**KENNUNG, …}` | Eine Stelle. |
@@ -346,8 +360,8 @@ Tests: 1457 in Python bestehen, einer wird wie bisher übersprungen.
 | 7.25 (2) | `id="karte-musik"` | bleibt | War ein Irrtum: `test_radio.py` braucht die Kennung, um die Reihenfolge im Reiter „Musik“ zu prüfen. |
 | 7.26 (4) | `serverAdresse()` und Zeile 1363: `….value.trim().replace(/\/+$/, "")` | `urlOhneStrich($("lokalurl").value)` | Die Funktion gibt es schon, sie muss nur weiter nach oben. |
 | 7.27 (4) | 13-mal `$("…").className = "meldung"` | `meldungWeg("…")` | Eine Funktion mit klarem Namen. |
-| 7.28 (4) | `ladePrompt` und `ladeKlein`: Vorlage, Sperre, Quelle und Platzhalter setzen | `vorlageZeigen(stand, "prompt", j)` für diese vier Zeilen | Nur der gleiche Teil. Die Hinweise zum Kompaktmodus sind verschieden und bleiben getrennt. |
-| 7.29 (4) | `ladeBtListe`: fragt `/api/bt` ab und ruft dann `ladeBt()` auf, das noch einmal fragt | `ladeBt()` direkt, Fehler dort still übergehen | Spart eine doppelte Anfrage alle fünf Sekunden während des Koppelns. |
+| 7.28 (4) | `ladePrompt` und `ladeKlein`: Vorlage, Sperre, Quelle und Platzhalter setzen | `vorlageZeigen(stand, "prompt", j)` für Vorlage, Sperre und Platzhalter | Nur der gleiche Teil. Quelle und Hinweise zum Kompaktmodus sind verschieden und bleiben getrennt. |
+| 7.29 (4) | `ladeBtListe`: fragt `/api/bt` ab und ruft dann `ladeBt()` auf, das noch einmal fragt | `zeigeBt(j)` mit der schon geholten Antwort, bei einem Aussetzer bleibt die Liste stehen | Spart eine doppelte Anfrage alle fünf Sekunden während des Koppelns. |
 
 Die Markierungen `CHAT-LOGIK-ANFANG` und `CHAT-LOGIK-ENDE` bleiben, ein Test liest den Teil dazwischen.
 
@@ -436,7 +450,7 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 | | Frage | Empfehlung |
 |---|---|---|
 | **A** | `bluetooth.sh` und `bt_empfaenger.sh` löschen? Die Doku nennt sie „überholt“ und „nur noch für Sonderfälle“. `bt_empfaenger.sh` ruft außerdem `bluetoothctl` direkt nach dem Neustart des Dienstes auf, was laut `CLAUDE.md` abstürzen kann. | **Löschen**, samt der Verweise in Doku, `config.py`, `bt.py` und `test_web.py`. In Git bleiben sie auffindbar. |
-| **B** | Adresse `GET /api/musik/suche` entfernen? Die Webseite benutzt sie nicht, die App hat eine eigene. Sie steht aber in `docs/API.md`. | **Entfernen**, außer du rufst sie selbst irgendwo auf. |
+| **B** ✓ | Adresse `GET /api/musik/suche` entfernen? Die Webseite benutzt sie nicht, die App hat eine eigene. Sie steht aber in `docs/API.md`. | **Entfernen**, außer du rufst sie selbst irgendwo auf. |
 | **C** | Prüfung auf den Vorgänger (`assistent.service`) in `oneclickinstall.sh` entfernen? | **Entfernen**, den alten Assistenten gibt es nicht mehr. |
 | **D** | Fehler 1.2 ändert den Prompt für Modelle ohne eigene Werkzeugunterstützung. Vorher und nachher messen? | **Ja**, mit `tests/messen_schalten.py`; das schaltet nichts Echtes. |
 | **E** | `GehirnLokal.fragen` (rund 300 Zeilen) in benannte Schritte zerlegen und `gehirn.py` (3161 Zeilen) aufteilen? | **Erst nach Schritt 8** als eigener Plan. Das ist der größte Gewinn an Lesbarkeit, aber auch das größte Risiko, denn die Reihenfolge darin ist durch Messungen entstanden. |

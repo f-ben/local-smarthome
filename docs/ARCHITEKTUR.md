@@ -25,7 +25,7 @@
 | `assistent/radio.py` | `Senderliste`: Radiostationen in `daten/radio.json` (schreibt nur das Webinterface, der Assistent liest mit), Prüfung von Name und Adresse, Erkennen gesprochener Sendernamen („SWR drei“) |
 | `assistent/bibliothek.py` | `Bibliothek`: Musiksammlung einlesen (tinytag → SQLite `daten/musik.db`), Suche nach Künstler, Album, Titel, Playlist |
 | `assistent/leds.py` | LED-Ring der XVF3800 per USB (pyusb) |
-| `assistent/web/` | Webinterface: `server.py` (HTTP, Anmeldung, API), `system.py` (Status, Dienste, Logs), `netz.py` (nmcli, Hotspot), `modelle.py` (Wake Word/Stimme, Downloads), `probe.py`, `aktualisieren.py` (ZIP-Update), `musikquelle.py` (Musik-Freigabe über den sudo-Helfer einhängen), `seite.html` (eine Datei, kein Build) |
+| `assistent/web/` | Webinterface: `server.py` (HTTP, Anmeldung, API), `system.py` (Status, Dienste, Logs), `netz.py` (nmcli, Hotspot), `yaml_text.py` (Abschnitte in `config.yaml` finden, ohne Kommentare anzufassen), `modelle.py` (Wake Word/Stimme, Downloads), `probe.py`, `aktualisieren.py` (ZIP-Update), `musikquelle.py` (Musik-Freigabe über den sudo-Helfer einhängen), `seite.html` (eine Datei, kein Build) |
 
 Systemprogramme werden immer über eine **austauschbare `run`/`ausfuehren`-Funktion** aufgerufen
 (`systemctl`, `nmcli`, `bluetoothctl`, `pw-dump`, `wpctl` …) – so lassen sie sich in Tests nachbauen.

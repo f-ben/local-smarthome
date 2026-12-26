@@ -736,3 +736,46 @@ def test_werkzeuge_reiter(web):
     assert "kaputt" in c("/api/werkzeuge")[1]["fehler"]
     _, seite = c("/")
     assert 'data-ziel="werkzeuge"' in seite and 'id="werkzeuge"' in seite
+
+
+# ---------------------------------------------------------------- Gemeinsame Antworten des Webinterfaces
+
+def test_assistent_aus_gibt_ueberall_dieselbe_meldung(web):
+    """Port 1: Dort läuft nichts. Seitenteile bekommen 200 mit Fehlertext, die Unterhaltung 503."""
+    c, app, _, _ = web
+    c.anmelden()
+    weg = {"fehler": "Assistent nicht erreichbar (URLError)"}
+    assert c("/api/assistent") == (200, weg)
+    assert c("/api/status")[1]["assistent"] == weg
+    assert c("/api/sagen", {"text": "Hallo"}) == (200, weg)
+    assert c("/api/vergessen", {}) == (503, weg)
+    assert c("/api/fragen", {"text": "Hallo"}) == (503, weg)
+    code, art, roh = app.steuerung_roh("/sprechen", {"text": "x"})
+    assert (code, art, json.loads(roh)) == (503, "application/json; charset=utf-8", weg)
+
+
+@pytest.mark.parametrize("pfad, daten, laenge", [
+    ("/api/dienst", {"aktion": "stop"}, 500), ("/api/system/neustart", {}, 500), ("/api/wlan/hotspot", {"an": False}, 300)])
+def test_ausgabe_von_systembefehlen_wird_gekuerzt(web, monkeypatch, pfad, daten, laenge):
+    c, app, _, _ = web
+    c.anmelden()
+    for rc, code in ((0, 200), (1, 500)):
+        monkeypatch.setattr(app.system, "dienst", lambda aktion: (rc, "  " + "x" * 900))
+        monkeypatch.setattr(app.system, "neustarten", lambda: (rc, "  " + "x" * 900))
+        monkeypatch.setattr(app.netz, "hotspot_stoppen", lambda: (rc, "  " + "x" * 900))
+        assert c(pfad, daten) == (code, {"ok": rc == 0, "ausgabe": "x" * laenge})
+
+
+def test_json_zeile_aus_eigenem_prozess(web, monkeypatch):
+    """stdout und stderr kommen zusammen: die letzte Zeile mit { zählt, Meldungen davor und dahinter stören nicht."""
+    c, app, _, _ = web
+    c.anmelden()
+    monkeypatch.setattr(app, "run", lambda b, t: (0, 'WARNUNG x\n{"alt": 1}\n{"werkzeuge": [], "klein": {}}\nEnde\n'))
+    assert c("/api/werkzeuge")[1] == {"werkzeuge": [], "klein": {}}
+    j = c("/api/systemprompt/vorlage")[1]
+    assert j["bearbeitbar"] is True and j["klein"] == {"bearbeitbar": True}
+    monkeypatch.setattr(app, "run", lambda b, t: (1, '{"gut": 1}\n{kaputt\n'))
+    assert c("/api/werkzeuge")[1]["fehler"].startswith("Werkzeuge konnten nicht gelesen werden: ")
+    assert c("/api/systemprompt/vorlage")[1]["fehler"].startswith("Vorlage nicht lesbar: ")
+    monkeypatch.setattr(app, "run", lambda b, t: (7, ""))
+    assert c("/api/werkzeuge")[1] == {"fehler": "Werkzeuge konnten nicht gelesen werden: Fehler 7"}

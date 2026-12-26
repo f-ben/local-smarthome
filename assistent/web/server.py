@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from ..anhaenge import MAX_ANHAENGE, MAX_KOERPER_BYTES as MAX_ANHANG_KOERPER
 from ..config import BASIS, STANDARD, laden, yaml_laden
+from ..hilfen import json_dict
 from ..protokoll import unterschiede
 from ..radio import Senderliste
 from ..videos import EINBETT_HOSTS
@@ -162,6 +163,16 @@ def maskieren(wert: str) -> str:
 
 # ---------------------------------------------------------------- Anwendung
 
+def nicht_erreichbar(e: Exception) -> dict:
+    return {"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"}
+
+
+def json_zeile(ausgabe: str) -> dict | None:
+    """Das JSON aus der Ausgabe eines eigenen Prozesses: Es steht allein in der letzten Zeile mit {, stdout und stderr
+    kommen zusammen. None, wenn es keins gibt."""
+    return json_dict(next((z for z in reversed(ausgabe.splitlines()) if z.startswith("{")), None))
+
+
 class App:
     def __init__(self, cfg: dict, basis: Path = BASIS, run=ausfuehren, bt=None, audioweg=None, modelle=None,
                  musikquelle=None):
@@ -228,27 +239,24 @@ class App:
 
     # ------------------------------------------------------------ Assistent (interne Schnittstelle)
 
-    def _steuerung(self, pfad: str, daten: dict | None = None) -> dict:
+    def steuerung_request(self, pfad: str, daten: dict | None = None, roh: bytes | None = None,
+                          art: str = "application/json") -> urllib.request.Request:
+        """Anfrage an den Assistenten: daten als JSON oder roh, wie es ist; beides None: GET."""
         port = int(self.cfg.get("steuerung", {}).get("port", 8866))
-        req = urllib.request.Request(f"http://127.0.0.1:{port}{pfad}",
-                                     data=json.dumps(daten).encode() if daten is not None else None,
-                                     headers={"Content-Type": "application/json"})
-        try:
-            # Großzügig: Rechnet der Pi gerade Sprache, antwortet der Assistent schon mal träge
-            with urllib.request.urlopen(req, timeout=5) as r:
-                return json.loads(r.read())
-        except Exception as e:  # noqa: BLE001
-            return {"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"}
+        if daten is not None:
+            roh = json.dumps(daten).encode()
+        return urllib.request.Request(f"http://127.0.0.1:{port}{pfad}", data=roh, headers={"Content-Type": art})
+
+    def _steuerung(self, pfad: str, daten: dict | None = None) -> dict:
+        """Nur die Antwort, bei Fehlern {"fehler": …}."""
+        # Großzügig: Rechnet der Pi gerade Sprache, antwortet der Assistent schon mal träge
+        return self.steuerung_anfrage(pfad, daten, timeout=5)[1]
 
     def steuerung_anfrage(self, pfad: str, daten: dict | None = None, roh: bytes | None = None,
                           art: str = "application/json", timeout: float = 30) -> tuple[int, dict]:
         """Wie _steuerung, aber mit Statuscode – für die Handy-App, die Fehler unterscheiden muss."""
-        port = int(self.cfg.get("steuerung", {}).get("port", 8866))
-        if daten is not None:
-            roh = json.dumps(daten).encode()
-        req = urllib.request.Request(f"http://127.0.0.1:{port}{pfad}", data=roh, headers={"Content-Type": art})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(self.steuerung_request(pfad, daten, roh, art), timeout=timeout) as r:
                 return r.status, json.loads(r.read())
         except HTTPError as e:
             try:
@@ -256,7 +264,7 @@ class App:
             except ValueError:
                 return e.code, {"fehler": f"Fehler {e.code}"}
         except Exception as e:  # noqa: BLE001
-            return 503, {"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"}
+            return 503, nicht_erreichbar(e)
 
     def app_befehle(self) -> list[dict]:
         """Schnellbefehle der App aus app.befehle – kaputte Einträge werden übersprungen."""
@@ -356,17 +364,13 @@ class App:
 
     def steuerung_roh(self, pfad: str, daten: dict, timeout: float = 60) -> tuple[int, str, bytes]:
         """Wie steuerung_anfrage, aber die Antwort unverändert (z. B. WAV der Sprachausgabe)."""
-        port = int(self.cfg.get("steuerung", {}).get("port", 8866))
-        req = urllib.request.Request(f"http://127.0.0.1:{port}{pfad}", data=json.dumps(daten).encode(),
-                                     headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(self.steuerung_request(pfad, daten), timeout=timeout) as r:
                 return r.status, r.headers.get("Content-Type", "application/octet-stream"), r.read()
         except HTTPError as e:
             return e.code, "application/json; charset=utf-8", e.read()
         except Exception as e:  # noqa: BLE001
-            return 503, "application/json; charset=utf-8", json.dumps(
-                {"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"}).encode()
+            return 503, "application/json; charset=utf-8", json.dumps(nicht_erreichbar(e)).encode()
 
     # ------------------------------------------------------------ Einstellungen
 
@@ -432,17 +436,13 @@ class App:
     def systemprompt_vorlage(self) -> dict:
         """Eingebaute und eigene Vorlage (eigener Prozess: das Gehirn lädt anthropic und httpx)."""
         _, aus = self.run([sys.executable, "-m", "assistent", "--systemprompt-vorlage"], 60)
-        for zeile in reversed(aus.splitlines()):
-            if zeile.startswith("{"):
-                try:
-                    d = json.loads(zeile)
-                except ValueError:
-                    break
-                d["bearbeitbar"] = self._systemprompt_pfad() is not None
-                if isinstance(d.get("klein"), dict):
-                    d["klein"]["bearbeitbar"] = self._systemprompt_pfad(klein=True) is not None
-                return d
-        return {"fehler": "Vorlage nicht lesbar: " + aus.strip()[-300:]}
+        d = json_zeile(aus)
+        if d is None:
+            return {"fehler": "Vorlage nicht lesbar: " + aus.strip()[-300:]}
+        d["bearbeitbar"] = self._systemprompt_pfad() is not None
+        if isinstance(d.get("klein"), dict):
+            d["klein"]["bearbeitbar"] = self._systemprompt_pfad(klein=True) is not None
+        return d
 
     def systemprompt_speichern(self, text: str, standard: bool = False, klein: bool = False) -> dict:
         """Eigene Vorlage nach systemprompt.txt (vorige Fassung → .vorher); standard: zurück zur eingebauten.
@@ -478,14 +478,10 @@ class App:
     def werkzeuge(self) -> dict:
         """Reiter „Werkzeuge“: eigener Prozess, damit das Webinterface weder httpx noch die Werkzeuge lädt."""
         rc, aus = self.run([sys.executable, "-m", "assistent", "--werkzeuge"], 60)
-        # stdout und stderr kommen zusammen – das JSON steht allein in einer Zeile
-        for zeile in reversed(aus.splitlines()):
-            if zeile.startswith("{"):
-                try:
-                    return json.loads(zeile)
-                except ValueError:
-                    break
-        return {"fehler": "Werkzeuge konnten nicht gelesen werden: " + (aus.strip()[-300:] or f"Fehler {rc}")}
+        d = json_zeile(aus)
+        if d is None:
+            return {"fehler": "Werkzeuge konnten nicht gelesen werden: " + (aus.strip()[-300:] or f"Fehler {rc}")}
+        return d
 
 
 # ---------------------------------------------------------------- HTTP
@@ -564,6 +560,23 @@ def handler_fuer(app: App):
                 log.warning("%s: %s → Fehler: %s", self._wer(), aktion, str(daten.get("fehler") or code)[:300])
             self._letzte_aktion = ""
             self._senden(code, json.dumps(daten, ensure_ascii=False).encode(), "application/json; charset=utf-8", extra)
+
+        def _ergebnis(self, e: dict):
+            """Ergebnis einer Aktion: mit „fehler“ als 400, sonst 200."""
+            self._json(400 if "fehler" in e else 200, e)
+
+        def _befehl_ergebnis(self, rc: int, ausgabe: str, laenge: int = 500):
+            """Ergebnis eines Systembefehls, die Ausgabe gekürzt."""
+            self._json(200 if rc == 0 else 500, {"ok": rc == 0, "ausgabe": ausgabe.strip()[:laenge]})
+
+        def _sse_beginnen(self):
+            """Kopf einer laufenden Antwort (Server-Sent Events); danach schreibt der Aufrufer in wfile."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
 
         def _token(self) -> str | None:
             for teil in (self.headers.get("Cookie") or "").split(";"):
@@ -682,9 +695,6 @@ def handler_fuer(app: App):
                 return self._json(200, app.musik_einstellungen())
             if p == "/api/radio":
                 return self._json(200, app.radio.uebersicht())
-            if p == "/api/musik/suche":
-                suche = quote(q.get("q", [""])[0].strip()[:100])
-                return self._json(*app.steuerung_anfrage(f"/musik/suche?q={suche}", timeout=10))
             if p == "/api/modelle/fortschritt":
                 return self._json(200, app.modelle.fortschritt())
             if p == "/api/modelle/probe":
@@ -792,7 +802,7 @@ def handler_fuer(app: App):
                 gehirn = app.modelle.aktives_gehirn()
                 self._aktion(f"App {geraet.get('name', '')!r}: KI-Modell ({gehirn}) → {d.get('modell', '')!r}")
                 e = app.modelle.sprachmodell_anwenden(gehirn, str(d.get("modell", "")))
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             self._json(404, {"fehler": "nicht gefunden"})
 
         def _app_radio(self, d: dict, geraet: str):
@@ -804,35 +814,26 @@ def handler_fuer(app: App):
             else:
                 self._aktion(f"App {geraet!r}: Radiosender {'ändern' if kennung else 'anlegen'}: {name[:40]!r}")
                 e = app.radio.setzen(name, str(d.get("url") or ""), kennung)
-            return self._json(400 if "fehler" in e else 200, e)
+            return self._ergebnis(e)
 
         def _app_fragen(self, text: str, laut: bool, kachel: bool = False, handy_timer: list | None = None,
                         anhaenge: list | None = None):
             """Antwortstücke des Assistenten unverändert als Server-Sent Events durchreichen."""
-            port = int(app.cfg.get("steuerung", {}).get("port", 8866))
             daten = {"text": text, "laut": laut, "kachel": kachel}
             if handy_timer is not None:      # Timer der App: die KI stellt/löscht dann Timer auf dem Handy
                 daten["handy_timer"] = handy_timer[:20]
             if anhaenge:                     # Dateien der App; der Assistent liest und prüft sie (anhaenge.py)
                 daten["anhaenge"] = anhaenge[:MAX_ANHAENGE]
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/fragen",
-                                         data=json.dumps(daten).encode(),
-                                         headers={"Content-Type": "application/json"})
             try:
-                antwort = urllib.request.urlopen(req, timeout=FRAGE_TIMEOUT_S)
+                antwort = urllib.request.urlopen(app.steuerung_request("/fragen", daten), timeout=FRAGE_TIMEOUT_S)
             except HTTPError as e:
                 try:
                     return self._json(e.code, json.loads(e.read()))
                 except ValueError:
                     return self._json(e.code, {"fehler": f"Fehler {e.code}"})
             except Exception as e:  # noqa: BLE001
-                return self._json(503, {"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"})
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            self.close_connection = True
+                return self._json(503, nicht_erreichbar(e))
+            self._sse_beginnen()
             with antwort:   # Schließen trennt auch zum Assistenten – der bricht dann die Antwort ab
                 try:
                     for zeile in antwort:
@@ -847,16 +848,13 @@ def handler_fuer(app: App):
 
         def _app_sprechen_strom(self, text: str):
             """Ton des Assistenten sofort Stück für Stück durchreichen (PCM, „chunked“)."""
-            port = int(app.cfg.get("steuerung", {}).get("port", 8866))
-            req = urllib.request.Request(f"http://127.0.0.1:{port}/sprechen",
-                                         data=json.dumps({"text": text, "strom": True}).encode(),
-                                         headers={"Content-Type": "application/json"})
+            req = app.steuerung_request("/sprechen", {"text": text, "strom": True})
             try:
                 antwort = urllib.request.urlopen(req, timeout=60)
             except HTTPError as e:
                 return self._senden(e.code, e.read(), "application/json; charset=utf-8")
             except Exception as e:  # noqa: BLE001
-                return self._json(503, {"fehler": f"Assistent nicht erreichbar ({e.__class__.__name__})"})
+                return self._json(503, nicht_erreichbar(e))
             self.send_response(200)
             self.send_header("Content-Type", antwort.headers.get("Content-Type", "audio/pcm"))
             self.send_header("X-Sample-Rate", antwort.headers.get("X-Sample-Rate", ""))
@@ -875,12 +873,7 @@ def handler_fuer(app: App):
 
         def _logs_live(self, suche: str = ""):
             proc = app.system.logs_folgen()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            self.close_connection = True
+            self._sse_beginnen()
             try:
                 for zeile in proc.stdout:
                     if rauschen(zeile) or (suche and suche.lower() not in zeile.lower()):
@@ -937,7 +930,7 @@ def handler_fuer(app: App):
                 if roh is None:
                     return
                 e = app.modelle.wakeword_hochladen(name, roh)
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             d = self._json_koerper(MAX_ANHANG_KOERPER if p == "/api/fragen" else 300_000)   # mit Anhängen deutlich größer
             if d is None:
                 return
@@ -947,7 +940,7 @@ def handler_fuer(app: App):
             if p == "/api/systemprompt":
                 e = app.systemprompt_speichern(str(d.get("text", "")), bool(d.get("standard")),
                                                klein=bool(d.get("klein")))
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/env":
                 name, wert = str(d.get("name", "")), str(d.get("wert", ""))
                 if not ENV_NAME.match(name) or "\n" in wert or "\r" in wert or len(wert) > 500:
@@ -964,17 +957,17 @@ def handler_fuer(app: App):
                 return self._json(*app.steuerung_anfrage("/vergessen", {}))
             if p == "/api/dienst":
                 rc, aus = app.system.dienst(str(d.get("aktion", "")))
-                return self._json(200 if rc == 0 else 500, {"ok": rc == 0, "ausgabe": aus.strip()[:500]})
+                return self._befehl_ergebnis(rc, aus)
             if p == "/api/system/neustart":
                 rc, aus = app.system.neustarten()
-                return self._json(200 if rc == 0 else 500, {"ok": rc == 0, "ausgabe": aus.strip()[:500]})
+                return self._befehl_ergebnis(rc, aus)
             if p == "/api/sagen":
                 return self._json(200, app._steuerung("/sagen", {"text": str(d.get("text", ""))[:500]}))
             if p == "/api/wlan":
                 return self._json(200, app.netz.verbinden_starten(str(d.get("ssid", "")), str(d.get("passwort", ""))))
             if p == "/api/wlan/hotspot":
                 rc, aus = app.netz.hotspot_starten() if d.get("an") else app.netz.hotspot_stoppen()
-                return self._json(200 if rc == 0 else 500, {"ok": rc == 0, "ausgabe": aus.strip()[:300]})
+                return self._befehl_ergebnis(rc, aus, 300)
             if p == "/api/ausgabe":
                 if app.audioweg is None:
                     return self._json(400, {"fehler": "Ausgabe wählen geht nur mit PipeWire (pipewire_einrichten.sh)."})
@@ -1002,26 +995,26 @@ def handler_fuer(app: App):
                     e = app.modelle.anwenden(art, wid, schwelle, neustart=neustart)
                 else:
                     return self._json(400, {"fehler": "unbekannte Aktion"})
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/sprachmodell":
                 e = app.modelle.sprachmodell_anwenden(str(d.get("gehirn", "")), str(d.get("modell", "")),
                                                       str(d.get("url", "")), neustart=d.get("neustart") is not False)
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/spracherkennung":
                 e = app.modelle.spracherkennung_anwenden(str(d.get("anbieter", "")), str(d.get("url", "")),
                                                          neustart=d.get("neustart") is not False)
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/schnellzugriff":
                 e = app.schnellzugriff_speichern(d)
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/regler":
                 e = app.modelle.regler_speichern(d.get("werte"))
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/radio":
                 e = app.radio.speichern(d.get("sender"), str(d.get("stand") or ""))
                 if "fehler" not in e:
                     e["hinweis"] = "Radiostationen gespeichert."
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/musik":
                 aktion = str(d.get("aktion", ""))
                 if aktion == "verbinden":
@@ -1032,7 +1025,7 @@ def handler_fuer(app: App):
                     _, e = app.steuerung_anfrage("/musik", {"einlesen": True}, timeout=10)
                 else:   # Probe aus dem Webinterface: wie in der App
                     _, e = app.steuerung_anfrage("/musik", musik_befehl(d), timeout=15)
-                return self._json(400 if "fehler" in e else 200, e)
+                return self._ergebnis(e)
             if p == "/api/geraete":
                 if not app.geraete.entfernen(str(d.get("entfernen", ""))):
                     return self._json(404, {"fehler": "Gerät nicht gefunden"})

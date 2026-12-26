@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import re
 
+from .yaml_text import abschnitt, einrueckung
+
 SYMBOLE = ["licht", "mond", "timer", "wetter", "sonne", "musik", "einkauf"]
 GERAET = re.compile(r"^(light|switch)\.[a-z0-9_]{1,100}$")
 HOECHSTENS = 24
@@ -57,27 +59,25 @@ def _zeile(b: dict, einrueckung: str) -> str:
 def befehle_setzen(text: str, liste: list[dict] | None) -> str:
     """Ersetzt app.befehle im config.yaml-Text; liste=None entfernt den Block (= Standard-Kacheln)."""
     zeilen = text.splitlines(keepends=True)
-    kopf = next((i for i, z in enumerate(zeilen) if re.match(r"^app:\s*(#.*)?$", z)), None)
+    stelle = abschnitt(zeilen, "app")
 
     def block(einr: str) -> list[str]:
         if not liste:
             return [f"{einr}befehle: []\n"]
         return [f"{einr}befehle:\n"] + [_zeile(b, einr + "  ") for b in liste]
 
-    if kopf is None:
+    if stelle is None:
         if liste is None:
             return text
         if text and not text.endswith("\n"):
             text += "\n"
         return text + "\napp:\n" + "".join(block("  "))
-    ende = next((i for i in range(kopf + 1, len(zeilen)) if zeilen[i].strip() and not zeilen[i][0].isspace()
-                 and not zeilen[i].lstrip().startswith("#")), len(zeilen))
+    kopf, ende = stelle
     schluessel = next((i for i in range(kopf + 1, ende) if re.match(r"^\s+befehle:", zeilen[i])), None)
     if schluessel is None:
         if liste is None:
             return text
-        einr = next((re.match(r"^(\s+)", zeilen[i]).group(1) for i in range(kopf + 1, ende)
-                     if zeilen[i].strip() and not zeilen[i].lstrip().startswith("#")), "  ")
+        einr = einrueckung(zeilen, kopf, ende)
         if zeilen and not zeilen[-1].endswith("\n") and ende == len(zeilen):
             zeilen[-1] += "\n"
         zeilen[kopf + 1:kopf + 1] = block(einr)

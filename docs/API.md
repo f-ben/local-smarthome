@@ -248,7 +248,6 @@ Anmeldung gesperrt.
 | `/api/regler` | Einstellungen als Regler (`art`: zahl, schalter, auswahl, adresse) | `{werte: {schluessel: wert}}`; wird nach dem Speichern nachgelesen |
 | `/api/schnellzugriff` | `{befehle, eigen, standard, symbole}` – Kacheln der App; `eigen`: steht `app.befehle` in `config.yaml` | `{befehle: [{titel, satz, entity, symbol}]}` speichern (geprüft, sofort wirksam) oder `{standard: true}` |
 | `/api/musik` | Freigabe, Benutzer, `helfer`/`mpv` (eingerichtet?), `einhaengen` (Status), `musik` (Zustand und Sammlung) | `{aktion: verbinden, freigabe, benutzer, passwort, smb_optionen}` · `{aktion: trennen}` · `{aktion: einlesen}` · sonst wie `POST /api/app/musik` |
-| `/api/musik/suche?q=` | wie bei der App | |
 | `/api/radio` | Radiostationen `{sender: [{id, name, url}], stand}` | `{sender: [...], stand}` ersetzt die ganze Liste; mit `stand` nur, wenn sie seit dem Laden niemand geändert hat (sonst `400`) |
 | `/api/schnellzugriff/geraete` | Lichter und Schalter aus Home Assistant `{geraete: [{entity, name, bereich}]}` | |
 | `/api/modelle/probe?stimme=` | WAV | |

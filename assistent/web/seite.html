@@ -693,6 +693,8 @@ function meldung(id, j, okText) {
   m.className = "meldung " + (j && j.fehler ? "fehler" : "ok");
   m.textContent = j && j.fehler ? j.fehler : (okText || (j && j.hinweis) || "Erledigt.");
 }
+const meldungWeg = (id) => { $(id).className = "meldung"; };
+const urlOhneStrich = (u) => u.trim().replace(/\/+$/, "");
 
 /* ---------- Anmeldung ---------- */
 function zeigeAnmeldung() { $("app").hidden = true; $("anmeldung").hidden = false; stoppeLogs(); }
@@ -737,7 +739,7 @@ let wzDaten = null;
 async function ladeWerkzeuge() {
   const j = await api("/api/werkzeuge");
   if (j.fehler) { $("wzstand").textContent = ""; return meldung("wzmeldung", j); }
-  $("wzmeldung").className = "meldung";
+  meldungWeg("wzmeldung");
   wzDaten = j; zeigeWerkzeuge();
 }
 function zeigeWerkzeuge() {
@@ -1107,7 +1109,7 @@ async function ladeConfig() {
   zeigeStand();
 }
 const configGeaendert = () => configGeladen !== null && $("configtext").value !== configGeladen;
-$("configneu").onclick = () => { $("configmeldung").className = "meldung"; ladeConfig(); };
+$("configneu").onclick = () => { meldungWeg("configmeldung"); ladeConfig(); };
 $("configtext").addEventListener("input", () => zeigeStand());
 $("configtext").addEventListener("keydown", (e) => {
   if (e.key === "Tab") { e.preventDefault(); const t = e.target, a = t.selectionStart; t.setRangeText("  ", a, t.selectionEnd, "end"); zeigeStand(); }
@@ -1152,12 +1154,17 @@ const sp = { geladen: null, eingebaut: "" };   // geladen: was in der Datei steh
 let promptAbruf = null;   // beide Karten brauchen dieselbe Antwort – nur einmal holen (auf dem Pi ein eigener Prozess)
 const holePrompt = () => promptAbruf || (promptAbruf = api("/api/systemprompt/vorlage").finally(() => { promptAbruf = null; }));
 const platzhalterListe = (namen) => (namen || []).flatMap((n, i) => [i ? ", " : "", el("code", { textContent: "{" + n + "}" })]);
+/* Der gleiche Teil beider Prompt-Karten: Text, Sperre, Platzhalter. stand: sp oder kp, id: „prompt“ oder „klein“ */
+function vorlageZeigen(stand, id, v) {
+  stand.eingebaut = v.eingebaut || "";
+  $(id + "vorlage").value = stand.geladen = typeof v.eigen === "string" ? v.eigen : stand.eingebaut;
+  $(id + "vorlage").disabled = v.bearbeitbar === false;
+  $(id + "platzhalter").replaceChildren(...platzhalterListe(v.platzhalter));
+}
 async function ladePrompt() {
   const j = await holePrompt();
   if (j.fehler) return meldung("promptmeldung", j);
-  sp.eingebaut = j.eingebaut || "";
-  $("promptvorlage").value = sp.geladen = typeof j.eigen === "string" ? j.eigen : sp.eingebaut;
-  $("promptvorlage").disabled = j.bearbeitbar === false;
+  vorlageZeigen(sp, "prompt", j);
   $("promptquelle").textContent = j.bearbeitbar === false ? "Eigene Vorlagen sind aus (assistent.systemprompt_datei ist leer)."
     : typeof j.eigen === "string" ? "Eigene Fassung (" + j.datei + ")." : "Eingebaute Vorlage, noch nicht verändert.";
   const kompakt = $("promptkompakt");
@@ -1165,14 +1172,13 @@ async function ladePrompt() {
   kompakt.textContent = j.kompakt ? "Achtung: Das eingestellte Modell" + (j.modell ? " (" + j.modell + ")" : "")
     + " ist klein und läuft im Kompaktmodus mit einer eigenen, kurzen Vorlage – dieser Text gilt dafür nicht."
     + " Dafür gibt es darunter den kleinen Prompt." : "";
-  $("promptplatzhalter").replaceChildren(...platzhalterListe(j.platzhalter));
   zeigeStand();
 }
 const promptGeaendert = () => sp.geladen !== null && $("promptvorlage").value !== sp.geladen;
 const promptStandard = () => $("promptvorlage").value.trim() === sp.eingebaut.trim();
 $("promptvorlage").addEventListener("input", () => zeigeStand());
 $("prompteingebaut").onclick = () => { $("promptvorlage").value = sp.eingebaut; zeigeStand(); };
-$("promptneu").onclick = () => { $("promptmeldung").className = "meldung"; ladePrompt(); };
+$("promptneu").onclick = () => { meldungWeg("promptmeldung"); ladePrompt(); };
 $("promptzeigen").onclick = async () => { $("prompttext").hidden = false; $("prompttext").textContent = "Lade …"; const j = await api("/api/systemprompt"); $("prompttext").textContent = j.text || j.fehler; };
 
 /* Kleiner Prompt: eigener Stand, damit Speichern oder Verwerfen der einen Karte die andere nicht überschreibt */
@@ -1181,20 +1187,17 @@ async function ladeKlein() {
   const j = await holePrompt();
   if (j.fehler || !j.klein) return meldung("kleinmeldung", { fehler: j.fehler || "Kleiner Prompt nicht lesbar." });
   const k = j.klein;
-  kp.eingebaut = k.eingebaut || "";
-  $("kleinvorlage").value = kp.geladen = typeof k.eigen === "string" ? k.eigen : kp.eingebaut;
-  $("kleinvorlage").disabled = k.bearbeitbar === false;
+  vorlageZeigen(kp, "klein", k);
   $("kleinquelle").textContent = (k.bearbeitbar === false ? "Eigene Fassungen sind aus (assistent.systemprompt_klein_datei ist leer)."
     : typeof k.eigen === "string" ? "Eigene Fassung (" + k.datei + ")." : "Eingebaute Vorlage, noch nicht verändert.")
     + (j.kompakt ? " Gilt für das eingestellte Modell" + (j.modell ? " (" + j.modell + ")." : ".")
       : " Das eingestellte Modell benutzt den langen Systemprompt oben, dieser Text gilt gerade nicht.");
-  $("kleinplatzhalter").replaceChildren(...platzhalterListe(k.platzhalter));
   zeigeStand();
 }
 const kleinGeaendert = () => kp.geladen !== null && $("kleinvorlage").value !== kp.geladen;
 $("kleinvorlage").addEventListener("input", () => zeigeStand());
 $("kleineingebaut").onclick = () => { $("kleinvorlage").value = kp.eingebaut; zeigeStand(); };
-$("kleinneu").onclick = () => { $("kleinmeldung").className = "meldung"; ladeKlein(); };
+$("kleinneu").onclick = () => { meldungWeg("kleinmeldung"); ladeKlein(); };
 
 /* ---------- Musik vom NAS ---------- */
 let musikGeladen = {}, musikUhr = null;
@@ -1306,13 +1309,13 @@ async function radioSpielen(s) {
   try {
     const j = await api("/api/musik", { radio: s.id });
     if (j.fehler) { meldung("radiomeldung", j); return ladeMusik(); }   // was vorher lief, ist jetzt aus
-    $("radiomeldung").className = "meldung"; radioZustand(j);
+    meldungWeg("radiomeldung"); radioZustand(j);
   } finally { rd.wartet = ""; rdKnoepfe(); }
 }
 async function radioStopp() {
   const j = await api("/api/musik", { aktion: "stopp" });
   if (j.fehler) return meldung("radiomeldung", j);
-  $("radiomeldung").className = "meldung"; radioZustand(j);
+  meldungWeg("radiomeldung"); radioZustand(j);
 }
 async function radioSpeichern() {
   const j = await api("/api/radio", { sender: rdAusgabe(rd.liste), stand: rd.stand });
@@ -1323,7 +1326,7 @@ $("radioneu").onclick = () => {
   rd.liste.push({ id: "", name: "", url: "" }); zeigeRadio();
   $("radioliste").lastElementChild.querySelector("input").focus();
 };
-$("radioneuladen").onclick = () => { $("radiomeldung").className = "meldung"; ladeRadio(); };
+$("radioneuladen").onclick = () => { meldungWeg("radiomeldung"); ladeRadio(); };
 
 /* ---------- Wake Word und Stimme ---------- */
 let modelle = null, ladeUhr = null;
@@ -1359,7 +1362,7 @@ function zeigeWw() {
 }
 function zeigeStimme() {
   const x = gewaehlt("stimme");
-  const art = $("enginewahl").value, url = $("stimmeurl").value.trim().replace(/\/+$/, "");
+  const art = $("enginewahl").value, url = urlOhneStrich($("stimmeurl").value);
   $("stimmeurlfeld").hidden = art !== "server";
   if (art === "server") {
     $("stimmeprobe").disabled = !url;
@@ -1383,7 +1386,7 @@ $("wwwahl").onchange = zeigeWw;
 $("wwschwelle").oninput = () => { $("wwschwellewert").textContent = Number($("wwschwelle").value).toFixed(2); zeigeWw(); };
 $("stimmewahl").onchange = zeigeStimme;
 $("stimmeurl").oninput = zeigeStimme;
-$("enginewahl").onchange = () => { $("stimmemeldung").className = "meldung"; zeigeStimmen(); zeigeStimme(); };
+$("enginewahl").onchange = () => { meldungWeg("stimmemeldung"); zeigeStimmen(); zeigeStimme(); };
 document.querySelectorAll(".ladestopp").forEach((b) => b.onclick = () => api("/api/modelle", { aktion: "abbrechen" }));
 /* Wartet auf einen Download oder Test, zeigt den Fortschritt in der Karte und liefert das Ergebnis. */
 function warteAufLaden() {
@@ -1411,7 +1414,7 @@ function verfolgeLaden() {   // ein Vorgang lief schon, als die Seite geladen wu
 $("stimmeprobe").onclick = () => {
   const x = gewaehlt("stimme"), a = $("stimmeaudio");
   $("stimmeprobe").disabled = true; meldung("stimmemeldung", { hinweis: "Erzeuge Probe … (ein paar Sekunden)" });
-  a.onplaying = () => { $("stimmemeldung").className = "meldung"; };
+  a.onplaying = () => { meldungWeg("stimmemeldung"); };
   a.onended = a.onerror = async (e) => {
     $("stimmeprobe").disabled = false;
     if (e && e.type === "error") meldung("stimmemeldung", await api(a.src.replace(location.origin, "")).catch(() => ({ fehler: "Probe ging nicht." })));
@@ -1431,7 +1434,7 @@ $("wwhochladen").onclick = async () => {
 /* ---------- Sprachmodell ---------- */
 const ANDERES = "__anderes__";
 let sm = null, smLauf = 0;
-const serverAdresse = () => $("lokalurl").value.trim().replace(/\/+$/, "");
+const serverAdresse = () => urlOhneStrich($("lokalurl").value);
 const gewaehltesModell = () => $("modellwahl").value === ANDERES ? $("modellfrei").value.trim() : $("modellwahl").value;
 async function ladeSprachmodell(auswahl) {   // ohne Auswahl: das, was gerade eingestellt ist
   const lauf = ++smLauf;
@@ -1460,7 +1463,7 @@ function zeigeModell() {
       : ""].filter(Boolean).join(" ");
   zeigeAenderungen();
 }
-$("gehirnwahl").onchange = () => { $("modellmeldung").className = "meldung"; $("modellfrei").value = ""; ladeSprachmodell({ gehirn: $("gehirnwahl").value }); };
+$("gehirnwahl").onchange = () => { meldungWeg("modellmeldung"); $("modellfrei").value = ""; ladeSprachmodell({ gehirn: $("gehirnwahl").value }); };
 const serverAbfragen = () => ladeSprachmodell({ gehirn: $("gehirnwahl").value, url: serverAdresse() });
 $("lokalurl").oninput = zeigeModell;
 $("lokalurl").onchange = serverAbfragen;
@@ -1477,7 +1480,7 @@ function zeigeStt() {
     : art === "lokal" ? "" : "Deine Aufnahmen gehen an diesen Anbieter.";
   zeigeAenderungen();
 }
-$("sttwahl").onchange = () => { $("sttmeldung").className = "meldung"; zeigeStt(); };
+$("sttwahl").onchange = () => { meldungWeg("sttmeldung"); zeigeStt(); };
 $("stturl").oninput = zeigeStt;
 
 /* ---------- Regler ---------- */
@@ -1535,7 +1538,6 @@ function reglerAenderungen() {
 }
 
 /* ---------- Alle Einstellungen gemeinsam speichern ---------- */
-const urlOhneStrich = (u) => u.trim().replace(/\/+$/, "");
 function aenderungen() {
   const a = {};
   if (modelle && !modelle.fehler) {
@@ -1630,7 +1632,7 @@ function zeigeStand() {
 $("speichern").onclick = async () => {
   const liste = offen(), gut = [], schlecht = [];
   if (!liste.length) return;
-  speichertGerade = true; zeigeStand(); $("leistenmeldung").className = "meldung";
+  speichertGerade = true; zeigeStand(); meldungWeg("leistenmeldung");
   try {
     for (const s of liste) ((await s.speichern().catch(() => false)) ? gut : schlecht).push(s);
     // Neu laden, was gespeichert wurde (Fehlgeschlagenes bleibt zum Korrigieren stehen). Nach einer von Hand
@@ -1762,8 +1764,10 @@ $("boxsuchen").onclick = async () => {
     }) : [el("li", { className: "klein", textContent: "Keine Box gefunden. Ist sie im Kopplungsmodus?" })]));
   } finally { $("boxsuchen").disabled = false; }
 };
-async function ladeBt() {
-  const j = await api("/api/bt");
+async function ladeBt() { zeigeBt(await api("/api/bt")); }
+/* Während des Koppelns: Bei einem Aussetzer bleibt stehen, was da steht */
+async function ladeBtListe() { try { const j = await api("/api/bt"); if (j.geraete) zeigeBt(j); } catch (_) {} }
+function zeigeBt(j) {
   $("bthinweis").textContent = !j.verfuegbar ? "Bluetooth ist nicht verfügbar (kein Adapter oder Dienst aus)."
     : !j.empfaenger ? "Der Empfänger ist noch nicht eingerichtet: auf dem Pi ./pipewire_einrichten.sh ausführen."
     : `Erscheint am Handy als „${j.name}“. Kopplung starten, dann am Handy in den Bluetooth-Einstellungen auswählen. Per Sprache: „${$("titel").textContent}, Bluetooth koppeln“.`;
@@ -1786,7 +1790,6 @@ function zeigeCountdown(s) {
   zeigen();
   if (s > 0) btUhr = setInterval(() => { s--; zeigen(); if (s <= 0) { clearInterval(btUhr); ladeBt(); } else if (s % 5 === 0 && reiter === "bluetooth") ladeBtListe(); }, 1000);
 }
-async function ladeBtListe() { try { const j = await api("/api/bt"); if (j.geraete) ladeBt(); } catch (_) {} }
 $("btkoppeln").onclick = async () => {
   const beenden = $("btkoppeln").textContent === "Kopplung beenden";
   const j = await api("/api/bt", { aktion: beenden ? "kopplung_beenden" : "kopplung" });
@@ -1818,7 +1821,7 @@ $("appkoppeln").onclick = async () => {
   appAnzahl = (await ladeGeraete()).length;
   const j = await api("/api/kopplung", {});
   if (j.fehler) return meldung("appmeldung", j);
-  $("appmeldung").className = "meldung";
+  meldungWeg("appmeldung");
   $("appqr").innerHTML = j.qr_svg;   // SVG vom eigenen Server (assistent/web/qr.py)
   $("appadresse").textContent = j.adresse;
   $("appcode").textContent = j.code.slice(0, 3) + " " + j.code.slice(3);
