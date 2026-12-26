@@ -113,7 +113,9 @@ def test_steuern_reicht_als_ton_info_nicht():
 
 
 def test_systemprompt_nennt_musik(tmp_path):
-    from assistent.gehirn import MUSIK_HINWEIS, GehirnLokal, werkzeuge_fuer
+    from assistent.gehirn import GehirnLokal
+    from assistent.gehirn_saetze import werkzeuge_fuer
+    from assistent.gehirn_texte import MUSIK_HINWEIS
 
     cfg = _cfg(tmp_path, freigabe="//nas/Musik")
     cfg["lokal"]["url"] = "http://127.0.0.1:9/v1"
@@ -338,7 +340,7 @@ def test_hauptprogramm_stoppwort_haelt_musik_an(tmp_path):
 
 
 def test_systemprompt_musik_nicht_an_home_assistant(tmp_path):
-    from assistent.gehirn import MUSIK_HINWEIS
+    from assistent.gehirn_texte import MUSIK_HINWEIS
 
     assert '"musik_steuern", nie "smarthome_schalten"' in MUSIK_HINWEIS and "einzelnes \"Stopp\"" in MUSIK_HINWEIS
 
@@ -386,7 +388,7 @@ def test_suche_auto_heisst_zufall(tmp_path):
 
 def test_systemprompt_spiel_musik_ohne_rueckfrage():
     """Log 15:39: „Spiel Musik“ → „Was soll ich dir denn spielen?“ statt Zufallsmusik."""
-    from assistent.gehirn import MUSIK_HINWEIS
+    from assistent.gehirn_texte import MUSIK_HINWEIS
 
     assert '"Spiel Musik"' in MUSIK_HINWEIS and 'art "alles"' in MUSIK_HINWEIS and "nicht nachfragen" in MUSIK_HINWEIS
 
@@ -486,7 +488,7 @@ def test_kleines_modell_steuern_notweg(tmp_path):
     ("Was läuft gerade?", None),
 ])
 def test_musik_saetze_sind_auftraege(satz, auftrag):
-    from assistent.gehirn import _FRAGE, AUFTRAEGE
+    from assistent.gehirn_saetze import AUFTRAEGE, _FRAGE
 
     frage = bool(_FRAGE.search(satz))
     gefunden = [w[0] for muster, w, bei_frage in AUFTRAEGE if muster.search(satz) and (bei_frage or not frage)]

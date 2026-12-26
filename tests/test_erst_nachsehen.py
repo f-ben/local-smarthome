@@ -11,7 +11,8 @@ import pytest
 
 from assistent import schalten
 from assistent.config import STANDARD, _mischen
-from assistent.gehirn import Gehirn, GehirnLokal, bedingt
+from assistent.gehirn import Gehirn, GehirnLokal
+from assistent.gehirn_saetze import bedingt
 from assistent.werkzeuge import Werkzeuge
 
 from .haus_nachbau import Haus

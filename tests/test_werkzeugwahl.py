@@ -9,7 +9,7 @@ import re
 import pytest
 
 from assistent.config import STANDARD, _mischen
-from assistent.gehirn import KEINS, UNGUELTIG, argumente_pruefen, werkzeugwahl_auswerten, werkzeugwahl_frage
+from assistent.gehirn_aufrufe import KEINS, UNGUELTIG, argumente_pruefen, werkzeugwahl_auswerten, werkzeugwahl_frage
 
 from .test_kleine_modelle import _gehirn
 from .test_lokal import _aufrufe, _text
@@ -145,7 +145,7 @@ BEFEHL = {"name": "smarthome_schalten",
 
 
 def test_kurzbeschreibung_ohne_beispiele():
-    from assistent.gehirn import kurzbeschreibung
+    from assistent.gehirn_aufrufe import kurzbeschreibung
 
     assert kurzbeschreibung(BEFEHL["description"]) == "Gibt Home Assistant einen einfachen Sprachbefehl."
     assert kurzbeschreibung("Stellt einen Timer (z. B. 'Nudeln'). Mehr Text.") == "Stellt einen Timer."
@@ -171,7 +171,7 @@ def test_falscher_feldname_wird_verworfen():
 
 def test_verirrtes_think_ende_wird_nicht_vorgelesen():
     """„</think>\\nDie Zutaten …“ landete so in der App."""
-    from assistent.gehirn import DenkFilter
+    from assistent.gehirn_aufrufe import DenkFilter
 
     f = DenkFilter()
     assert f.feed("</thi") + f.feed("nk>\nDie Zutaten stehen drauf.") + f.flush() == "Die Zutaten stehen drauf."
@@ -273,7 +273,7 @@ def test_timer_ohne_namen_aus_dem_text_wird_gestellt(cfg):
      "timer_stellen"),
 ])
 def test_aufrufe_in_allen_huellen_erkannt_und_nicht_vorgelesen(ausgabe, name):
-    from assistent.gehirn import AufrufFilter, aufrufe_aus_text
+    from assistent.gehirn_aufrufe import AufrufFilter, aufrufe_aus_text
 
     f = AufrufFilter()
     gesagt = f.feed(ausgabe) + f.flush()
@@ -283,7 +283,7 @@ def test_aufrufe_in_allen_huellen_erkannt_und_nicht_vorgelesen(ausgabe, name):
 
 
 def test_normaler_text_mit_spitzen_klammern_bleibt():
-    from assistent.gehirn import AufrufFilter
+    from assistent.gehirn_aufrufe import AufrufFilter
 
     f = AufrufFilter()
     assert f.feed("<b>Wichtig</b>: Angelina Jolie ist Schauspielerin.") + f.flush() == \
@@ -378,7 +378,7 @@ def test_wieso_frage_ohne_erzwungene_werkzeugwahl(cfg):
 
 def test_loeschen_wird_nie_erzwungen(cfg):
     """Auch ohne Einwand: die Werkzeugwahl darf nichts löschen, sie rät aus einem einzelnen Satz."""
-    from assistent.gehirn import NICHT_ERZWINGEN
+    from assistent.gehirn_saetze import NICHT_ERZWINGEN
 
     g, *_ = _gehirn(cfg, [])
     kandidaten = {d["name"] for d in g._kandidaten("zucker einkaufsliste")}
@@ -402,7 +402,7 @@ def test_frage_darf_nachschauen_lassen_aber_nichts_veraendern(cfg):
     ("Wie wird das Wetter morgen?", False),
 ])
 def test_einwand_erkennen(text, erwartet):
-    from assistent.gehirn import einwand
+    from assistent.gehirn_saetze import einwand
 
     assert einwand(text) is erwartet
 
@@ -453,7 +453,7 @@ def test_systemprompt_karte_warnt_im_kompaktmodus():
     "wird es abends kühl?", "kommt ein Sturm?", "ist es morgen bewölkt?", "brauche ich einen Schirm?",
     "brauche ich heute eine Jacke?"])
 def test_wetterfragen_bekommen_das_wetter_werkzeug(frage):
-    from assistent.gehirn import _FAKT_NEIN, faktenfrage, werkzeuge_fuer
+    from assistent.gehirn_saetze import _FAKT_NEIN, faktenfrage, werkzeuge_fuer
 
     alle = [{"name": "wetter"}, {"name": "websuche"}]
     assert "wetter" in [d["name"] for d in werkzeuge_fuer(frage, alle, set())]
@@ -478,7 +478,7 @@ def test_kleines_modell_bekommt_immer_dieselben_werkzeuge(cfg):
     ("Wetter in Berlin", True), ("wetter hamburg", True), ("regnet es morgen auf Sylt?", True),
     ("wie warm ist es in der Schweiz", True), ("und in Köln?", True), ("und Köln?", True)])
 def test_ort_genannt(frage, ort):
-    from assistent.gehirn import ort_genannt
+    from assistent.gehirn_angaben import ort_genannt
 
     assert ort_genannt(frage) is ort
 
@@ -518,7 +518,7 @@ def test_wetter_holt_immer_die_ganze_woche(cfg, eingabe):
 
 
 def test_zwiebeln_schneiden_ist_kein_wetter():
-    from assistent.gehirn import _FAKT_NEIN, WERKZEUG_GRUPPEN
+    from assistent.gehirn_saetze import _FAKT_NEIN, WERKZEUG_GRUPPEN
 
     for satz in ("wie soll man Zwiebeln schneiden", "wo ist das Schneidebrett", "welcher Schneider hat offen"):
         assert not _FAKT_NEIN.search(satz)
@@ -585,7 +585,7 @@ def test_wetter_folgefrage_mit_unbekannten_koordinaten(cfg, wert):
 
 
 def test_fehlende_pflichtzahl_bleibt_unbrauchbar():
-    from assistent.gehirn import argumente_pruefen
+    from assistent.gehirn_aufrufe import argumente_pruefen
 
     schema = {"input_schema": {"properties": {"prozent": {"type": "integer"}}, "required": ["prozent"]}}
     assert argumente_pruefen(schema, {"prozent": "unbekannt"}) is None

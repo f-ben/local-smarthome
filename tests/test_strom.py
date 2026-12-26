@@ -338,7 +338,7 @@ def test_ohne_geraet_zaehler_offline(cfg):
 
 
 def test_geraet_ist_optional_und_verbrauchsfragen_waehlen_das_werkzeug(cfg):
-    from assistent.gehirn import werkzeuge_fuer
+    from assistent.gehirn_saetze import werkzeuge_fuer
 
     w = Werkzeuge(cfg, ansage=lambda t: None)
     d = next(x for x in w.definitionen() if x["name"] == "strom_ueberschuss_pruefen")

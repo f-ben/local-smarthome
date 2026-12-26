@@ -151,6 +151,11 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   Zucker war weg. Log: `Kompaktmodus: Einwand oder Wieso-Frage – keine erzwungene Werkzeugwahl`.
 - **Richtungsprüfung**: Schickt das Modell bei „Licht im Büro aus“ den Befehl „… an“ (einmal bei einem
   Testmodell passiert), geht der gesagte Satz an Home Assistant. Gilt nur für Sätze mit einer einzigen Aktion.
+- **Nichts doppelt anlegen** (große Modelle am eigenen Server und bei OpenAI, `NUR_EINMAL`): Wiederholt das Modell in derselben Antwort
+  genau denselben Timer, dieselbe Notiz, geplante Aktion oder denselben Eintrag für die Einkaufsliste, läuft er nicht noch einmal. Ohne
+  das wurden aus einem Timer acht. Was scheiterte, darf es noch einmal versuchen. Bei kleinen Modellen gilt das für alle Werkzeuge.
+- **Kein stummes Ende** (`_stummes_ende`): Kommt das Modell zu keiner Antwort (nur noch Wiederholungen, oder nach 8 Schritten), sagt das
+  Programm, was erledigt ist („Das habe ich mir gemerkt.“), sonst „Damit bin ich leider nicht fertig geworden.“
 - **Prüfung vor jedem Werkzeugaufruf** (alle Modelle, auch Claude und native Aufrufe, `_aufruf_pruefen`):
   - *Abgeschriebene Beispiele* werden nicht ausgeführt (dieselbe Regel wie bei der Werkzeugwahl). Ein 3B-Modell schickte
     bei „Licht im Büro auf 50 %“ das Beispiel „Dimme das Licht in der Küche auf 30 Prozent“ – die Küche ging an.
@@ -389,10 +394,10 @@ Ein Treffer kommt typischerweise in 1–2 s.
 
 ### Vorab-Suche
 
-`websuche.vorab: true` (Standard): Fakten-Fragen werden erkannt (`gehirn.faktenfrage`, Regex `_FAKT_JA` /
+`websuche.vorab: true` (Standard): Fakten-Fragen werden erkannt (`gehirn_saetze.faktenfrage`, Regex `_FAKT_JA` /
 `_FAKT_NEIN`) und **vor** dem Modellaufruf gesucht. Die Treffer werden an die Frage gehängt, aber nicht im
 Verlauf gespeichert. Ohne Treffer bekommt das Modell den Hinweis, aus dem Wissen zu antworten und das zu sagen.
-Fragen, die durchrutschen oder fälschlich suchen: Regex in `assistent/gehirn.py` erweitern + Test in
+Fragen, die durchrutschen oder fälschlich suchen: Regex in `assistent/gehirn_saetze.py` erweitern + Test in
 `tests/test_lokal.py`.
 
 ### Währungsfragen
@@ -407,7 +412,7 @@ Die Zentralbank veröffentlicht an Werktagen gegen 16 Uhr neue Kurse, am Wochene
 
 ## Systemprompt
 
-Der fertige Prompt besteht aus einer Vorlage (`SYSTEM_VORLAGE` in `gehirn.py`) mit Platzhaltern
+Der fertige Prompt besteht aus einer Vorlage (`SYSTEM_VORLAGE` in `gehirn_texte.py`) mit Platzhaltern
 `{name} {ort_text} {persoenlichkeit} {websuche} {smarthome} {notizen}`, den Notizen und `zusatz_regeln`.
 **Je Weg verschieden:** Für die Handy-App fällt die Zeile „Du hast keinen Bildschirm …“ (`OHNE_BILDSCHIRM`) weg,
 dafür kommen `APP_HINWEIS` (gelesen statt gehört), `APP_BILDER_HINWEIS` (Bilder mit `bild_suchen` zeigen) und

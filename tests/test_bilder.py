@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from assistent import steuerung  # noqa: E402
 from assistent.config import STANDARD, _mischen  # noqa: E402
-from assistent.gehirn import BILD_WERKZEUG, OHNE_BILDSCHIRM, gehirn_erstellen  # noqa: E402
+from assistent.gehirn import gehirn_erstellen  # noqa: E402
+from assistent.gehirn_texte import BILD_WERKZEUG, OHNE_BILDSCHIRM  # noqa: E402
 from assistent.werkzeuge import Werkzeuge  # noqa: E402
 from test_lokal import Attrappe, _aufrufe, _sse, _text  # noqa: E402
 from test_steuerung import _assistent, _ereignisse, _post  # noqa: E402

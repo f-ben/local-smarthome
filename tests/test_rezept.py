@@ -4,7 +4,8 @@ import json
 import httpx
 import pytest
 
-from assistent.gehirn import gehirn_erstellen, letzter_link
+from assistent.gehirn import gehirn_erstellen
+from assistent.gehirn_angaben import letzter_link
 from assistent.rezept import ab_zutaten, rezept_gesucht, rezept_text, zutatenliste
 from assistent.werkzeuge import Werkzeuge
 

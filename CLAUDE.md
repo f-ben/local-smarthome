@@ -22,7 +22,7 @@ muss nichts mehr Rücksicht nehmen.
 ## Befehle
 
 ```bash
-python -m pytest -q                       # alle Tests, ohne Hardware (rund 1580, etwa 9 min)
+python -m pytest -q                       # alle Tests, ohne Hardware (rund 1630, etwa 9 min)
 python -m pytest -q tests/test_lokal.py   # einzelne Datei
 python -m assistent --text                # Gehirn + Werkzeuge im Terminal (braucht config.yaml/.env)
 python -m assistent.pruefstand            # feste Testfragen ans echte Modell (schaltet wirklich, wenn trockenmodus aus ist!)
@@ -65,7 +65,7 @@ Android-App (`android/`, gehört nicht ins Pi-Paket): in Android Studio öffnen.
   wenn der Standard passt.
 - **Doku mitpflegen**: betroffene Datei in `docs/` und ggf. `README.md` aktualisieren.
 - **Vorgelesener Text**: kurz, keine Anglizismen, Zahlen/Uhrzeiten/Daten als Ziffern (`sprechen.fuer_sprache`
-  macht daraus Wörter). Systemprompt: `SYSTEM_VORLAGE` in `assistent/gehirn.py`.
+  macht daraus Wörter). Systemprompt: `SYSTEM_VORLAGE` in `assistent/gehirn_texte.py`.
 - **Neues Werkzeug**: Definition in `Werkzeuge.definitionen()` + Methode `_w_<name>`; ggf. `AKTIONEN`,
   `PLANBARE_WERKZEUGE`, Hinweis im Systemprompt. Siehe `docs/ENTWICKLUNG.md`.
 - **Neuer Dienst oder neues Installationsskript**: in `oneclickinstall.sh` (Übersicht und Ablauf), in der Dienste-Tabelle

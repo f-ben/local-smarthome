@@ -8,7 +8,10 @@ import pytest
 
 from assistent import steuerung
 from assistent.config import STANDARD, _mischen
-from assistent.gehirn import GehirnLokal, kleiner_prompt, kompakt_fuer, notweg_name, vorlage_fuellen
+from assistent.gehirn import GehirnLokal
+from assistent.gehirn_lokal import kompakt_fuer
+from assistent.gehirn_saetze import notweg_name
+from assistent.gehirn_texte import kleiner_prompt, vorlage_fuellen
 from assistent.werkzeuge import Werkzeuge
 
 

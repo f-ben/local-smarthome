@@ -78,8 +78,8 @@ Vor einer neuen kleinen Hilfsfunktion hier nachsehen, damit keine Kopien entsteh
 2. Methode `_w_<name>(self, …)` → gibt `str` oder `dict` zurück (wird JSON).
 3. Schaltet es etwas: Namen in `AKTIONEN` aufnehmen (beeinflusst das Nachfrage-Verhalten).
 4. Darf es zeitversetzt laufen: in `PLANBARE_WERKZEUGE`.
-5. Braucht das Modell eine Regel dazu: in `gehirn.py` (`SMARTHOME_HINWEIS` o. ä.). Kleine Modelle sehen es nur,
-   wenn es in `WERKZEUG_GRUPPEN` steht (Kompaktmodus); eine Kurzregel gehört ggf. nach `KOMPAKT_REGELN`.
+5. Braucht das Modell eine Regel dazu: in `gehirn_texte.py` (`SMARTHOME_HINWEIS` o. ä.). Kleine Modelle sehen es nur,
+   wenn es in `WERKZEUG_GRUPPEN` (`gehirn_saetze.py`) steht (Kompaktmodus); eine Kurzregel gehört ggf. nach `KOMPAKT_REGELN`.
 6. Dauert es lange: `self.zwischendurch("Moment …")` spricht sofort einen Satz.
 7. Für den Reiter „Werkzeuge“ im Webinterface: Namen in `BEREICHE` (`werkzeuge.py`) eintragen, bei einer Bedingung
    auch in `BEDINGUNGEN` (ein Test schlägt fehl, wenn der Bereich fehlt).

@@ -7,7 +7,8 @@ import httpx
 import pytest
 
 from assistent import waehrung
-from assistent.gehirn import SYSTEM_VORLAGE, gehirn_erstellen
+from assistent.gehirn import gehirn_erstellen
+from assistent.gehirn_texte import SYSTEM_VORLAGE
 from assistent.sprechen import SatzSplitter
 from assistent.werkzeuge import Werkzeuge
 

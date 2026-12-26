@@ -10,7 +10,7 @@ import pytest
 
 from assistent import steuerung, timerliste
 from assistent.config import STANDARD, _mischen
-from assistent.gehirn import GehirnBasis
+from assistent.gehirn_basis import GehirnBasis
 from assistent.werkzeuge import Werkzeuge
 
 
@@ -312,7 +312,7 @@ def test_wecker_mit_uhrzeit_am_pi_und_auf_dem_handy(w):
     ("Timer auf 2 Stunden und eine Viertelstunde", {"sekunden": 8100}, {"sekunden": 8100}),
     ("weck mich um 7 Uhr und um 8 Uhr", {"uhrzeit": "08:00"}, {"uhrzeit": "08:00"})])
 def test_timer_zeit_nach_dem_satz(satz, vom_modell, erwartet):
-    from assistent.gehirn import timer_zeit_pruefen
+    from assistent.gehirn_angaben import timer_zeit_pruefen
 
     assert timer_zeit_pruefen(vom_modell, satz) == erwartet
 

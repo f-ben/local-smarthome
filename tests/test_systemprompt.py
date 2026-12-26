@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from assistent.config import STANDARD, _mischen
-from assistent.gehirn import SYSTEM_VORLAGE, GehirnBasis, vorlage_fuellen, vorlage_laden
+from assistent.gehirn_basis import GehirnBasis
+from assistent.gehirn_texte import SYSTEM_VORLAGE, vorlage_fuellen, vorlage_laden
 from assistent.werkzeuge import Werkzeuge
 
 
@@ -65,7 +66,8 @@ def test_anlegen_befehl(tmp_path, capsys):
 def test_link_regel_nur_in_app_und_web_chat(tmp_path):
     # Test 21.12.2026: mit „lies keine Adressen vor“ nannten Nemotron und Gemma auf „verlink mir das erste Rezept“
     # keine Adresse – in der App sind Links aber gewünscht; vorgelesen bleiben sie verboten
-    from assistent.gehirn import LINK_REGEL, GehirnLokal
+    from assistent.gehirn import GehirnLokal
+    from assistent.gehirn_texte import LINK_REGEL
 
     cfg = _cfg(tmp_path)
     cfg["websuche"]["anbieter"] = "duckduckgo"

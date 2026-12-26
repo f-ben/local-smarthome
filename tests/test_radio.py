@@ -523,7 +523,7 @@ def test_werkzeug_nennt_radio_nur_mit_sendern(tmp_path):
     ("Mach das Radio im Bad an", None),              # kann ein Gerät sein: das Modell entscheidet
 ])
 def test_radio_saetze_sind_auftraege(satz, auftrag):
-    from assistent.gehirn import _FRAGE, AUFTRAEGE
+    from assistent.gehirn_saetze import AUFTRAEGE, _FRAGE
 
     frage = bool(_FRAGE.search(satz))
     gefunden = [w[0] for muster, w, bei_frage in AUFTRAEGE if muster.search(satz) and (bei_frage or not frage)]
@@ -536,7 +536,7 @@ def test_radio_saetze_sind_auftraege(satz, auftrag):
     ("Gestern lief auf SWR3 ein schönes Lied", None),
 ])
 def test_sendername_im_satz_ist_ein_auftrag(satz, auftrag):
-    from assistent.gehirn import sender_auftrag
+    from assistent.gehirn_saetze import sender_auftrag
 
     assert (sender_auftrag(satz, NAMEN) or (None,))[0] == auftrag
 
@@ -560,7 +560,7 @@ def test_sender_an_schaltet_nichts_im_haus_und_notweg(tmp_path):
     for satz in ("Spiel Musik von Queen", "Mach Musik lauter", "Spiel Musik aus dem Album Planet Punk"):
         assert g._musik_aufruf(("musik_abspielen",), satz) is None, satz
     assert "musik_abspielen" in [d["name"] for d in g._kandidaten("SWR3 an")]
-    from assistent.gehirn import KOMPAKT_RADIO, RADIO_HINWEIS
+    from assistent.gehirn_texte import KOMPAKT_RADIO, RADIO_HINWEIS
     assert KOMPAKT_RADIO in g._system_texte()[0]
     w.cfg["lokal"]["kompakt"] = False
     assert RADIO_HINWEIS in g._system_texte()[0]
@@ -656,7 +656,8 @@ def test_spaeter_startet_nicht_sofort(tmp_path, satz):
     ("Spiel Musik von Queen", False), ("Spiel was Ruhiges auf SWR3", False),
 ])
 def test_direkt_nur_bei_eindeutigen_saetzen(tmp_path, satz, ohne_modell):
-    from assistent.gehirn import AUFTRAEGE, GehirnLokal, sender_auftrag
+    from assistent.gehirn import GehirnLokal
+    from assistent.gehirn_saetze import AUFTRAEGE, sender_auftrag
 
     w, _ = _werkzeug(tmp_path, ["SWR3", "Radio Bob"])
     w.cfg["lokal"].update(url="http://x.invalid/v1", modell="Test-4B")

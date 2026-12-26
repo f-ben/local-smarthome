@@ -31,8 +31,9 @@ Ohne SSH, z. B. vom PC oder per VPN von unterwegs: mit dem Schlüssel eines geko
 |---|---|
 | Assistent schweigt, im Log `Gehirn … erstes Wort nach –` | ältere Fassung: Fehler des KI-Servers im Datenstrom wurde übergangen. Jetzt steht `KI-Server meldet einen Fehler: …` im Log und er sagt es an |
 | `KI-Server meldet einen Fehler: RAM low (… free < 2048 MiB guard)` | Basalt bricht ab, wenn der PC unter 2 GB RAM frei hat → Programme auf dem KI-PC schließen (z. B. Android-Emulator, Gradle: `gradlew --stop`) |
+| „Damit bin ich leider nicht fertig geworden.“ | Das Modell hat 8-mal Werkzeuge aufgerufen oder nur noch dasselbe wiederholt, ohne zu antworten. Welche, steht im Log darüber, am Ende `Keine Antwort nach … Nachrichten` |
 | Wake Word steht noch in der Frage („herr jahres …“) | Nach dem Wake Word werden die ersten 1–3 Wörter entfernt, wenn sie ihm zu mindestens 50 % ähneln (`UNSCHARF_AB`), im Log `Wake Word als '…' erkannt und entfernt`. Feste Schreibweisen: `WAKEWORD_VARIANTEN` in `assistent/__main__.py` |
-| Falsche Fakten, keine Suche im Log | Frage passt nicht auf `faktenfrage()` → Regex in `gehirn.py` erweitern |
+| Falsche Fakten, keine Suche im Log | Frage passt nicht auf `faktenfrage()` → Regex in `gehirn_saetze.py` erweitern |
 | `Vorab-Suche …: 0 Treffer` / „konnte nicht nachschauen“ | DuckDuckGo gedrosselt oder kein Internet → SearXNG einrichten |
 | Zahlen falsch vorgelesen („achtundzwanzig Uhr“) | Modell soll Ziffern schreiben (Systemprompt); eigene `systemprompt.txt` ist veraltet → anpassen |
 | Anglizismen („Showbiz“) | `tts.aussprache` oder `zusatz_regeln` |

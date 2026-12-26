@@ -13,7 +13,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from assistent import steuerung  # noqa: E402
 from assistent.config import STANDARD, _mischen  # noqa: E402
-from assistent.gehirn import VIDEO_WERKZEUG, gehirn_erstellen, video_suchbegriff, vorlage_laden  # noqa: E402
+from assistent.gehirn import gehirn_erstellen  # noqa: E402
+from assistent.gehirn_saetze import video_suchbegriff  # noqa: E402
+from assistent.gehirn_texte import VIDEO_WERKZEUG, vorlage_laden  # noqa: E402
 from assistent.videos import karte_pruefen, seiten_meta, video_aus_adresse  # noqa: E402
 from assistent.werkzeuge import Werkzeuge  # noqa: E402
 from test_lokal import Attrappe, _aufrufe, _text  # noqa: E402
@@ -392,7 +394,7 @@ def test_systemprompt_karte_steht_unter_system():
 
 def test_cli_liefert_die_vorlage_als_json(tmp_path, capsys):
     from assistent.__main__ import systemprompt_vorlage_json
-    from assistent.gehirn import KOMPAKT_AUFTRAG, PLATZHALTER, SYSTEM_VORLAGE
+    from assistent.gehirn_texte import KOMPAKT_AUFTRAG, PLATZHALTER, SYSTEM_VORLAGE
 
     cfg = _mischen(STANDARD, {})
     cfg["basis_ordner"] = str(tmp_path)
@@ -410,7 +412,7 @@ def test_cli_liefert_die_vorlage_als_json(tmp_path, capsys):
 
 
 def test_kleiner_prompt_speichern_und_zuruecksetzen(web):
-    from assistent.gehirn import KOMPAKT_AUFTRAG, kleiner_prompt
+    from assistent.gehirn_texte import KOMPAKT_AUFTRAG, kleiner_prompt
 
     c, app, _, basis = web
     assert c("/api/systemprompt", {"text": "x", "klein": True})[0] == 401
@@ -456,7 +458,7 @@ def _treffer_runde():
 
 
 def test_video_aus_dem_verlauf_passend_zum_titel():
-    from assistent.gehirn import video_aus_verlauf, videos_im_verlauf
+    from assistent.gehirn_angaben import video_aus_verlauf, videos_im_verlauf
 
     v = _treffer_runde()
     assert videos_im_verlauf(v) == [(DOKU, "DOKU / Flugzeugbau bei AIRBUS - YouTube"),
@@ -474,7 +476,7 @@ def _videos(*titel):
 
 def test_video_aus_dem_verlauf_kurze_woerter_zaehlen():
     # Das Wortmuster war doppelt vergeben: Wörter mit drei Buchstaben fielen weg, und „ISS“ ergab das Katzenvideo (26.12.2026)
-    from assistent.gehirn import video_aus_verlauf
+    from assistent.gehirn_angaben import video_aus_verlauf
 
     v = _videos("Katzen im Garten - YouTube", "Die ISS bei Nacht - YouTube")
     assert video_aus_verlauf("Poste das Video von der ISS hier rein", v) == "https://www.youtube.com/watch?v=bbbbbbbbbbb"
@@ -483,7 +485,7 @@ def test_video_aus_dem_verlauf_kurze_woerter_zaehlen():
 @pytest.mark.parametrize("frage", ["Zeig mir noch was und dann Musik", "Bitte ein Video zum Kuchen mit Obst für heute",
                                    "Such www Seiten auf"])
 def test_video_aus_dem_verlauf_fuellwoerter_zaehlen_nicht(frage):
-    from assistent.gehirn import video_aus_verlauf
+    from assistent.gehirn_angaben import video_aus_verlauf
 
     assert video_aus_verlauf(frage, _videos("Katzen und Hunde für ein Leben mit Tieren auf dem Weg zum Hof")) == ""
 
@@ -494,14 +496,14 @@ def test_video_aus_dem_verlauf_fuellwoerter_zaehlen_nicht(frage):
     "kannst du mir Videos zum Flugzeugbau raussuchen",
 ])
 def test_video_auftraege_aus_dem_log_werden_erkannt(frage):
-    from assistent.gehirn import AUFTRAEGE
+    from assistent.gehirn_saetze import AUFTRAEGE
 
     assert any(w == ("video_zeigen",) and m.search(frage) for m, w, _ in AUFTRAEGE)
 
 
 @pytest.mark.parametrize("frage", ["Such mir Filme mit Tom Hanks", "Zeig mir ein Bild von einem Hund", "Licht im Büro an"])
 def test_kein_video_auftrag(frage):
-    from assistent.gehirn import AUFTRAEGE
+    from assistent.gehirn_saetze import AUFTRAEGE
 
     assert not any(w == ("video_zeigen",) and m.search(frage) for m, w, _ in AUFTRAEGE)
 
@@ -608,7 +610,7 @@ def test_werkzeug_marke_im_text_wird_nicht_angezeigt(cfg, monkeypatch):
 
 
 def test_werkzeug_marke_wird_aufgerufen_wenn_angeboten():
-    from assistent.gehirn import aufrufe_aus_text
+    from assistent.gehirn_aufrufe import aufrufe_aus_text
 
     assert aufrufe_aus_text("<bild_suchen>Golden Retriever</bild_suchen>", {"bild_suchen"}) == \
         [("bild_suchen", {"anfrage": "Golden Retriever"})]
@@ -618,7 +620,7 @@ def test_werkzeug_marke_wird_aufgerufen_wenn_angeboten():
 
 @pytest.mark.parametrize("satz", ["Das ist <b>wichtig</b>.", "Preis: 3 < 5 Euro", "Nimm 2 Eier <und> Mehl."])
 def test_normaler_text_mit_spitzen_klammern_bleibt(satz):
-    from assistent.gehirn import AufrufFilter
+    from assistent.gehirn_aufrufe import AufrufFilter
 
     f = AufrufFilter()
     assert f.feed(satz) + f.flush() == satz and f.roh_text == ""
@@ -638,7 +640,7 @@ def test_schein_aufruf_in_funktionsschreibweise_wird_nicht_angezeigt(cfg, monkey
 
 
 def test_funktionsschreibweise_mit_hauptargument():
-    from assistent.gehirn import aufrufe_aus_text
+    from assistent.gehirn_aufrufe import aufrufe_aus_text
 
     assert aufrufe_aus_text('bild_suchen(query="Okapi")', {"bild_suchen"}) == [("bild_suchen", {"anfrage": "Okapi"})]
     assert aufrufe_aus_text('video_zeigen("Brot backen")', {"video_zeigen"}) == [("video_zeigen", {"anfrage": "Brot backen"})]
@@ -649,7 +651,7 @@ def test_funktionsschreibweise_mit_hauptargument():
 
 @pytest.mark.parametrize("satz", ["Das kostet 3 Euro (ungefähr).", "Zum Beispiel (siehe oben).", "Uhrzeit (Ortszeit): 17 Uhr"])
 def test_klammern_im_normalen_satz_bleiben(satz):
-    from assistent.gehirn import AufrufFilter
+    from assistent.gehirn_aufrufe import AufrufFilter
 
     f = AufrufFilter()
     assert f.feed(satz) + f.flush() == satz and f.roh_text == ""
@@ -724,7 +726,7 @@ def test_adresse_einer_youtube_suche_wird_zur_videosuche(cfg, werkzeug, url):
 
 
 def test_video_aus_der_rezeptsuche_wird_nicht_gezeigt():
-    from assistent.gehirn import VIDEO_WUNSCH
+    from assistent.gehirn_saetze import VIDEO_WUNSCH
     from assistent.videos import gehoert_zum_anderen_wunsch
 
     frage = ("suche ein Rezept raus für Apfelkuchen und setzt alle Zutaten auf die Einkaufsliste und danach suchst du "
@@ -742,7 +744,7 @@ def _suche(*treffer):
 
 
 def test_erfundene_video_adresse_wird_zur_suche():
-    from assistent.gehirn import video_adresse_pruefen as pruefen
+    from assistent.gehirn_angaben import video_adresse_pruefen as pruefen
 
     echt, brot = f"https://www.youtube.com/watch?v={YT}", "Zeig mir ein Video, wie man Brot backt"
     # nirgends vorgekommen → suchen, mit dem Suchbegriff des Modells oder dem aus der Frage
@@ -760,7 +762,7 @@ def test_erfundene_video_adresse_wird_zur_suche():
 
 
 def test_video_aus_dem_falschen_teil_der_frage():
-    from assistent.gehirn import video_adresse_pruefen as pruefen
+    from assistent.gehirn_angaben import video_adresse_pruefen as pruefen
 
     url = f"https://www.youtube.com/watch?v={YT}"
     frage = "such ein Rezept für Apfelkuchen und danach ein Video von the offspring"

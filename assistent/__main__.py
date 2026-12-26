@@ -394,7 +394,7 @@ class Assistent:
             self.nachfrage_erlaubt = self._rueckfrage or nachfrage_noetig(
                 antwort, modus, bool(werkzeuge is not None and werkzeuge.aktion_ausgefuehrt))
         except Exception as e:  # noqa: BLE001
-            from .gehirn import ServerFehler
+            from .gehirn_basis import ServerFehler
 
             if isinstance(e, ServerFehler):
                 log.error("KI-Server meldet einen Fehler: %s", e)
@@ -408,7 +408,7 @@ class Assistent:
     def _fehlertext(e: Exception) -> str:
         import httpx
 
-        from .gehirn import ServerFehler
+        from .gehirn_basis import ServerFehler
 
         if isinstance(e, ServerFehler):
             if re.search(r"\bRAM\b|memory|speicher", str(e), re.IGNORECASE):
@@ -649,7 +649,8 @@ def test_sprache(cfg: dict, text: str):
 def systemprompt_befehl(cfg: dict, anlegen: bool):
     from pathlib import Path
 
-    from .gehirn import PLATZHALTER, SYSTEM_VORLAGE, GehirnBasis, vorlage_laden
+    from .gehirn_basis import GehirnBasis
+    from .gehirn_texte import PLATZHALTER, SYSTEM_VORLAGE, vorlage_laden
     from .werkzeuge import Werkzeuge
 
     if anlegen:
@@ -679,8 +680,10 @@ def systemprompt_vorlage_json(cfg: dict):
     """Für das Webinterface (System → Systemprompt): eingebaute und eigene Vorlage als eine JSON-Zeile."""
     import json
 
-    from .gehirn import (KOMPAKT_AUFTRAG, PLATZHALTER, PLATZHALTER_KLEIN, SYSTEM_VORLAGE, kleine_vorlage_laden,
-                         kompakt_fuer, vorlage_laden)
+    from .gehirn_lokal import kompakt_fuer
+    from .gehirn_texte import (
+        KOMPAKT_AUFTRAG, PLATZHALTER, PLATZHALTER_KLEIN, SYSTEM_VORLAGE, kleine_vorlage_laden, vorlage_laden,
+    )
 
     text, quelle = vorlage_laden(cfg)
     klein, klein_quelle = kleine_vorlage_laden(cfg)

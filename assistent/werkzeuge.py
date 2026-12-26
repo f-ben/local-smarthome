@@ -791,7 +791,7 @@ class Werkzeuge:
             raise letzter
         return []
 
-    # Bildersuche (nur die Handy-App zeigt Bilder – das Werkzeug bietet ihr Gehirn an, siehe gehirn.BILD_WERKZEUG)
+    # Bildersuche (nur die Handy-App zeigt Bilder – das Werkzeug bietet ihr Gehirn an, siehe gehirn_texte.BILD_WERKZEUG)
 
     @property
     def bilder_aktiv(self) -> bool:
@@ -887,7 +887,7 @@ class Werkzeuge:
                     return b""
             return daten
 
-    # Videos (nur App und Web-Chat zeigen sie – das Werkzeug bietet ihr Gehirn an, siehe gehirn.VIDEO_WERKZEUG)
+    # Videos (nur App und Web-Chat zeigen sie – das Werkzeug bietet ihr Gehirn an, siehe gehirn_texte.VIDEO_WERKZEUG)
 
     def videos_suchen(self, anfrage: str, anzahl: int = 3) -> list[dict]:
         """→ Video-Karten (siehe videos.py) mit SafeSearch, Anbieter der Reihe nach wie bei der Websuche."""
@@ -1915,7 +1915,7 @@ def werkzeug_uebersicht(cfg: dict) -> dict:
         w.http.close()
         w.ha_http.close()
 
-    from .gehirn import BILD_WERKZEUG, VIDEO_WERKZEUG
+    from .gehirn_texte import BILD_WERKZEUG, VIDEO_WERKZEUG
 
     gehirn = cfg.get("gehirn", "claude")
     alle.append(dict(BILD_WERKZEUG, _hinweis="nur in der Handy-App (der Lautsprecher hat keinen Bildschirm)"))

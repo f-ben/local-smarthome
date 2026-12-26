@@ -501,7 +501,7 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 | **B** ✓ | Adresse `GET /api/musik/suche` entfernen? Die Webseite benutzt sie nicht, die App hat eine eigene. Sie steht aber in `docs/API.md`. | **Entfernen**, außer du rufst sie selbst irgendwo auf. |
 | **C** ✓ | Prüfung auf den Vorgänger (`assistent.service`) in `oneclickinstall.sh` entfernen? | **Entfernen**, den alten Assistenten gibt es nicht mehr. |
 | **D** | Fehler 1.2 ändert den Prompt für Modelle ohne eigene Werkzeugunterstützung. Vorher und nachher messen? | **Ja**, mit `tests/messen_schalten.py`; das schaltet nichts Echtes. |
-| **E** | `GehirnLokal.fragen` (rund 300 Zeilen) in benannte Schritte zerlegen und `gehirn.py` (3161 Zeilen) aufteilen? | **Erst nach Schritt 8** als eigener Plan. Das ist der größte Gewinn an Lesbarkeit, aber auch das größte Risiko, denn die Reihenfolge darin ist durch Messungen entstanden. |
+| **E** | `GehirnLokal.fragen` (rund 300 Zeilen) in benannte Schritte zerlegen und `gehirn.py` (3161 Zeilen) aufteilen? | **Erst nach Schritt 8** als eigener Plan: [PLAN_GEHIRN.md](PLAN_GEHIRN.md). Das ist der größte Gewinn an Lesbarkeit, aber auch das größte Risiko, denn die Reihenfolge darin ist durch Messungen entstanden. |
 
 ---
 

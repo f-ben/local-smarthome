@@ -9,7 +9,14 @@
 | `assistent/hilfen.py` | Gemeinsame Helfer für mehrere Module und das Webinterface, nur Standardbibliothek: Umlaute umschreiben, Befehl ausführen, JSON-Objekt lesen, JSON-Datei in einem Zug ersetzen |
 | `assistent/audio.py` | `Mikrofon` (sounddevice, Kanalwahl, Verstärkung, 16 kHz-Frames à 80 ms), `Lautsprecher` (eigener Thread, Warteschlange, Wiederverbinden, Wachhalten, Sprache vs. Signalton), Signaltöne |
 | `assistent/hoeren.py` | `WakeWord` (openWakeWord ONNX), `Aufnahme` (WebRTC-VAD, Vorlauf, Ende nach Stille), STT (Groq/OpenAI/faster-whisper) |
-| `assistent/gehirn.py` | `Gehirn` (Claude-SDK, Streaming, Anthropic-Websuche) und `GehirnLokal` (OpenAI-kompatibel, Streaming, Tool-Calls, `DenkFilter`), Systemprompt-Vorlage, `faktenfrage()`, Vorab-Suche |
+| `assistent/gehirn.py` | `gehirn_erstellen()`: wählt nach `gehirn:` in config.yaml zwischen Claude, eigenem Server und OpenAI |
+| `assistent/gehirn_texte.py` | Texte ans Modell: `SYSTEM_VORLAGE`, alle `…_HINWEIS`, Kompaktprompt (`KOMPAKT_…`), Vorlagen laden und füllen |
+| `assistent/gehirn_saetze.py` | Gesprochene Sätze verstehen, ohne KI: `AUFTRAEGE`, `faktenfrage()`, `bedingt()`, `einwand()`, Radiosender, `WERKZEUG_GRUPPEN` |
+| `assistent/gehirn_aufrufe.py` | Antworten des Modells lesen: `DenkFilter`, `AufrufFilter`, Aufrufe aus Text, Angaben gegen das Schema prüfen, Werkzeugwahl |
+| `assistent/gehirn_angaben.py` | Angaben in Aufrufen ergänzen und berichtigen: Links, Videos, Platzhalter, Ort beim Wetter, Uhrzeit beim Timer |
+| `assistent/gehirn_basis.py` | `GehirnBasis`: was alle Gehirne gemeinsam haben (Systemprompt, Verlauf, Werkzeuge ausführen, Schalten, Bilder, Videos) |
+| `assistent/gehirn_claude.py` | `Gehirn`: Claude-SDK, Streaming, Anthropic-Websuche |
+| `assistent/gehirn_lokal.py` | `GehirnLokal` (OpenAI-kompatibel, Streaming, Tool-Calls, Kompaktmodus, Vorab-Suche) und `GehirnOpenAI` |
 | `assistent/schalten.py` | Schalten ohne KI und ohne Netz: Prompt für die Absicht, Geräte und Räume finden, Gruppen und Ausnahmen, Prüfungen gegen den gesprochenen Satz, Rückfrage (`planen`) |
 | `assistent/ha_aliase.py` | Zweitnamen von Geräten, Bereichen und Etagen aus Home Assistant lesen (WebSocket, nur Lesebefehle) |
 | `assistent/werkzeuge.py` | Alle Werkzeuge: `definitionen()` + je eine Methode `_w_<name>`; Timer/geplante Aktionen, Wetter, Notizen, HA, Websuche, Bluetooth, Ausgabe; `kontext()` |

@@ -8,7 +8,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 
-from assistent.gehirn import DenkFilter, GehirnLokal, GehirnOpenAI, gehirn_erstellen
+from assistent.gehirn import GehirnLokal, GehirnOpenAI, gehirn_erstellen
+from assistent.gehirn_aufrufe import DenkFilter
 from assistent.sprechen import SatzSplitter
 from assistent.werkzeuge import Werkzeuge
 
@@ -368,7 +369,7 @@ def test_lokales_gehirn_bekommt_suchhinweis(cfg):
 # ---------------------------------------------------------------- Vorab-Suche
 
 def test_faktenfrage_erkennung():
-    from assistent.gehirn import faktenfrage
+    from assistent.gehirn_saetze import faktenfrage
 
     ja = ["Wann wurde Ralf Schumacher geboren?", "Mein Mann wurde Ralf Schumacher geboren.",
           "Wer ist der Bundeskanzler?", "Wie alt ist Helene Fischer?", "Wie viele Einwohner hat Hannover?",
@@ -508,7 +509,7 @@ def test_websuche_searxng_verwirft_adressen_ohne_host(cfg):
 
 
 def test_uhrzeiten_vorlesen_und_lotto_sucht():
-    from assistent.gehirn import faktenfrage
+    from assistent.gehirn_saetze import faktenfrage
     from assistent.sprechen import fuer_sprache
 
     assert fuer_sprache("Mittwoch um 18:25 Uhr, Samstag um 19.25 Uhr.") == \
@@ -615,7 +616,7 @@ def test_fehler_mitten_im_strom_wird_gemeldet(cfg, caplog):
     import logging
 
     from assistent.__main__ import Assistent
-    from assistent.gehirn import ServerFehler
+    from assistent.gehirn_basis import ServerFehler
 
     caplog.set_level(logging.INFO)
     fehler = _sse([{"choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}}]},

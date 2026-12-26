@@ -6,8 +6,10 @@ import json
 
 import pytest
 
-from assistent.gehirn import (AufrufFilter, GehirnLokal, GehirnOpenAI, als_text_verlauf, aufrufe_aus_text,
-                              bild_suchbegriff, modell_groesse, such_begriff)
+from assistent.gehirn import GehirnLokal, GehirnOpenAI
+from assistent.gehirn_aufrufe import AufrufFilter, als_text_verlauf, aufrufe_aus_text
+from assistent.gehirn_lokal import modell_groesse
+from assistent.gehirn_saetze import bild_suchbegriff, such_begriff
 from assistent.werkzeuge import Werkzeuge, _zeitraum
 
 from .test_lokal import Attrappe, _aufrufe, _sse, _text
@@ -335,7 +337,7 @@ def test_einkaufsliste_notweg_nimmt_link_aus_der_vorigen_runde(cfg, satz):
 
 
 def test_letzter_link_bevorzugt_gelesene_seite_vor_suchtreffern():
-    from assistent.gehirn import letzter_link
+    from assistent.gehirn_angaben import letzter_link
     assert letzter_link([{"role": "tool", "content": json.dumps({"url": "https://a.de/rezept"})},
                          {"role": "tool", "content": json.dumps({"treffer": [{"url": "https://b.de"}]})}]) \
         == "https://a.de/rezept"
@@ -406,7 +408,7 @@ def test_link_platzhalter_ohne_bekannten_link(cfg):
 
 
 def test_links_einsetzen_laesst_echte_links_und_artikel_in_ruhe():
-    from assistent.gehirn import links_einsetzen
+    from assistent.gehirn_angaben import links_einsetzen
     arg = {"artikel": ["Milch", "Rezept: https://a.de/x", "Adresse"]}
     neu, fehler = links_einsetzen(arg, [{"role": "assistant", "content": "Siehe https://b.de/rezept"}])
     assert fehler is None and neu["artikel"] == ["Milch", "Rezept: https://a.de/x", "https://b.de/rezept"]
@@ -416,7 +418,7 @@ def test_links_einsetzen_laesst_echte_links_und_artikel_in_ruhe():
 
 
 def test_kompaktregel_erlaubt_link():
-    from assistent.gehirn import KOMPAKT_REGELN
+    from assistent.gehirn_texte import KOMPAKT_REGELN
     assert "Link" in KOMPAKT_REGELN["einkaufsliste_hinzufuegen"]
 
 
@@ -439,7 +441,7 @@ def test_ohne_notweg_ehrlich_statt_erfunden(cfg):
     ("Ist das Licht im Büro an?", None),
 ])
 def test_welche_saetze_auftraege_sind(satz, auftrag):
-    from assistent.gehirn import _FRAGE, AUFTRAEGE
+    from assistent.gehirn_saetze import AUFTRAEGE, _FRAGE
 
     frage = bool(_FRAGE.search(satz))
     gefunden = [w[0] for muster, w, bei_frage in AUFTRAEGE if muster.search(satz) and (bei_frage or not frage)]
@@ -503,7 +505,7 @@ def test_grosses_modell_bleibt_wie_bisher(cfg):
                                                ("unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF", False)])
 def test_zutaten_woertlich_nur_bei_vollem_prompt(cfg, modell, mit_regel):
     """Ornith machte aus Rindergulasch „Rinderhackfleisch“ und ließ Zutaten weg; Nemotron braucht die Regel nicht (24.12.2026)."""
-    from assistent.gehirn import ZUTATEN_FELD, ZUTATEN_REGEL
+    from assistent.gehirn_texte import ZUTATEN_FELD, ZUTATEN_REGEL
 
     g, api, _, _ = _gehirn(cfg, [_text("Gut.")], modell=modell, ha=True)
     vorher = json.dumps(g.werkzeuge.definitionen(), ensure_ascii=False)
@@ -564,7 +566,7 @@ def test_pruefstand_schreibt_aufrufe_und_antwort_mit(cfg):
 
 
 def test_artikel_aus_verschiedenen_antworten():
-    from assistent.gehirn import artikel_aus_text
+    from assistent.gehirn_angaben import artikel_aus_text
 
     assert artikel_aus_text('Siehe [1]: ["Mehl", "Zucker"]') == ["Mehl", "Zucker"]
     assert artikel_aus_text("['Mehl', 'Eier']") == ["Mehl", "Eier"]
@@ -574,7 +576,7 @@ def test_artikel_aus_verschiedenen_antworten():
 def test_platzhalter_in_der_antwort_werden_zu_echten_treffern(cfg, monkeypatch):
     # Regression aus dem Log (SmolLM3, 19.12.2026): „findest du hier: [verlinke die URL]“, „Hier ist der Auszug:
     # [auszug vom Rezept]“ – obwohl die Websuche die Adressen geliefert hatte
-    from assistent.gehirn import platzhalter_fuellen
+    from assistent.gehirn_angaben import platzhalter_fuellen
 
     treffer = [{"titel": "Schnell & einfach: Erbeerboden und Tortenboden für Obstkuchen",
                 "url": "https://www.chefkoch.de/rezepte/1/Tortenboden.html", "auszug": "Ein einfacher Boden."},

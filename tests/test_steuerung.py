@@ -14,7 +14,8 @@ import pytest
 from assistent import steuerung
 from assistent.config import STANDARD, _mischen
 from assistent.einkauf import Einkaufsliste, LokaleListe
-from assistent.gehirn import APP_HINWEIS, BESTAETIGUNG_SPRACHE, BESTAETIGUNG_TON, GehirnBasis
+from assistent.gehirn_basis import GehirnBasis
+from assistent.gehirn_texte import APP_HINWEIS, BESTAETIGUNG_SPRACHE, BESTAETIGUNG_TON
 from assistent.werkzeuge import Werkzeuge
 
 
