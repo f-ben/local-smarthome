@@ -6,7 +6,7 @@ import pytest
 from assistent import schalten
 from assistent.schalten import SchaltFehler, nur_schalten, planen
 
-from .haus_nachbau import NEU, UEBEN, Haus
+from .haus_nachbau import FRISCH, NEU, UEBEN, Haus
 
 ERLAUBT = ["light", "switch", "cover", "climate", "fan", "media_player", "scene", "script", "sensor"]
 AUS, AN, ZU, HOCH = "turn_off", "turn_on", "close_cover", "open_cover"
@@ -381,3 +381,15 @@ def test_umschalten_mit_wert_ist_ein_einschalten():
     haus = Haus()
     plan = plane(haus, [A("light", AN, ["Büro"], alle=True, color_name="rot")], "Schalte das Licht im Büro auf Rot um")
     assert [s.dienst for s in plan.schritte] == [AN] and plan.schritte[0].werte == {"color_name": "red"}
+
+
+@pytest.mark.parametrize("zustand, richtig", [("on", True), ("100", True), ("30", False), ("off", False)])
+def test_messung_laesst_bei_hell_beide_deutungen_gelten(zustand, richtig):
+    """„Mach es im Flur hell“: Nemotron stellt 100 % ein, gezählt wurde nur bloßes Einschalten (26.12.2026)."""
+    erwartet = next(e for _, satz, e in FRISCH if satz == "Mach es im Flur hell")
+    haus = Haus(erwartet)
+    assert haus.stand["light.flur_eg"] == "off"
+    haus.stand["light.flur_eg"] = zustand
+    assert haus.ergebnis(erwartet)[0] is richtig
+    haus.stand["light.deckekuche"] = "off"          # ein anderes Gerät dazu bleibt falsch
+    assert not haus.ergebnis(erwartet)[0]

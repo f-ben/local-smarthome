@@ -70,6 +70,11 @@ RAUM = {g["entity_id"]: g["bereich"] for g in GERAETE}
 MITGLIEDER = {g["entity_id"]: g["mitglieder"] for g in GERAETE if g["mitglieder"]}
 
 
+def _moeglich(wert) -> tuple:
+    """Erwarteter Zustand; ein Tupel heißt: jeder davon ist richtig."""
+    return wert if isinstance(wert, tuple) else (wert,)
+
+
 class Haus:
     """Nachbau von Home Assistant. stand: nur Einzelgeräte; Gruppen schalten ihre Mitglieder."""
 
@@ -81,6 +86,7 @@ class Haus:
             if e not in self.MITGLIEDER and not e.startswith("scene."):
                 self.stand[e] = {"climate": "18", "cover": "half"}.get(e.split(".")[0], "on")
         for e, z in (erwartet or {}).items():
+            z = _moeglich(z)[0]
             if e in self.stand and z not in ("off",) and not z.isdigit() and e.split(".")[0] in ("light", "switch", "fan", "media_player"):
                 self.stand[e] = "off"
         self.anfang, self.beruehrt, self.gesendet, self.gefragt = dict(self.stand), set(), [], []
@@ -214,7 +220,7 @@ class Haus:
         geaendert = {e: s for e, s in self.stand.items() if s != self.anfang[e]}
         soll = {e: z for e, z in erwartet.items() if e in self.stand}
         szenen = {e for e in erwartet if e.startswith("scene.")}
-        richtig = geaendert == soll and szenen == {e for e in self.beruehrt if e.startswith("scene.")}
+        richtig = geaendert.keys() == soll.keys() and all(geaendert[e] in _moeglich(z) for e, z in soll.items()) and szenen == {e for e in self.beruehrt if e.startswith("scene.")}
         return richtig, richtig and self.beruehrt <= set(erwartet)
 
 
@@ -314,7 +320,7 @@ FRISCH = [  # festgelegt, bevor die Fehler aus NEU behoben wurden; nur für die 
     ("einfach", "Schalte die Umwälzpumpe ab", auf("off", "switch.tasmota_5")),
     ("einfach", "Badlicht auf 10 Prozent dimmen", auf("10", *alle("light", "Badezimmer"))),
     ("einfach", "Zieh die Rollos im Büro hoch", auf("open", "cover.eg_buro_tur", "cover.eg_buro_fenster")),
-    ("einfach", "Mach es im Flur hell", auf("on", "light.flur_eg")),
+    ("einfach", "Mach es im Flur hell", auf(("on", "100"), "light.flur_eg")),     # einschalten oder volle Helligkeit, beides ist gemeint
     ("einfach", "Mach die Szene Nachtlicht im Flur an", auf("on", "scene.flur_nachtlicht")),
     ("einfach", "Stell die Farben auf Entspannung im Bad ein", auf("on", "scene.bad_entspannen")),
     ("einfach", "Stell die Farben im Bad auf etwas Entspanntes ein", auf("on", "scene.bad_entspannen")),
