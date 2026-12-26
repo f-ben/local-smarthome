@@ -103,12 +103,10 @@ def main():
     bg = G.baugruppe()
     dm = dummies()
     farben = {"fuss": FUSS, "koerper": GEHAEUSE, "trennplatte": AKZENT, "deckel": DECKEL}
-    auge = (255, -330, 215)
-    ziel = (0, 0, 66)
 
     # 1) Zusammengebaut
     rendern([(bg[k], farben[k]) for k in bg], (270, -370, 240), (0, 0, 44), AUS / "1_zusammengebaut.png", fov=26,
-            titel="local-smarthome flach  ·  Ø 131 × 87 mm")
+            titel=f"local-smarthome flach  ·  Ø {2 * G.R:.0f} × 87 mm")
 
     # 2) Schnitt: vordere Hälfte entfernt
     def halb(m):

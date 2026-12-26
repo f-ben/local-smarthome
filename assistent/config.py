@@ -135,7 +135,7 @@ STANDARD: dict = {
         "seite_max_zeichen": 6000,
     },
     "bluetooth": {
-        # Das Gerät als Bluetooth-Lautsprecher fürs Handy (bt_empfaenger.sh richtet es ein)
+        # Das Gerät als Bluetooth-Lautsprecher fürs Handy (pipewire_einrichten.sh richtet es ein)
         "empfaenger": False,
         "name": "local-smarthome",    # so erscheint es am Handy
         "kopplung_s": 120,                 # so lange ist es nach "Bluetooth koppeln" sichtbar

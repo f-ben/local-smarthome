@@ -15,14 +15,6 @@ from assistent.werkzeuge import Werkzeuge
 
 
 @pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {})
-    c["daten_ordner"] = tmp_path
-    c["stimmen_ordner"] = tmp_path
-    return c
-
-
-@pytest.fixture
 def w(cfg):
     w = Werkzeuge(cfg, ansage=lambda t: None)
     yield w

@@ -3,18 +3,8 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
-from assistent.config import STANDARD, _mischen
 from assistent.einkauf import finden
 from assistent.werkzeuge import Werkzeuge
-
-
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {})
-    c["daten_ordner"] = tmp_path
-    return c
 
 
 def _j(w, name, eingabe=None):

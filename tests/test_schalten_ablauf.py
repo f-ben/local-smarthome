@@ -8,7 +8,7 @@ import time
 import httpx
 import pytest
 
-from assistent.config import STANDARD, _mischen
+from assistent.config import STANDARD
 from assistent.gehirn import Gehirn, GehirnLokal
 from assistent.werkzeuge import Trockenmodus, Werkzeuge
 
@@ -17,13 +17,8 @@ from .test_kleine_modelle import _antwort
 from .test_lokal import Attrappe, _aufrufe, _text
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-NVFP4"}})
-    c["daten_ordner"] = tmp_path
-    c["websuche"]["anbieter"] = "aus"
-    c["homeassistant"].update(url="http://ha.invalid", token="t")
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-NVFP4"}, "websuche": {"anbieter": "aus"},
+       "homeassistant": {"url": "http://ha.invalid", "token": "t"}}
 
 
 def _ki(*aktionen):

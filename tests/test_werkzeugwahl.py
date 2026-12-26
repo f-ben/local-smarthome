@@ -24,13 +24,7 @@ MUSIK = {"name": "musik_steuern", "description": "Steuert die Musik.",
              "wert": {"type": "integer"}}, "required": ["aktion"]}}
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"modell": KLEIN}})
-    c["daten_ordner"] = tmp_path
-    c["websuche"]["anbieter"] = "aus"
-    c["einkaufsliste"]["quelle"] = "lokal"
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"modell": KLEIN}, "websuche": {"anbieter": "aus"}, "einkaufsliste": {"quelle": "lokal"}}
 
 
 def _json_antwort(obj) -> bytes:

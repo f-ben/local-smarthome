@@ -22,7 +22,7 @@ muss nichts mehr Rücksicht nehmen.
 ## Befehle
 
 ```bash
-python -m pytest -q                       # alle Tests, ohne Hardware (~145, ca. 1 min)
+python -m pytest -q                       # alle Tests, ohne Hardware (rund 1580, etwa 9 min)
 python -m pytest -q tests/test_lokal.py   # einzelne Datei
 python -m assistent --text                # Gehirn + Werkzeuge im Terminal (braucht config.yaml/.env)
 python -m assistent.pruefstand            # feste Testfragen ans echte Modell (schaltet wirklich, wenn trockenmodus aus ist!)
@@ -74,7 +74,7 @@ Android-App (`android/`, gehört nicht ins Pi-Paket): in Android Studio öffnen.
   `musik_einhaengen.sh`, `searxng_einrichten.sh`, `stt_server/einrichten_debian.sh`) müssen **mehrfach ausführbar** sein
   und dürfen bestehende Einstellungen nicht überschreiben (vorher sichern). Mit `bash -n` prüfen.
   Kein `bluetoothctl` direkt nach `systemctl restart bluetooth` (Segfault) – `busctl` nehmen.
-- **3D-Modelle** (`hardware/`): nach jeder Änderung `pruefen.py` laufen lassen – jede STL muss im Slicer als
+- **3D-Modelle** (`hardware/`): nach jeder Änderung `python hardware/pruefen.py` laufen lassen – jede STL muss im Slicer als
   massiv erkannt werden („ALLE OK“), vor jeder Übergabe.
 
 ## Fallen, die schon einmal zugeschlagen haben
@@ -98,7 +98,7 @@ Android-App (`android/`, gehört nicht ins Pi-Paket): in Android Studio öffnen.
 - Wake Word `alexa`, Schwelle 0.8. Home Assistant `http://192.168.1.51:8123`; Einkaufsliste `todo.einkaufsliste`;
   Stromüberschuss im Modus `schwelle` mit `sensor.zahler_411_kpl_leistung`, `weather.forecast_home_2`,
   `input_number.waesche_schwelle_watt`. Webinterface und Bluetooth-Empfänger sind eingerichtet.
-- Musik: NAS-Freigabe `\\192.168.1.250\public\Musik` (SMB, eingehängt nach `/mnt/musik`, `docs/MUSIK.md`).
-  `musik_einhaengen.sh` läuft als root-eigene Kopie `/usr/local/sbin/assistent-musik-einhaengen` – nach Änderungen
+- Musik: NAS-Freigabe `\\192.168.1.250\public\Musik` (SMB, eingehängt nach `/mnt/local_smarthome_musik`, `docs/MUSIK.md`).
+  `musik_einhaengen.sh` läuft als root-eigene Kopie `/usr/local/sbin/local-smarthome-musik-einhaengen` – nach Änderungen
   daran muss Ben `bash musik_einrichten.sh` erneut ausführen.
 - Offene Themen: `docs/OFFENE_PUNKTE.md`.

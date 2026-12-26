@@ -25,11 +25,7 @@ ARD = ("https://www.ardmediathek.de/video/die-maus/flugzeugbau-teil-1/wdr/"
 YT = "dQw4w9WgXcQ"
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B", "url": "http://127.0.0.1:9/v1"}})
-    c["daten_ordner"] = tmp_path
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B", "url": "http://127.0.0.1:9/v1"}}
 
 
 # ---------------------------------------------------------------- Adressen erkennen

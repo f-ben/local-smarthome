@@ -76,7 +76,7 @@ Deshalb:
 Alle Maße sind in `gehaeuse.py` oben als Parameter änderbar. Neu erzeugen:
 
 ```bash
-pip install manifold3d trimesh numpy scipy networkx
+pip install -r ../requirements.txt
 python gehaeuse.py      # schreibt stl/
-python pruefen.py       # prüft jede STL auf geschlossen/massiv und schneidet sie in 0,2-mm-Schichten
+python ../pruefen.py . # prüft jede STL auf geschlossen/massiv und schneidet sie in 0,2-mm-Schichten
 ```

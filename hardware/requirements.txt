@@ -5,6 +5,7 @@ numpy
 scipy
 networkx
 shapely
+rtree
 # nur für Vorschaubilder (render/bilder.py)
 pillow
 matplotlib

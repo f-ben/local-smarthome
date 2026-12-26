@@ -1,6 +1,6 @@
 """Bluetooth-Empfänger: Das Gerät als Bluetooth-Lautsprecher fürs Handy.
 
-Die Wiedergabe selbst macht bluealsa-aplay (eigener Dienst, siehe bt_empfaenger.sh). Hier steckt nur
+Die Wiedergabe selbst macht PipeWire (siehe pipewire_einrichten.sh). Hier steckt nur
 die Steuerung: Kopplungsfenster öffnen, Geräte anzeigen/trennen/entfernen und die Musik am Handy per
 AVRCP pausieren, solange der Assistent zuhört oder spricht.
 """

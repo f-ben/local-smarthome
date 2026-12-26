@@ -27,7 +27,6 @@ while [[ "${1:-}" == -* ]]; do shift; done
 SYSTEMCTL = """#!/bin/bash
 echo "systemctl $*" >> "$PROTOKOLL"
 case "$1" in
-  cat) [ "${ALTER_ASSISTENT:-}" = ja ] ;;
   is-active) [[ " ${AKTIV:-} " == *" ${!#} "* ]] ;;
 esac
 """
@@ -140,7 +139,7 @@ def test_ausgelagerte_dienste_werden_nur_eingetragen(pi):
 
 @brauchtbash
 def test_nur_ein_dienst_auf_anderem_server(pi):
-    code, text = pi("--ja", "--nur", "spracherkennung,websuche", ALTER_ASSISTENT="ja")
+    code, text = pi("--ja", "--nur", "spracherkennung,websuche")
     assert code == 0, text
     assert pi.aufrufe == [PARAKEET, SUCHE]                   # nichts vom Gerät, auch keine config.yaml
     assert not (pi.ordner / "config.yaml").exists()
@@ -154,12 +153,6 @@ def test_vorhandene_config_bleibt(pi):
     code, text = pi("--ja", AKTIV=ALLE_AKTIV)
     assert code == 0 and (pi.ordner / "config.yaml").read_text(encoding="utf-8") == eigene
     assert "config.yaml bleibt, wie sie ist" in text
-
-
-@brauchtbash
-def test_nicht_neben_den_heutigen_assistenten(pi):
-    code, text = pi("--ja", ALTER_ASSISTENT="ja")
-    assert code == 1 and "zweite SD-Karte" in text and not pi.aufrufe
 
 
 @brauchtbash
@@ -316,3 +309,40 @@ def test_alter_projektname_kommt_nicht_mehr_vor():
     # CLAUDE.md nennt den Ordner des Vorgängers, weil dort nichts geändert werden darf
     treffer = [p.name for p in dateien if p.name != "CLAUDE.md" and alt.search(p.read_text(encoding="utf-8"))]
     assert len(dateien) > 40 and not treffer
+
+
+ALTE_CONFIG = """# meine Datei
+audio:
+  # Karte am USB-Anschluss
+  system: alsa        # alsa oder pipewire
+  eingang: "plughw:CARD=Series,DEV=0"
+  lautstaerke: 40
+
+stt:
+  anbieter: groq   # bleibt
+bluetooth:
+  name: Küche
+  empfaenger: false
+"""
+
+
+@pytest.mark.parametrize("vorher", [ALTE_CONFIG, "stt:\n  anbieter: groq\n", "audio:\n  system: alsa\nbluetooth:\n  name: Bad", None],
+                         ids=["eigene", "ohne Abschnitte", "ohne Zeilenende", "Vorlage"])
+def test_pipewire_skript_stellt_die_config_um(tmp_path, vorher):
+    """Der Python-Teil aus Schritt 7 des Skripts: vier Werte ändern, alles andere samt Kommentaren behalten."""
+    vorher = vorher or (WURZEL / "config.example.yaml").read_text(encoding="utf-8")
+    datei = tmp_path / "config.yaml"
+    datei.write_text(vorher, encoding="utf-8")
+    skript = (WURZEL / "pipewire_einrichten.sh").read_text(encoding="utf-8").split('echo "== 7/7')[1]
+    programm = re.search(r"<<'PY'\n(.*?)^PY$", skript, re.S | re.M).group(1)
+    for _ in range(2):                                       # mehrfach ausführbar
+        subprocess.run([sys.executable, "-"], input=programm.encode(), cwd=tmp_path, check=True,
+                       env={**os.environ, "PYTHONPATH": str(WURZEL), "PYTHONUTF8": "1"})
+        nachher = datei.read_text(encoding="utf-8")
+        soll = yaml.safe_load(vorher)
+        soll.setdefault("audio", {}).update(system="pipewire", eingang="default", ausgang="default")
+        soll.setdefault("bluetooth", {})["empfaenger"] = True
+        assert yaml.safe_load(nachher) == soll
+    for zeile in vorher.splitlines():
+        if zeile.lstrip().startswith("#"):
+            assert zeile in nachher

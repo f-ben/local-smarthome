@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 7 sind umgesetzt**, Schritt 8 ist offen.
+Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Alle acht Schritte sind umgesetzt.** Offen ist nur Entscheidung E.
 
 ## Kurzfassung
 
@@ -34,7 +34,7 @@ Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Schritt 1 bis 7 sind umgesetz
 | 5 | ✓ Sprache, Audio, Musik, Bluetooth, Start, Steuerung | klein |
 | 6 | ✓ Gehirn, Werkzeuge, Schalten | mittel |
 | 7 | ✓ Handy-App | mittel, eigene Tests mit Gradle |
-| 8 | Skripte, Hardware, Doku | klein |
+| 8 | ✓ Skripte, Hardware, Tests, Doku | klein |
 
 Die Tabellen sind nach Funktion geordnet. In Klammern steht bei jeder Nummer der Schritt.
 
@@ -136,6 +136,20 @@ ausgeschriebene Klassennamen und vertauschte Kommentare in `Api.kt`.
 - **Gewollter Unterschied:** „Verbindung testen“ zeigt auch „spricht gerade“.
 
 Nicht geprüft: ein echtes Handy, WireGuard und die Spracheingabe. Tests: 141 in der App bestehen.
+
+### Ergebnis von Schritt 8 (26.12.2026)
+
+Alle mit (8) markierten Änderungen sind umgesetzt. Ben hat A und C entschieden: Die alten Bluetooth-Skripte und die Prüfung auf den
+Vorgänger sind weg.
+
+- **Zuerst Tests:** Vier neue Tests prüfen, wie `pipewire_einrichten.sh` die `config.yaml` ändert. Sie bestanden vor und nach dem Umbau.
+  Neu ist nur, dass Kommentare hinter den geänderten Werten stehen bleiben.
+- **Gehäuse:** `hardware/pruefen.py` meldet für alle 20 Druckteile „ALLE OK“, mit denselben Werten wie die drei alten Dateien. Auch
+  `passung.py` liefert dasselbe. Die STL-Dateien sind unverändert.
+- **Dabei gefunden:** In `hardware/requirements.txt` fehlte `rtree`, ohne das die Prüfung abbricht. `hardware/README.md` nannte für die
+  Skripte einen falschen Ordner. Beides ist behoben.
+
+Nicht geprüft: die Skripte auf einem echten Pi und neue Vorschaubilder. Tests: 1577 in Python bestehen, einer wird wie bisher übersprungen.
 
 ---
 
@@ -449,8 +463,8 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 | Nr. | Datei | Alter Code | Neuer Code | Erklärung |
 |---|---|---|---|---|
 | 9.1 (8) | `pipewire_einrichten.sh` | eigenes `def setzen(s, block, schluessel, wert)` im eingebetteten Python | `from assistent.web.modelle import yaml_wert_setzen` | Zwei Programme zum Ändern von `config.yaml` sind eins zu viel. **Achtung:** `empfaenger` muss dann `True` heißen, nicht `"true"`. Vorher prüfen, dass das Skript an dieser Stelle die `.venv` hat. |
-| 9.2 (8) | `bluetooth.sh`, `bt_empfaenger.sh` | überholte Skripte | siehe Entscheidung A | |
-| 9.3 (8) | `oneclickinstall.sh` | Abbruch bei `assistent.service` | siehe Entscheidung C | |
+| 9.2 (8) | `bluetooth.sh`, `bt_empfaenger.sh` | überholte Skripte | entfallen | Entscheidung A. `pipewire_einrichten.sh` kann alles davon. |
+| 9.3 (8) | `oneclickinstall.sh` | Abbruch bei `assistent.service` | entfällt | Entscheidung C. |
 
 ### Hardware
 
@@ -459,7 +473,7 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 | 9.4 (8) | `gehaeuse_cm4/d118/passung.py`, `gehaeuse_cm4/d131/passung.py`, `gehaeuse_pi5/passung.py` | `import numpy as np` | entfällt | Unbenutzt. |
 | 9.5 (8) | `gehaeuse_cm4/render/bilder.py`, `gehaeuse_pi5/render/bilder.py` | `auge = (255, -330, 215)`, bei CM4 auch `ziel` | entfallen | Nie gelesen. Beim Pi 5 wird `ziel` gebraucht und bleibt. |
 | 9.6 (8) | `gehaeuse_cm4/render/bilder.py` | `titel="local-smarthome flach  ·  Ø 131 × 87 mm"` | `f"… Ø {2 * G.R:.0f} × 87 mm"` | Das Skript zeichnet als Standard Ø 118, schreibt aber Ø 131 darüber. |
-| 9.7 (8) | `gehaeuse_cm4/d118/`, `gehaeuse_cm4/d131/`, `gehaeuse_pi5/` | je ein `pruefen.py`, alle drei wörtlich gleich | eine Datei `hardware/pruefen.py`, der Ordner als Angabe | Danach muss sie für alle drei Gehäuse „ALLE OK“ melden. `hardware/README.md`, die Anleitungen und `CLAUDE.md` mit anpassen. |
+| 9.7 (8) | `gehaeuse_cm4/d118/`, `gehaeuse_cm4/d131/`, `gehaeuse_pi5/` | je ein `pruefen.py`, alle drei wörtlich gleich | eine Datei `hardware/pruefen.py`, ohne Angabe für alle Gehäuse | Ein Ordner ohne STL-Dateien ist jetzt ein Fehler, vorher hieß es auch dann „ALLE OK“. `hardware/README.md`, die Anleitungen und `CLAUDE.md` mit anpassen. |
 
 ### Tests
 
@@ -467,13 +481,13 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 |---|---|---|---|---|
 | 9.8 (2) | `test_schalten.py` | Importe `auswahl_lesen`, `ist_ja`, `ist_nein`, `schalt_prompt`, `schaltsatz`, `NAMEN` | entfallen | Unbenutzt. |
 | 9.9 (2) | `test_tempo.py`, `test_anhaenge.py` | Importe `pytest` bzw. `FakeGehirn` | entfallen | Unbenutzt. |
-| 9.10 (8) | `test_bilder.py`/`test_videos.py`, `test_ha_schutz.py`/`test_schalten_ablauf.py`, `test_logik.py`/`test_timer.py` | dreimal je zwei gleiche `cfg`-Vorbereitungen | drei benannte Vorbereitungen in `conftest.py` | Zuletzt, damit die Tests während des Umbaus unverändert als Maßstab dienen. |
+| 9.10 (8) | 13 Testdateien | fast gleiche `cfg`-Vorbereitung in jeder Datei | eine in `conftest.py`, die Abweichungen stehen als `CFG` in der Testdatei | Zuerst waren nur sechs Dateien gezählt. |
 
 ### Doku
 
 | Nr. | Datei | Alter Text | Neuer Text | Erklärung |
 |---|---|---|---|---|
-| 9.11 (8) | `CLAUDE.md` | „~145, ca. 1 min“ | „rund 1440, etwa 9 min“ | Gemessen: 1436 bestanden in 524 s. |
+| 9.11 (8) | `CLAUDE.md` | „~145, ca. 1 min“ | „rund 1580, etwa 9 min“ | Gezählt nach Schritt 8. |
 | 9.12 (8) | `CLAUDE.md` | `/mnt/musik`, `/usr/local/sbin/assistent-musik-einhaengen` | `/mnt/local_smarthome_musik`, `/usr/local/sbin/local-smarthome-musik-einhaengen` | So heißen sie im Code. |
 | 9.13 (8) | `docs/ENTWICKLUNG.md` | – | Absatz zu `hilfen.py` und `web/yaml_text.py` | Damit neue Kopien gar nicht erst entstehen. |
 
@@ -483,9 +497,9 @@ Pfad: `android/app/src/main/java/de/wohnzimmer/assistent/`
 
 | | Frage | Empfehlung |
 |---|---|---|
-| **A** | `bluetooth.sh` und `bt_empfaenger.sh` löschen? Die Doku nennt sie „überholt“ und „nur noch für Sonderfälle“. `bt_empfaenger.sh` ruft außerdem `bluetoothctl` direkt nach dem Neustart des Dienstes auf, was laut `CLAUDE.md` abstürzen kann. | **Löschen**, samt der Verweise in Doku, `config.py`, `bt.py` und `test_web.py`. In Git bleiben sie auffindbar. |
+| **A** ✓ | `bluetooth.sh` und `bt_empfaenger.sh` löschen? Die Doku nennt sie „überholt“ und „nur noch für Sonderfälle“. `bt_empfaenger.sh` ruft außerdem `bluetoothctl` direkt nach dem Neustart des Dienstes auf, was laut `CLAUDE.md` abstürzen kann. | **Löschen**, samt der Verweise in Doku, `config.py`, `bt.py` und `test_web.py`. In Git bleiben sie auffindbar. |
 | **B** ✓ | Adresse `GET /api/musik/suche` entfernen? Die Webseite benutzt sie nicht, die App hat eine eigene. Sie steht aber in `docs/API.md`. | **Entfernen**, außer du rufst sie selbst irgendwo auf. |
-| **C** | Prüfung auf den Vorgänger (`assistent.service`) in `oneclickinstall.sh` entfernen? | **Entfernen**, den alten Assistenten gibt es nicht mehr. |
+| **C** ✓ | Prüfung auf den Vorgänger (`assistent.service`) in `oneclickinstall.sh` entfernen? | **Entfernen**, den alten Assistenten gibt es nicht mehr. |
 | **D** | Fehler 1.2 ändert den Prompt für Modelle ohne eigene Werkzeugunterstützung. Vorher und nachher messen? | **Ja**, mit `tests/messen_schalten.py`; das schaltet nichts Echtes. |
 | **E** | `GehirnLokal.fragen` (rund 300 Zeilen) in benannte Schritte zerlegen und `gehirn.py` (3161 Zeilen) aufteilen? | **Erst nach Schritt 8** als eigener Plan. Das ist der größte Gewinn an Lesbarkeit, aber auch das größte Risiko, denn die Reihenfolge darin ist durch Messungen entstanden. |
 

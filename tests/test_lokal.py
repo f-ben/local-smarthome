@@ -8,7 +8,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 
-from assistent.config import STANDARD, _mischen
 from assistent.gehirn import DenkFilter, GehirnLokal, GehirnOpenAI, gehirn_erstellen
 from assistent.sprechen import SatzSplitter
 from assistent.werkzeuge import Werkzeuge
@@ -51,12 +50,7 @@ class Attrappe:
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B",
-                                                          "extra": {"reasoning_effort": "none"}}})
-    c["daten_ordner"] = tmp_path
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B", "extra": {"reasoning_effort": "none"}}}
 
 
 def test_denkfilter_auch_ueber_stueckgrenzen():

@@ -82,8 +82,8 @@ in `/boot/firmware/config.txt` brauchst du (hast du schon, wenn Tascam und Jabra
 Alle Maße stehen oben in `gehaeuse.py`. Neu erzeugen und prüfen:
 
 ```bash
-pip install manifold3d trimesh numpy scipy networkx
+pip install -r ../../requirements.txt
 python gehaeuse.py      # schreibt stl/
-python pruefen.py       # prüft jede STL auf geschlossen/massiv, schneidet in 0,2-mm-Schichten
+python ../../pruefen.py . # prüft jede STL auf geschlossen/massiv, schneidet in 0,2-mm-Schichten
 python passung.py       # Kollisionsprüfung mit Platzhaltern für alle Bauteile
 ```

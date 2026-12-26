@@ -30,5 +30,15 @@ def _keine_aliase_aus_dem_netz(monkeypatch):
     monkeypatch.setattr(Werkzeuge, "_registrierung", lambda self, ids: {})
 
 
+@pytest.fixture
+def cfg(request, tmp_path):
+    """Die Standardeinstellungen, geändert um CFG aus der Testdatei (falls vorhanden). Dateien landen im Testordner."""
+    from assistent.config import STANDARD, _mischen
+
+    c = _mischen(STANDARD, getattr(request.module, "CFG", {}))
+    c["daten_ordner"] = c["stimmen_ordner"] = tmp_path
+    return c
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "werkzeuge_pruefen: echte Prüfung, ob der Server Werkzeuge versteht")

@@ -6,7 +6,6 @@ import json
 
 import pytest
 
-from assistent.config import STANDARD, _mischen
 from assistent.gehirn import (AufrufFilter, GehirnLokal, GehirnOpenAI, als_text_verlauf, aufrufe_aus_text,
                               bild_suchbegriff, modell_groesse, such_begriff)
 from assistent.werkzeuge import Werkzeuge, _zeitraum
@@ -16,13 +15,7 @@ from .test_lokal import Attrappe, _aufrufe, _sse, _text
 NAMEN = {"smarthome_schalten", "websuche", "einkaufsliste_hinzufuegen", "timer_stellen"}
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B"}})
-    c["daten_ordner"] = tmp_path
-    c["websuche"]["anbieter"] = "aus"
-    c["einkaufsliste"]["quelle"] = "lokal"
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B"}, "websuche": {"anbieter": "aus"}, "einkaufsliste": {"quelle": "lokal"}}
 
 
 def _gehirn(cfg, antworten, modell=None, werkzeuge=None, ha=False):

@@ -246,10 +246,6 @@ hier() { [ "${WAHL[$1]:-}" = hier ] || [ "${WAHL[$1]:-}" = vosk ]; }
 
 if [ "$GERAET" = ja ]; then
   [ "$(id -u)" -ne 0 ] || abbruch "Nicht als root starten, sondern als normaler Nutzer (die Skripte rufen sudo selbst auf)."
-  # Der Vorgänger braucht dasselbe Mikrofon und denselben Lautsprecher; er soll unberührt bleiben
-  if systemctl cat assistent.service >/dev/null 2>&1; then
-    abbruch "Auf diesem Gerät ist schon der Vorgänger (Dienst assistent) eingerichtet. Nimm für local-smarthome ein anderes Gerät oder eine zweite SD-Karte."
-  fi
 fi
 for datei in install.sh web_einrichten.sh pipewire_einrichten.sh musik_einrichten.sh searxng_einrichten.sh stt_server/einrichten_debian.sh; do
   [ -f "$DIR/$datei" ] || abbruch "$datei fehlt im Ordner $DIR."

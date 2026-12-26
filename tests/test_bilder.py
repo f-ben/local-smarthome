@@ -7,7 +7,6 @@ import urllib.request
 from pathlib import Path
 
 import httpx
-import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -19,11 +18,7 @@ from test_lokal import Attrappe, _aufrufe, _sse, _text  # noqa: E402
 from test_steuerung import _assistent, _ereignisse, _post  # noqa: E402
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B", "url": "http://127.0.0.1:9/v1"}})
-    c["daten_ordner"] = tmp_path
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"modell": "Qwen4-35B-A3B", "url": "http://127.0.0.1:9/v1"}}
 
 
 def _searxng(cfg, antwort, aufrufe=None):

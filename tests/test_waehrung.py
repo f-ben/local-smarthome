@@ -7,7 +7,6 @@ import httpx
 import pytest
 
 from assistent import waehrung
-from assistent.config import STANDARD, _mischen
 from assistent.gehirn import SYSTEM_VORLAGE, gehirn_erstellen
 from assistent.sprechen import SatzSplitter
 from assistent.werkzeuge import Werkzeuge
@@ -67,11 +66,7 @@ def _netz(status=200):
     return httpx.Client(transport=httpx.MockTransport(antwort)), anfragen
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"url": "http://basalt:8080/v1", "modell": "m"}})
-    c["daten_ordner"] = tmp_path
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"url": "http://basalt:8080/v1", "modell": "m"}}
 
 
 def test_werkzeug_rechnet_um_und_merkt_sich_die_kurse(cfg):

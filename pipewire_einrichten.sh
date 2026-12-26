@@ -3,7 +3,7 @@
 #   - Musik vom Handy per Bluetooth empfangen,
 #   - Ton an eine Bluetooth-Box senden (oder an den USB-Lautsprecher),
 #   - beides mischen – die Ausgabe wählst du im Webinterface oder per Sprache ("spiel über die Küchenbox").
-# Ersetzt bluez-alsa/dmix aus bt_empfaenger.sh und bluetooth.sh (deren Einstellungen werden gesichert/abgeschaltet).
+# Eine ältere Einrichtung mit bluez-alsa/dmix wird dabei abgeschaltet, ihre ~/.asoundrc gesichert.
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 NUTZER="$(id -un)"
@@ -119,22 +119,12 @@ busctl --system set-property org.bluez $ADAPTER org.bluez.Adapter1 Discoverable 
 echo "== 7/7 config.yaml: audio.system = pipewire, Bluetooth-Empfänger an"
 cp config.yaml config.yaml.vor-pipewire
 .venv/bin/python - <<'PY'
-import re, pathlib
-p = pathlib.Path("config.yaml"); s = p.read_text(encoding="utf-8")
-def setzen(s, block, schluessel, wert):
-    if re.search(rf"^{block}:", s, re.M) is None:
-        return s.rstrip() + f"\n\n{block}:\n  {schluessel}: {wert}\n"
-    m = re.search(rf"^{block}:\n((?:[ \t]+.*\n|\n)*)", s, re.M)
-    inhalt = m.group(1)
-    if re.search(rf"^\s+{schluessel}:", inhalt, re.M):
-        neu = re.sub(rf"^(\s+){schluessel}:.*$", rf"\g<1>{schluessel}: {wert}", inhalt, count=1, flags=re.M)
-    else:
-        neu = f"  {schluessel}: {wert}\n" + inhalt
-    return s[:m.start(1)] + neu + s[m.end(1):]
-s = setzen(s, "audio", "system", "pipewire")
-s = setzen(s, "audio", "eingang", "default")
-s = setzen(s, "audio", "ausgang", "default")
-s = setzen(s, "bluetooth", "empfaenger", "true")
+from pathlib import Path
+from assistent.web.modelle import yaml_wert_setzen
+p = Path("config.yaml"); s = p.read_text(encoding="utf-8")
+for abschnitt, schluessel, wert in (("audio", "system", "pipewire"), ("audio", "eingang", "default"),
+                                    ("audio", "ausgang", "default"), ("bluetooth", "empfaenger", True)):
+    s = yaml_wert_setzen(s, abschnitt, schluessel, wert)
 p.write_text(s, encoding="utf-8")
 PY
 # Standard-Ausgabe: der USB-Lautsprecher (nicht HDMI, das PipeWire sonst gern nimmt)

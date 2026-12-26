@@ -10,20 +10,11 @@ import httpx
 import numpy as np
 import pytest
 
-from assistent.config import STANDARD, _mischen
 from assistent.hoeren import Aufnahme, bereinigen
 from assistent.sprechen import SatzSplitter, fuer_sprache
 
 
 # ---------------------------------------------------------------- Hilfen
-
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {})
-    c["daten_ordner"] = tmp_path
-    c["stimmen_ordner"] = tmp_path
-    return c
-
 
 def saetze(text_stuecke):
     raus = []

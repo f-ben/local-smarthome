@@ -1,5 +1,7 @@
 """Prüft jede STL wie ein Slicer.
 
+Aufruf:  python pruefen.py [Ordner …]   ohne Angabe alle Gehäuse; gelesen wird <Ordner>/stl/
+
 1. Netz-Prüfung (wie admesh/PrusaSlicer): geschlossen, jede Kante genau 2 Dreiecke, Normalen einheitlich
    nach außen, genau ein Körper, positives Volumen.
 2. Die STL wird neu eingelesen und als Manifold-Volumenkörper aufgebaut (schlägt bei offenen/kaputten Netzen fehl).
@@ -7,6 +9,7 @@
    (Manifold und trimesh): jede Schicht muss eine gefüllte Fläche > 0 haben, beide Verfahren müssen
    übereinstimmen, und Fläche × Schichthöhe muss das Volumen ergeben → das Teil ist massiv, nicht hohl.
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -14,10 +17,11 @@ import trimesh
 from manifold3d import Manifold, Mesh
 
 SCHICHT = 0.2
-ordner = Path(__file__).resolve().parent / "stl"
+ordner = [Path(a) / "stl" for a in sys.argv[1:]] or sorted(Path(__file__).resolve().parent.glob("gehaeuse_*/**/stl"))
+dateien = [d for o in ordner for d in sorted(o.glob("*.stl")) or sys.exit(f"Keine STL-Dateien in {o}")]
 alles_ok = True
 
-for datei in sorted(ordner.glob("*.stl")):
+for datei in dateien:
     t = trimesh.load_mesh(datei, process=True)
     _, anzahl = np.unique(t.edges_sorted, axis=0, return_counts=True)
     offene_kanten, mehrfach = int((anzahl == 1).sum()), int((anzahl > 2).sum())
@@ -45,7 +49,7 @@ for datei in sorted(ordner.glob("*.stl")):
           and offene_kanten == 0 and mehrfach == 0 and koerper == 1 and leer == 0 and abweichend == 0
           and abs(vol_schichten - t.volume) / t.volume < 0.02)
     alles_ok &= ok
-    print(f"{datei.name:18s} {'OK    ' if ok else 'FEHLER'} geschlossen={t.is_watertight} "
+    print(f"{datei.parent.parent.name}/{datei.name:18s} {'OK    ' if ok else 'FEHLER'} geschlossen={t.is_watertight} "
           f"Normalen_einheitlich={t.is_winding_consistent} Volumenkörper={t.is_volume} Körper={koerper} "
           f"offene_Kanten={offene_kanten} Mehrfachkanten={mehrfach} Manifold={status} "
           f"Schichten={n} (leer={leer}, Verfahren_uneinig={abweichend}) "

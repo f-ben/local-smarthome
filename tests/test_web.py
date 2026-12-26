@@ -584,7 +584,7 @@ def test_steuerung_zustand_und_sagen():
 
 def test_dienstdateien_vorhanden():
     basis = Path(__file__).resolve().parent.parent
-    for datei in ("local-smarthome-web.service", "web_einrichten.sh", "bt_empfaenger.sh"):
+    for datei in ("local-smarthome-web.service", "web_einrichten.sh"):
         assert (basis / datei).exists(), datei
 
 

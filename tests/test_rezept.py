@@ -4,7 +4,6 @@ import json
 import httpx
 import pytest
 
-from assistent.config import STANDARD, _mischen
 from assistent.gehirn import gehirn_erstellen, letzter_link
 from assistent.rezept import ab_zutaten, rezept_gesucht, rezept_text, zutatenliste
 from assistent.werkzeuge import Werkzeuge
@@ -14,11 +13,7 @@ LD = ('<script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type
 SICHTBAR = "Menü\nZutaten und mehr in unserem Shop\nWerbung\nZutaten für 4 Portionen\n250 g\nMehl\n3 Eier\n½ TL Salz\nZubereitung\nBacken."
 
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {"gehirn": "lokal", "lokal": {"modell": "Qwen3.5-4B", "url": "http://127.0.0.1:9/v1"}})
-    c["daten_ordner"] = tmp_path
-    return c
+CFG = {"gehirn": "lokal", "lokal": {"modell": "Qwen3.5-4B", "url": "http://127.0.0.1:9/v1"}}
 
 
 def test_zutatenliste_aus_den_rezeptdaten():

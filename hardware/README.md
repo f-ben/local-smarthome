@@ -17,7 +17,7 @@ Jeder Ordner enthält:
 | `stl/` | fünf Druckteile: Fuß, Körper, Trennplatte, Deckel, Klemme (3×); beim CM4-Gehäuse zusätzlich `4_deckel_grosse_loecher.stl` und `4_deckel_sehr_grosse_loecher.stl` als Alternativen zum Deckel |
 | `bilder/` | Vorschau: zusammengebaut, Schnitt, Explosion, Druckteile |
 | `gehaeuse.py` | Maße oben als Parameter, erzeugt `stl/` |
-| `pruefen.py` | prüft jede STL wie ein Slicer: geschlossen, ein Körper, jede 0,2-mm-Schicht gefüllt (= massiv, nicht hohl) |
+| `../pruefen.py` | eine Datei für alle Gehäuse; prüft jede STL wie ein Slicer: geschlossen, ein Körper, jede 0,2-mm-Schicht gefüllt (= massiv, nicht hohl) |
 | `passung.py` | Kollisionsprüfung mit Platzhaltern für Platinen, Stecker, Lautsprecher |
 | `render/` | Vorschaubilder (`bilder.py` + kleiner C-Renderer `raster.c`) |
 
@@ -27,12 +27,11 @@ Alle mitgelieferten STLs bestehen `pruefen.py` („ALLE OK“).
 
 ```bash
 python3 -m venv .cad && .cad/bin/pip install -r requirements.txt
-cd gehaeuse_cm4
-../.cad/bin/python gehaeuse.py     # stl/
-../.cad/bin/python pruefen.py      # muss "ALLE OK" melden
-../.cad/bin/python passung.py
+.cad/bin/python gehaeuse_cm4/d118/gehaeuse.py     # stl/
+.cad/bin/python pruefen.py                        # alle Gehäuse, muss "ALLE OK" melden
+.cad/bin/python gehaeuse_cm4/d118/passung.py
 # Bilder (optional):
-gcc -O3 -o render/raster render/raster.c -lm && ../.cad/bin/python render/bilder.py
+cd gehaeuse_cm4/render && gcc -O3 -o raster raster.c -lm && ../../.cad/bin/python bilder.py d118
 ```
 
 **Regel:** Jede geänderte STL vor dem Druck bzw. vor der Weitergabe mit `pruefen.py` prüfen – sie muss im

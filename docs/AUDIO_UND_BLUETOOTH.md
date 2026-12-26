@@ -73,5 +73,3 @@ im Webinterface sind gekoppelte Geräte mit „Box“ bzw. „Handy“ markiert.
   (siehe OFFENE_PUNKTE.md).
 - Nach `pipewire_einrichten.sh` **keine** `~/.asoundrc` mehr anlegen – sie würde PipeWire umgehen.
   `install.sh` lässt sie in diesem Fall in Ruhe.
-- Die alten Skripte `bluetooth.sh` (Box über bluez-alsa) und `bt_empfaenger.sh` (Handy über bluez-alsa + dmix)
-  sind überholt.

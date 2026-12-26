@@ -1,6 +1,5 @@
 """Kollisions- und Druckbarkeitsprüfung mit Platzhaltern für Pi 5, Lautsprecher und XVF3800."""
 import math
-import numpy as np
 import gehaeuse as G
 from manifold3d import Manifold
 

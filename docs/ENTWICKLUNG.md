@@ -45,6 +45,20 @@ Kein Test, sondern Messung mit einem echten Sprachmodell: `python tests/messen_s
 Prinzip: Alles, was Hardware oder Systemprogramme braucht, bekommt eine austauschbare Funktion/Klasse
 (`run`, `oeffnen`, `ausfuehren`, Fake-Klassen in den Tests). **Jeder behobene Fehler bekommt einen Test.**
 
+`conftest.py` liefert die Einstellungen `cfg`: den Standard, geändert um das Wörterbuch `CFG` aus der Testdatei. Eine eigene
+Vorbereitung braucht eine Testdatei dafür nicht.
+
+## Gemeinsame Helfer
+
+Vor einer neuen kleinen Hilfsfunktion hier nachsehen, damit keine Kopien entstehen:
+
+- **`assistent/hilfen.py`** (nur Standardbibliothek, auch fürs Webinterface): Umlaute umschreiben, Systembefehl ausführen,
+  JSON-Objekt lesen, JSON-Datei in einem Zug ersetzen.
+- **`assistent/web/yaml_text.py`**: Abschnitte in `config.yaml` finden, ohne Kommentare anzufassen. Einen Wert ändert
+  `yaml_wert_setzen` in `assistent/web/modelle.py`; das benutzt auch `pipewire_einrichten.sh`.
+- **App:** `ui/Bausteine.kt`, `ui/Links.kt`, `ui/Symbole.kt`, `widget/WidgetFarben.kt`; Anfragen an den Pi über `holen`,
+  `senden` und `strom` in `daten/Api.kt`.
+
 ## Konventionen
 
 - **Deutsch**: Bezeichner, Kommentare, Log-Meldungen, Oberfläche. Werkzeugnamen in `snake_case` ohne Umlaute.
@@ -90,5 +104,5 @@ Das ZIP muss den Ordner `local-smarthome/` enthalten (sonst lehnt das Webinterfa
 ## Gehäuse (hardware/)
 
 Parametrisch mit `manifold3d` + `trimesh`. Nach jeder Änderung `python gehaeuse.py`, dann **immer**
-`python pruefen.py` (geschlossenes Netz, jede 0,2-mm-Schicht gefüllt = im Slicer massiv, nicht hohl) und
+`python hardware/pruefen.py` (alle Gehäuse: geschlossenes Netz, jede 0,2-mm-Schicht gefüllt = im Slicer massiv, nicht hohl) und
 `python passung.py` (Kollisionen/Passungen). Siehe [../hardware/README.md](../hardware/README.md).

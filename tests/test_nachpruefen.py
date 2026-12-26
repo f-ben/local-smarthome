@@ -9,7 +9,7 @@ import pytest
 from assistent.nachpruefen import bericht, fehlt, vorlage
 
 from .test_lokal import _aufrufe, _text
-from .test_schalten_ablauf import ALLE_ROLLOS_ZU, L, _bauen, _ki, _sag, cfg  # noqa: F401
+from .test_schalten_ablauf import ALLE_ROLLOS_ZU, CFG, L, _bauen, _ki, _sag  # noqa: F401 (CFG liest conftest.py)
 
 BUNT = {"supported_color_modes": ["color_temp", "xy"]}
 WARM = {"supported_color_modes": ["color_temp"], "color_mode": "color_temp", "color_temp_kelvin": 2732, "hs_color": [28.3, 64.7],

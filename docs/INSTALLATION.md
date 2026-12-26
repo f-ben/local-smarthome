@@ -76,9 +76,6 @@ unzip -o local-smarthome.zip && cd ~/local-smarthome
 `systemprompt.txt`, `systemprompt_klein.txt`, `daten/`, `stimmen/` oder `modelle/` – deine Einstellungen bleiben. Später geht ein Update
 bequemer über das Webinterface (System → Update einspielen).
 
-> Nicht auf ein Gerät, auf dem schon der Vorgänger (Dienst `assistent`) läuft: Beide bräuchten dasselbe Mikrofon und
-> denselben Lautsprecher. Der Installer bricht dort ab. Nimm ein anderes Gerät oder eine zweite SD-Karte.
-
 ## 3. Installieren
 
 ```bash
@@ -239,8 +236,6 @@ Sieben Schritte: Pakete → bluez-alsa abschalten → BlueZ als Lautsprecher + A
 Dienste bekommen `XDG_RUNTIME_DIR` → `config.yaml` wird gesichert (`config.yaml.vor-pipewire`) und auf
 `audio.system: pipewire`, `bluetooth.empfaenger: true` gestellt, USB-Lautsprecher als Ausgabe gewählt.
 Schritt 6 kann eine Weile dauern. Details: [AUDIO_UND_BLUETOOTH.md](AUDIO_UND_BLUETOOTH.md).
-
-`bt_empfaenger.sh` und `bluetooth.sh` sind **überholt** (bluez-alsa) und nur noch für Sonderfälle da.
 
 ### musik_einrichten.sh
 

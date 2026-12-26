@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from assistent import strom
-from assistent.config import STANDARD, _mischen
 from assistent.werkzeuge import Werkzeuge
 
 
@@ -104,13 +103,7 @@ def test_prognose_aus_einstrahlung():
 
 # ---------------------------------------------------------------- Werkzeug
 
-@pytest.fixture
-def cfg(tmp_path):
-    c = _mischen(STANDARD, {})
-    c["daten_ordner"] = tmp_path
-    c["homeassistant"].update(url="http://ha:8123", token="x")
-    c["strom"]["modus"] = "prognose"
-    return c
+CFG = {"homeassistant": {"url": "http://ha:8123", "token": "x"}, "strom": {"modus": "prognose"}}
 
 
 def _werkzeuge(cfg, netz_w=-3000, einheit="W", verlauf=(-2800, -3200)):

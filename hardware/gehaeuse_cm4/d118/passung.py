@@ -1,7 +1,6 @@
 """Kollisions- und Druckbarkeitsprüfung mit Platzhaltern für CM4, Lautsprecher und XVF3800."""
 import math
 from pathlib import Path
-import numpy as np
 import gehaeuse as G
 from manifold3d import Manifold
 

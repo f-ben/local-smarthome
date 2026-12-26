@@ -99,7 +99,6 @@ def main():
     bg = G.baugruppe()
     dm = dummies()
     farben = {"fuss": FUSS, "koerper": GEHAEUSE, "trennplatte": AKZENT, "deckel": DECKEL}
-    auge = (255, -330, 215)
     ziel = (0, 0, 66)
 
     # 1) Zusammengebaut
