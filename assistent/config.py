@@ -125,6 +125,9 @@ STANDARD: dict = {
         "aktiv": True,
         "helligkeit": 60,
     },
+    "wetter": {
+        "dienst": "open-meteo",     # open-meteo | dwd | yr | openweathermap (OPENWEATHERMAP_API_KEY in .env)
+    },
     "websuche": {
         # Eigene Websuche für das lokale Gehirn (Claude sucht über Anthropic)
         "anbieter": "duckduckgo",   # duckduckgo | searxng | aus
@@ -350,6 +353,7 @@ def laden(pfad: str | Path | None = None) -> dict:
         stt["modell"] = stt["modell"] or modell
         stt["api_key"] = os.environ.get(env, "")
 
+    cfg["wetter"]["openweathermap_key"] = os.environ.get("OPENWEATHERMAP_API_KEY", "")
     cfg["homeassistant"]["token"] = os.environ.get("HA_TOKEN", "")
     cfg["basis_ordner"] = BASIS
     cfg["daten_ordner"] = BASIS / "daten"

@@ -154,6 +154,7 @@ Im Webinterface unter den Schlüsseln oder mit `nano .env`:
 | `LOKAL_API_KEY` | nur bei `gehirn: lokal`, falls der Server einen verlangt | eigener Server |
 | `OPENAI_API_KEY` | nur bei `gehirn: openai` und/oder `stt.anbieter: openai` | platform.openai.com |
 | `ELEVENLABS_API_KEY` | nur bei `tts.engine: elevenlabs` | elevenlabs.io → API-Keys |
+| `OPENWEATHERMAP_API_KEY` | nur bei `wetter.dienst: openweathermap` | home.openweathermap.org/api_keys (kostenlos) |
 | `HA_TOKEN` | Home Assistant | HA → Profil → Sicherheit → Langlebiges Zugriffstoken |
 
 ### config.yaml

@@ -40,7 +40,7 @@ SEITE = Path(__file__).with_name("seite.html")
 SITZUNG_S = 7 * 24 * 3600
 AUSWEICHPORT = 8080           # wenn Port 80 nicht geht, siehe server_oeffnen
 ENV_BEKANNT = ["ANTHROPIC_API_KEY", "LOKAL_API_KEY", "GROQ_API_KEY", "OPENAI_API_KEY", "HA_TOKEN", "HF_TOKEN", "GRADIUM_API_KEY", "ELEVENLABS_API_KEY",
-               "STT_API_KEY", "TTS_API_KEY"]
+               "STT_API_KEY", "TTS_API_KEY", "OPENWEATHERMAP_API_KEY"]
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 MAX_AUDIO = 2_000_000          # Spracheingabe „Remote“ der App (WAV), wie in steuerung.MAX_AUDIO_BYTES
 GEHEIM = {"passwort", "wert", "token", "code"}   # landen nie im Log

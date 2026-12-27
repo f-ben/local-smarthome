@@ -683,7 +683,11 @@ class Modelle:
         falsch = self.nachpruefen({s: pruefen(s, werte[s])[0] for s in gesetzt})
         if falsch:
             return {"fehler": f"Gespeichert, aber beim Nachlesen falsch: {falsch}"}
-        return {"ok": True, "hinweis": f"{len(gesetzt)} Einstellung{'en' if len(gesetzt) != 1 else ''} gespeichert."}
+        hinweis = f"{len(gesetzt)} Einstellung{'en' if len(gesetzt) != 1 else ''} gespeichert."
+        if werte.get("wetter.dienst") == "openweathermap" and not self._schluessel("OPENWEATHERMAP_API_KEY"):
+            hinweis += (" OpenWeatherMap braucht noch den OPENWEATHERMAP_API_KEY (System → Schlüssel), "
+                        "bis dahin kommt das Wetter von Open-Meteo.")
+        return {"ok": True, "hinweis": hinweis}
 
     # ------------------------------------------------------------ Spracherkennung
 

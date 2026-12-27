@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import nachpruefen, schalten, waehrung
+from . import nachpruefen, schalten, waehrung, wetter
 from .radio import Senderliste
 from .videos import http_adresse
 
@@ -34,7 +34,7 @@ WMO = {
     51: "leichter Nieselregen", 53: "Nieselregen", 55: "starker Nieselregen",
     56: "gefrierender Nieselregen", 57: "starker gefrierender Nieselregen",
     61: "leichter Regen", 63: "Regen", 65: "starker Regen", 66: "gefrierender Regen",
-    67: "starker gefrierender Regen", 71: "leichter Schneefall", 73: "Schneefall",
+    67: "starker gefrierender Regen", 68: "leichter Schneeregen", 69: "Schneeregen", 71: "leichter Schneefall", 73: "Schneefall",
     75: "starker Schneefall", 77: "Schneegriesel", 80: "leichte Regenschauer", 81: "Regenschauer",
     82: "heftige Regenschauer", 85: "Schneeschauer", 86: "starke Schneeschauer",
     95: "Gewitter", 96: "Gewitter mit Hagel", 99: "schweres Gewitter mit Hagel",
@@ -658,54 +658,48 @@ class Werkzeuge:
     # Wetter ------------------------------------------------------------
 
     def _w_wetter(self, breitengrad: float | None = None, laengengrad: float | None = None, **_) -> dict:
-        a = self.cfg["assistent"]
-        params = {
-            "latitude": breitengrad if breitengrad is not None else a["breitengrad"],
-            "longitude": laengengrad if laengengrad is not None else a["laengengrad"],
-            "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation,relative_humidity_2m",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
-                     "precipitation_sum,sunrise,sunset",
-            "timezone": a["zeitzone"],
-            # Immer die ganze Woche, das Modell wählt die Zahl der Tage nicht: Bei „morgen“ schickten die Modelle tage=1
-            # (Log 21.12.2026, 20:23), bei „am Samstag“ Nemotron E4B an einem Dienstag oft nur 3 (22.12.2026).
-            "forecast_days": 7,
-        }
-        r = self.http.get("https://api.open-meteo.com/v1/forecast", params=params)
-        r.raise_for_status()
-        d = r.json()
-        c = d["current"]
-        tage_liste = []
-        for i, datum in enumerate(d["daily"]["time"]):
-            dt = datetime.fromisoformat(datum)
-            tage_liste.append({
+        a, w = self.cfg["assistent"], self.cfg["wetter"]
+        d = wetter.holen(self.http, w["dienst"], breitengrad if breitengrad is not None else a["breitengrad"],
+                         laengengrad if laengengrad is not None else a["laengengrad"], a["zeitzone"],
+                         w.get("openweathermap_key", ""))
+        c, tage_liste = d["jetzt"], []
+        for t in d["tage"]:
+            datum = t["datum"]
+            eintrag = {
                 # Mit „heute, …“/„morgen, …“: Der Minimalprompt nennt kein Datum, Nemotron E4B nahm sonst bei „morgen“
-                # die Werte von heute (0 von 10 richtig, damit 10 von 10; 22.12.2026). Open-Meteo beginnt mit heute.
-                "tag": NAHE_TAGE.get(i, "") + f"{WOCHENTAGE[dt.weekday()]} {dt.day}.{dt.month}.",
-                "wetter": WMO.get(d["daily"]["weather_code"][i], "unbekannt"),
-                "max_grad": _ganz(d["daily"]["temperature_2m_max"][i]),
-                "min_grad": _ganz(d["daily"]["temperature_2m_min"][i]),
-                "regen_wahrscheinlichkeit_prozent": d["daily"]["precipitation_probability_max"][i],
-                "niederschlag_mm": _ganz(d["daily"]["precipitation_sum"][i]),
-                "sonnenaufgang": d["daily"]["sunrise"][i][-5:],
-                "sonnenuntergang": d["daily"]["sunset"][i][-5:],
-            })
+                # die Werte von heute (0 von 10 richtig, damit 10 von 10; 22.12.2026).
+                "tag": NAHE_TAGE.get((datum - d["heute"]).days, "") + f"{WOCHENTAGE[datum.weekday()]} {datum.day}.{datum.month}.",
+                "wetter": WMO.get(t["code"], "unbekannt"),
+                "max_grad": _ganz(t["max"]),
+                "min_grad": _ganz(t["min"]),
+                "regen_wahrscheinlichkeit_prozent": t["prozent"],
+                "niederschlag_mm": _ganz(t["mm"]),
+                "sonnenaufgang": t["aufgang"],
+                "sonnenuntergang": t["untergang"],
+            }
+            if t["prozent"] is None:         # yr.no nennt außerhalb Skandinaviens keine
+                del eintrag["regen_wahrscheinlichkeit_prozent"]
+            tage_liste.append(eintrag)
         # Ben will ganze Zahlen. Mit einem Satz im Prompt machte Nemotron E4B aus -1,6 Grad mal -1, mal 0 (5 von 36
         # Antworten falsch, 22.12.2026) – deshalb rundet das Programm. Im Log stehen die genauen Werte.
         # Das Log kürzt Werkzeug-Ergebnisse; ohne diese Zeile lässt sich eine Wetter-Antwort nicht nachprüfen
-        log.info("Wetter: jetzt %s Grad; %s", c["temperature_2m"], "; ".join(
-            f"{t['tag'].split(', ')[-1]} {t['wetter']} {d['daily']['temperature_2m_min'][i]} bis "
-            f"{d['daily']['temperature_2m_max'][i]} Grad, Regen {t['regen_wahrscheinlichkeit_prozent']} %"
-            for i, t in enumerate(tage_liste)))
-        return {
+        log.info("Wetter: jetzt %s Grad; %s", c["temperatur"], "; ".join(
+            f"{e['tag'].split(', ')[-1]} {e['wetter']} {t['min']} bis {t['max']} Grad, Regen "
+            + (f"{t['mm']} mm" if t["prozent"] is None else f"{t['prozent']} %")
+            for e, t in zip(tage_liste, d["tage"])))
+        ergebnis = {
             "jetzt": {
-                "temperatur_grad": _ganz(c["temperature_2m"]),
-                "gefuehlt_grad": _ganz(c["apparent_temperature"]),
-                "wetter": WMO.get(c["weather_code"], "unbekannt"),
-                "wind_kmh": _ganz(c["wind_speed_10m"]),
-                "luftfeuchte_prozent": c["relative_humidity_2m"],
+                "temperatur_grad": _ganz(c["temperatur"]),
+                "gefuehlt_grad": _ganz(c["gefuehlt"]),
+                "wetter": WMO.get(c["code"], "unbekannt"),
+                "wind_kmh": _ganz(c["wind_kmh"]),
+                "luftfeuchte_prozent": c["feuchte"],
             },
             "vorhersage": tage_liste,
         }
+        if d.get("kuerzer"):                 # OpenWeatherMap reicht kostenlos nur 5 Tage
+            ergebnis["hinweis"] = f"Die Vorhersage reicht nur bis {tage_liste[-1]['tag'].split(', ')[-1]} Für spätere Tage gibt es keine Werte."
+        return ergebnis
 
     # Wechselkurs -------------------------------------------------------
 

@@ -95,7 +95,7 @@ Mikrofon ─► Wake Word (openWakeWord, lokal) ─► Aufnahme bis zur Pause (W
 - **Frei reden** – Fragen, Erklärungen, Rückfragen, kurzes Gesprächsgedächtnis (5 Minuten)
 - **Home Assistant** – Licht, Rollos, Heizung, Szenen … mit Ausnahmen und mehreren Wünschen in einem Satz; ausgeliefert im Trockenmodus (sagt nur, was es schalten würde)
 - **Timer, Erinnerungen, zeitversetzte Aktionen** („in 10 Minuten Licht aus“)
-- **Währungen umrechnen** (Europäische Zentralbank), **Wetter** (Open-Meteo, ohne Schlüssel), **Websuche** (eigenes SearXNG im Heimnetz) und **Webseiten lesen**
+- **Währungen umrechnen** (Europäische Zentralbank), **Wetter** (Open-Meteo ohne Schlüssel, wahlweise DWD, yr.no oder OpenWeatherMap), **Websuche** (eigenes SearXNG im Heimnetz) und **Webseiten lesen**
 - **Einkaufsliste** als To-do-Liste in Home Assistant (damit auch in der Companion-App am Handy)
 - **„Kann ich jetzt Wäsche waschen?“** – Stromüberschuss aus Home Assistant; auch „Wie viel Strom verbrauchen wir gerade?“
 - **Notizen** über den Haushalt, die er sich dauerhaft merkt

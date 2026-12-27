@@ -85,6 +85,14 @@ GRUPPEN: list[dict] = [
          "max": 20000, "schritt": 500, "einheit": "Zeichen",
          "text": "So viel Text einer Webseite liest er höchstens. Mehr = gründlicher, aber langsamer."},
     ]},
+    {"titel": "Wetter", "regler": [
+        {"schluessel": "wetter.dienst", "titel": "Wetterdienst", "art": "auswahl",
+         "optionen": [["open-meteo", "Open-Meteo (Standard)"], ["dwd", "Deutscher Wetterdienst (DWD)"],
+                      ["yr", "yr.no (Norwegen)"], ["openweathermap", "OpenWeatherMap (Schlüssel nötig)"]],
+         "text": "Woher die Antworten auf Wetterfragen kommen. OpenWeatherMap braucht einen kostenlosen Schlüssel "
+         "(System → Schlüssel: OPENWEATHERMAP_API_KEY) und reicht nur 5 Tage. yr.no nennt keine Regenwahrscheinlichkeit. "
+         "Antwortet der gewählte Dienst nicht, springt Open-Meteo ein."},
+    ]},
     {"titel": "KI-Agent: eigener Server", "regler": [
         {"schluessel": "lokal.max_tokens", "titel": "Längste Antwort", "art": "zahl", "min": 100, "max": 4000,
          "schritt": 50, "einheit": "Token", "text": "Obergrenze für die Antwortlänge."},

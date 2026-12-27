@@ -19,7 +19,7 @@ Zeilenumbrüche (für Regel-Listen in `zusatz_regeln` besser).
 |---|---|---|
 | `name` | Jarvis | so stellt er sich vor – unabhängig vom Wake Word |
 | `ort`, `region`, `land` | | für Antworten und Websuche („Wetter hier“, lokale Treffer) |
-| `breitengrad`, `laengengrad` | Mitte DE | Wetter (Open-Meteo) und Sonnenprognose |
+| `breitengrad`, `laengengrad` | Mitte DE | Ort für Wetter (siehe [wetter](#wetter)) und Sonnenprognose |
 | `zeitzone` | Europe/Berlin | |
 | `persoenlichkeit` | freundlich, locker | landet im Systemprompt |
 | `zusatz_regeln` | leer | eigene Regeln, werden an den Systemprompt angehängt |
@@ -137,6 +137,23 @@ Pi selbst um. Das Modell soll Zahlen deshalb als **Ziffern** schreiben (steht so
 | `searxng_url` | | z. B. `http://192.168.1.100:8988` – dort `json` als Format erlauben. Auch im Webinterface unter Einstellungen → Websuche |
 | `max_ergebnisse`, `region`, `seite_max_zeichen` | 5, de-de, 6000 | |
 
+## wetter
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `dienst` | open-meteo | Woher die Antworten auf Wetterfragen kommen. Auch im Webinterface unter Einstellungen → Wetter |
+
+| `dienst` | Quelle | Schlüssel | Besonderheiten |
+|---|---|---|---|
+| `open-meteo` | Open-Meteo, in Deutschland das ICON-Modell des DWD | – | 7 Tage. Die Wetterlage eines Tages ist die seiner schlechtesten Stunde |
+| `dwd` | Deutscher Wetterdienst über brightsky.dev, nächstgelegene Station | – | 7 Tage. Die Station kann tiefer oder höher liegen als der Ort, das macht leicht 1 bis 3 Grad aus |
+| `yr` | yr.no, norwegischer Wetterdienst | – | 7 Tage, ohne Regenwahrscheinlichkeit (nur Menge). „Heute“ gilt ab jetzt bis Mitternacht |
+| `openweathermap` | OpenWeatherMap | `OPENWEATHERMAP_API_KEY` in `.env`, kostenlos | nur 5 Tage. „Heute“ gilt ab jetzt bis Mitternacht |
+
+Antwortet der gewählte Dienst nicht (oder fehlt der Schlüssel), nimmt der Assistent Open-Meteo; der Grund steht im Log
+(`Wetterdienst …`). Der Stromüberschuss ist davon unabhängig: `strom.modus: prognose` rechnet immer mit Open-Meteo, `schwelle` mit
+`strom.wetter_entity` aus Home Assistant. wetter.com fehlt, weil es dort keine kostenlose Schnittstelle gibt.
+
 ## bluetooth, web, steuerung
 
 | Schlüssel | Standard | Bedeutung |
@@ -218,7 +235,7 @@ Bestätigung. Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 
 ## .env
 
-`ANTHROPIC_API_KEY`, `LOKAL_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `HA_TOKEN`. Im Webinterface unter
+`ANTHROPIC_API_KEY`, `LOKAL_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `HA_TOKEN`, `OPENWEATHERMAP_API_KEY`. Im Webinterface unter
 Einstellungen setzbar (werden dort nur maskiert angezeigt).
 
 ## Dateien unter daten/ (vom Programm angelegt)

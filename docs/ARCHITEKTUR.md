@@ -20,6 +20,7 @@
 | `assistent/schalten.py` | Schalten ohne KI und ohne Netz: Prompt für die Absicht, Geräte und Räume finden, Gruppen und Ausnahmen, Prüfungen gegen den gesprochenen Satz, Rückfrage (`planen`) |
 | `assistent/ha_aliase.py` | Zweitnamen von Geräten, Bereichen und Etagen aus Home Assistant lesen (WebSocket, nur Lesebefehle) |
 | `assistent/werkzeuge.py` | Alle Werkzeuge: `definitionen()` + je eine Methode `_w_<name>`; Timer/geplante Aktionen, Wetter, Notizen, HA, Websuche, Bluetooth, Ausgabe; `kontext()` |
+| `assistent/wetter.py` | Wetterdienste (Open-Meteo, DWD, yr.no, OpenWeatherMap) in eine gemeinsame Form bringen, Ersatz bei Ausfall, Sonnenzeiten |
 | `assistent/videos.py` | Video-Adressen erkennen (YouTube, Vimeo, Dailymotion, Mediatheken), Karte `{url, titel, vorschau, quelle, art, einbetten, dauer}`, `og:`-Angaben lesen – nur Standardbibliothek (auch fürs Webinterface) |
 | `assistent/rezept.py` | Rezeptseiten: Zutatenliste (schema.org) und Text ab „Zutaten“ – nur Standardbibliothek |
 | `assistent/sprechen.py` | `Piper` (TTS), `Stimme` (eigener Thread, Satz → Audio → Lautsprecher, Zeitmessung), `SatzSplitter`, `fuer_sprache()` (Einheiten, Jahreszahlen, Uhrzeiten, Daten, Wörterbuch) |
@@ -101,7 +102,9 @@ nicht im Verlauf gespeichert. Claude-Variante analog mit dem Anthropic-SDK und s
 | OpenAI | Gehirn (openai) | `OPENAI_API_KEY` |
 | Anthropic | Gehirn (claude) | `ANTHROPIC_API_KEY` |
 | eigener Server | Gehirn (lokal) | optional `LOKAL_API_KEY` |
-| Open-Meteo | Wetter, Einstrahlung | – |
+| Open-Meteo | Wetter (Standard und Ersatz), Einstrahlung | – |
+| Bright Sky (DWD), yr.no | Wetter, wenn mit `wetter.dienst` gewählt | – |
+| OpenWeatherMap | Wetter, wenn mit `wetter.dienst` gewählt | `OPENWEATHERMAP_API_KEY` |
 | DuckDuckGo (ddgs) / SearXNG | Websuche (lokal) | – |
 | Home Assistant | Smart Home, Einkaufsliste, Stromüberschuss | `HA_TOKEN` |
 | NAS (SMB) | Musik | Benutzer/Passwort im Webinterface (liegt in `/etc/local-smarthome`) |
