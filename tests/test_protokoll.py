@@ -197,6 +197,22 @@ def test_regler_speichern_behaelt_kommentare_und_startet_nicht_neu(tmp_path):
     assert "fehler" in m.regler_speichern({})
 
 
+@pytest.mark.parametrize("vorher, gewaehlt, nachher", [("ton", True, "sprache"), ("sprache", False, "ton")])
+def test_bestaetigungen_aussprechen_als_ja_nein(tmp_path, vorher, gewaehlt, nachher):
+    """Checkbox in der Karte „Stimme“: In config.yaml bleibt es bei ton und sprache."""
+    m, _ = _modelle(tmp_path, text=f"homeassistant:\n  bestaetigung: {vorher}   # Ton oder Worte\n")
+
+    def lesen():
+        stimme = next(g for g in m.regler()["gruppen"] if g["titel"] == "Stimme")
+        return next(r for r in stimme["regler"] if r["schluessel"] == "homeassistant.bestaetigung")
+    r = lesen()
+    assert r["titel"] == "Bestätigungen aussprechen" and r["texte"] == ["Nein", "Ja"] and r["wert"] is not gewaehlt
+    assert m.regler_speichern({"homeassistant.bestaetigung": gewaehlt})["ok"]
+    assert f'bestaetigung: "{nachher}"   # Ton oder Worte' in (tmp_path / "config.yaml").read_text(encoding="utf-8")
+    assert lesen()["wert"] is gewaehlt
+    assert "fehler" in m.regler_speichern({"homeassistant.bestaetigung": "vielleicht"})
+
+
 def test_searxng_adresse_als_textfeld(tmp_path):
     assert regler.pruefen("websuche.searxng_url", " http://192.168.1.10:8888/ ") == ("http://192.168.1.10:8888/", "")
     assert regler.pruefen("websuche.searxng_url", "") == ("", "")                      # leer = SearXNG aus

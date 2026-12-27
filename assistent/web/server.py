@@ -64,9 +64,10 @@ def aktion_beschreiben(pfad: str, d: dict) -> str:
                               ": eingebaute Vorlage" if d.get("standard") else
                               f" speichern ({len(g('text'))} Zeichen)"),
         "/api/env": f"Schlüssel {g('name')} " + ("setzen" if d.get("wert") else "entfernen"),
-        "/api/fragen": f"Unterhaltung: {g('text')[:80]!r}" + (f" (+{len(d['anhaenge'])} Anhänge)"
+        "/api/fragen": ("Schnellzugriff" if d.get("kachel") else "Unterhaltung") + f": {g('text')[:80]!r}" + (f" (+{len(d['anhaenge'])} Anhänge)"
                                                        if isinstance(d.get("anhaenge"), list) and d["anhaenge"] else ""),
         "/api/vergessen": "Neue Unterhaltung",
+        "/api/schalten": f"Schnellzugriff: {g('entity')[:120]} umschalten",
         "/api/dienst": f"Assistent: {g('aktion')}",
         "/api/system/neustart": "Pi neu starten",
         "/api/sagen": f"Probesatz sprechen: {g('text')[:80]!r}",
@@ -968,9 +969,11 @@ def handler_fuer(app: App):
                     return self._json(500, {"fehler": f"{name} steht nach dem Speichern nicht in der .env"})
                 return self._json(200, {"ok": True, "hinweis": ("Gespeichert." if wert.strip() else f"{name} entfernt.")
                                         + " Wirksam nach Neustart des Assistenten."})
-            if p == "/api/fragen":   # Unterhaltung in der Übersicht – derselbe Verlauf wie in der Handy-App
-                return self._app_fragen(str(d.get("text", "")), bool(d.get("laut")),
+            if p == "/api/fragen":   # Unterhaltung und Kacheln der Vorschau – derselbe Verlauf wie in der Handy-App
+                return self._app_fragen(str(d.get("text", "")), bool(d.get("laut")), bool(d.get("kachel")),
                                         anhaenge=d.get("anhaenge") if isinstance(d.get("anhaenge"), list) else None)
+            if p == "/api/schalten":   # Kachel „Gerät direkt umschalten“ in der Vorschau, wie in der App
+                return self._json(*app.steuerung_anfrage("/schalten", {"entity": str(d.get("entity", ""))[:120]}, timeout=15))
             if p == "/api/vergessen":
                 return self._json(*app.steuerung_anfrage("/vergessen", {}))
             if p == "/api/dienst":

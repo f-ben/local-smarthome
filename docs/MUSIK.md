@@ -58,7 +58,7 @@ ohne das Werkzeug aufzurufen, werden sie erinnert, und notfalls spielt der Assis
 [GEHIRN_UND_WEBSUCHE.md](GEHIRN_UND_WEBSUCHE.md#andere-und-kleine-modelle)).
 
 Steuerbefehle wie „nächstes Lied“ bestätigt der Assistent nur mit dem kurzen Ton, so wie beim Licht. Bei
-`homeassistant.bestaetigung: sprache` antwortet er stattdessen kurz in Worten.
+`homeassistant.bestaetigung: sprache` („Bestätigungen aussprechen“ im Webinterface) antwortet er stattdessen kurz in Worten.
 
 Hört der Assistent zu oder spricht er, pausiert die Musik und läuft danach weiter. Mit `musik.beim_sprechen: leiser`
 wird sie stattdessen nur leiser. Sagt man „Pause“, bleibt sie natürlich pausiert. Klingelt ein Timer, pausiert sie

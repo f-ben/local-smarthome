@@ -159,3 +159,42 @@ def test_geraeteliste_fuer_die_auswahl(pi):  # noqa: F811
     a.werkzeuge = HaLicht("on")
     status, j = admin("/api/schnellzugriff/geraete")
     assert status == 200 and any(g["entity"] == "light.wohnzimmer" for g in j["geraete"])
+
+
+# ---------------------------------------------------------------- Kacheln der Vorschau antippen
+
+def test_kachel_mit_satz_antwortet_ohne_rueckfragen(pi):  # noqa: F811
+    basis, admin, app, a = pi
+    status, antwort = admin("/api/fragen", {"text": "Mach alle Lichter aus.", "kachel": True})
+    assert status == 200 and "event: fertig" in antwort
+    assert "keine Rückfragen" in a._app_gehirn.fragen_gestellt[-1]
+    admin("/api/fragen", {"text": "Wie spät ist es?"})
+    assert a._app_gehirn.fragen_gestellt[-1] == "Wie spät ist es?"
+
+
+def test_kachel_mit_geraet_schaltet_um(pi):  # noqa: F811
+    from test_steuerung import HaLicht
+
+    basis, admin, app, a = pi
+    a.werkzeuge = HaLicht("off")
+    assert admin("/api/schalten", {"entity": "light.wohnzimmer"}) == (200, {"entity": "light.wohnzimmer", "zustand": "on", "helligkeit": 60})
+    status, j = admin("/api/schalten", {"entity": "lock.haustuer"})
+    assert status == 400 and "Lichter" in j["fehler"]
+    assert Client(basis)("/api/schalten", {"entity": "light.wohnzimmer"})[0] == 401
+    assert admin("/api/schalten", {"entity": "light.wohnzimmer"}, kopf=False)[0] == 403
+    assert a.werkzeuge.zustand == "on"
+
+
+def test_kachel_steht_im_log():
+    from assistent.web.server import aktion_beschreiben
+
+    assert aktion_beschreiben("/api/schalten", {"entity": "light.couch"}) == "Schnellzugriff: light.couch umschalten"
+    assert aktion_beschreiben("/api/fragen", {"text": "Licht aus", "kachel": True}) == "Schnellzugriff: 'Licht aus'"
+    assert aktion_beschreiben("/api/fragen", {"text": "Hallo"}) == "Unterhaltung: 'Hallo'"
+
+
+def test_vorschau_hat_knoepfe_und_zeigt_die_antwort_darunter(pi):  # noqa: F811
+    seite = pi[1]("/")[1]
+    abschnitt = seite.split('<section id="schnellzugriff">')[1].split("</section>")[0]
+    assert abschnitt.index('id="szvorschau"') < abschnitt.index("Antwort des Assistenten") < abschnitt.index('id="szantwort"')
+    assert "kachel.onclick = () => szAusfuehren(b)" in seite

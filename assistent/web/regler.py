@@ -8,7 +8,8 @@ import re
 ADRESSE = re.compile(r"^https?://[^\s\"'#]+$")
 SENSOR = re.compile(r"^sensor\.[a-z0-9_]{1,100}$")
 
-# art: zahl (min, max, schritt, einheit) | schalter | auswahl (optionen: [(wert, titel), …])
+# art: zahl (min, max, schritt, einheit) | schalter (texte: statt „aus“/„an“; werte: was bei aus/an in config.yaml steht)
+#      | auswahl (optionen: [(wert, titel), …])
 #      | adresse (Textfeld für eine http(s)-Adresse, leer erlaubt; platzhalter)
 #      | sensor (Textfeld für einen Home-Assistant-Sensor „sensor.…“, leer erlaubt; platzhalter)
 GRUPPEN: list[dict] = [
@@ -68,6 +69,10 @@ GRUPPEN: list[dict] = [
         {"schluessel": "tts.server_strom", "titel": "Stimme vom Server als Strom", "art": "schalter",
          "text": "Der Satz beginnt, sobald der Server die ersten Stücke gerechnet hat. Nur bei „Eigener Server“. "
          "Ausschalten, falls es mitten im Satz hakt."},
+        {"schluessel": "homeassistant.bestaetigung", "titel": "Bestätigungen aussprechen", "art": "schalter",
+         "texte": ["Nein", "Ja"], "werte": ["ton", "sprache"], "text": "Ja: Nach dem Schalten antwortet der KI-Agent in "
+         "Worten. Nein: Hast du nur Smarthome-Befehle gegeben, kommt nur der Bestätigungston. Klappt etwas nicht oder "
+         "war noch etwas anderes gefragt, spricht er trotzdem. In App und Webinterface steht die Antwort immer als Text."},
     ]},
     {"titel": "Websuche (eigener Server)", "regler": [
         {"schluessel": "websuche.anbieter", "titel": "Suchmaschine", "art": "auswahl",
@@ -140,9 +145,6 @@ GRUPPEN: list[dict] = [
         {"schluessel": "leds.aktiv", "titel": "LEDs", "art": "schalter", "text": "Leuchtring an oder aus."},
         {"schluessel": "leds.helligkeit", "titel": "LED-Helligkeit", "art": "zahl", "min": 0, "max": 100,
          "schritt": 5, "einheit": "%", "text": "Helligkeit des Leuchtrings."},
-        {"schluessel": "homeassistant.bestaetigung", "titel": "Nach dem Schalten", "art": "auswahl",
-         "optionen": [["ton", "nur kurzer Ton"], ["sprache", "Antwort sprechen"]],
-         "text": "Was nach einem erfolgreichen Befehl an Home Assistant kommt."},
         {"schluessel": "strom.zaehler_sensor", "titel": "Stromverbrauch", "art": "sensor",
          "platzhalter": "sensor.zahler_411_kpl_leistung", "text": "Leistungssensor des Netzzählers in Home Assistant "
          "(Bezug bzw. Einspeisung). Die App zeigt ihn in der Kachel „Stromverbrauch“, „Kann ich jetzt Wäsche "
@@ -200,6 +202,8 @@ def _mit_wert(r: dict, wert) -> dict:
         return dict(r, wert=wert, optionen=r["optionen"] + [[wert, str(wert)]])
     if r["art"] in ("adresse", "sensor"):
         return dict(r, wert=str(wert or ""))
+    if "werte" in r:       # wie im Programm: Alles außer dem Wert für „aus“ gilt als an
+        return dict(r, wert=wert != r["werte"][0])
     return dict(r, wert=wert)
 
 
@@ -215,9 +219,11 @@ def pruefen(schluessel: str, wert):
     if r is None:
         return None, f"Unbekannte Einstellung: {schluessel}"
     if r["art"] == "schalter":
+        if "werte" in r and wert in r["werte"]:      # schon so, wie es in config.yaml steht
+            return wert, ""
         if not isinstance(wert, bool):
             return None, f"{r['titel']}: an oder aus erwartet"
-        return wert, ""
+        return (r["werte"][int(wert)] if "werte" in r else wert), ""
     if r["art"] == "adresse":
         if not isinstance(wert, str) or len(wert) > 300:
             return None, f"{r['titel']}: Text erwartet"

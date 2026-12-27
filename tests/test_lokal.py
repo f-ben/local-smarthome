@@ -603,6 +603,62 @@ def test_ha_zusammen_mit_timer_wird_gesprochen(cfg):
     g.werkzeuge.ausfuehren("timer_loeschen", {"name": "alle"})
 
 
+def _text_und_aufruf(text, *aufrufe):
+    """Das Modell sagt erst etwas und ruft in derselben Antwort das Werkzeug auf."""
+    return _sse([{"choices": [{"index": 0, "delta": {"content": text}}]}]).replace(b"data: [DONE]\n\n", b"") + _aufrufe(*aufrufe)
+
+
+def test_ha_nur_ton_auch_wenn_das_modell_vorher_redet(cfg):
+    """„Ich schalte das Licht ein.“ + Aufruf: Zu hören ist nur der Ton."""
+    g, api = _haus(cfg, [_text_und_aufruf("Ich schalte das Licht ein. ", _befehl())])
+    gesagt = []
+    assert g.fragen("Mach das Licht an", gesagt.append) == ""
+    assert g.quittung and "".join(gesagt).strip() == "" and len(api.anfragen) == 1
+    # Mit „Ja“ bleibt beides: der Satz davor und die Antwort danach
+    g.werkzeuge.cfg["homeassistant"]["bestaetigung"] = cfg["homeassistant"]["bestaetigung"] = "sprache"
+    api.antworten[:] = [_text_und_aufruf("Ich schalte das Licht ein. ", _befehl()), _text("Erledigt.")]
+    gesagt.clear()
+    g.fragen("Mach das Licht an", gesagt.append)
+    assert not g.quittung and "Ich schalte das Licht ein." in "".join(gesagt) and "Erledigt." in "".join(gesagt)
+
+
+@pytest.mark.parametrize("frage, satz, antwort, ton", [
+    # ein Aufruf für beides: Das Modell wird gefragt, ob noch etwas fehlt, und bestätigt nur
+    ("Mach das Licht im Büro an, dann das Licht im Flur", "Licht im Büro und im Flur an", "Beide Lichter sind an.", True),
+    ("Mach das Licht im Büro an, dann das Licht im Flur", "Licht im Büro und im Flur an", "Meinst du auch den oberen Flur?", False),
+    ("Mach das Licht im Büro an und merk dir das Datum", "Licht im Büro an", "Welches Datum meinst du genau", False),
+])
+def test_ha_bestaetigung_am_ende_wird_zum_ton(cfg, frage, satz, antwort, ton):
+    g, api = _haus(cfg, [_aufrufe(_befehl(satz)), _text(antwort)])
+    gesagt = []
+    ergebnis = g.fragen(frage, gesagt.append)
+    assert len(api.anfragen) == 2 and g.quittung is ton
+    assert ergebnis == "".join(gesagt).strip() == ("" if ton else antwort)
+    assert g.runden[-1][-1]["content"] == antwort          # im Verlauf bleibt sie, damit das Modell es weiß
+
+
+def test_ha_text_vor_dem_aufruf_geht_bei_anderem_nicht_verloren(cfg):
+    timer = ("timer_stellen", {"sekunden": 60, "name": "Tee"})
+    g, _ = _haus(cfg, [_text_und_aufruf("Mach ich. ", _befehl(), timer), _text("Beides erledigt.")])
+    gesagt = []
+    g.fragen("Mach das Licht an und einen Timer für Tee", gesagt.append)
+    assert "".join(gesagt).split() == ["Mach", "ich.", "Beides", "erledigt."] and not g.quittung
+    g.werkzeuge.ausfuehren("timer_loeschen", {"name": "alle"})
+
+
+def test_antworten_ohne_smarthome_kommen_weiter_stueckweise(cfg):
+    """Zurückgehalten wird nur bei Schaltbefehlen, sonst käme jede Antwort später."""
+    g, _ = _haus(cfg, [])
+    g._quittung_beginnen("Schreib mir ein Gedicht über den Herbst")
+    assert g._ton_moeglich and not g._ton_puffer(print).haelt
+    for satz in ("Mach das Licht an", "Rollos runter", "Musik leiser", "Nächstes Lied"):
+        g._quittung_beginnen(satz)
+        assert g._ton_puffer(print).haelt, satz
+    g.app = True                    # in der App gibt es keinen Ton, dort steht immer Text
+    g._quittung_beginnen("Mach das Licht an")
+    assert not g._ton_puffer(print).haelt
+
+
 def test_ha_bestaetigung_sprache_wie_bisher(cfg):
     cfg["homeassistant"] = dict(cfg["homeassistant"], bestaetigung="sprache")
     g, api = _haus(cfg, [_aufrufe(_befehl()), _text("Erledigt.")])

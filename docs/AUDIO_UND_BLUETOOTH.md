@@ -45,7 +45,7 @@ journalctl --user -u wireplumber -f
 
 ## Bluetooth-Box als Ausgabe
 
-- **Webinterface → Bluetooth → Ausgabe**: gekoppelte Boxen und lokale Ausgaben, „Hierüber spielen“.
+- **Webinterface → Netzwerk → Ausgabe**: gekoppelte Boxen und lokale Ausgaben, „Hierüber spielen“.
   „Neue Box suchen“ (Box muss blinken/koppelbereit sein) → „Koppeln und spielen“.
 - **Per Sprache**: „Spiel über die Soundcore“ (bekannte Box) oder „Kopple die neue Box“ (sucht ~12 s).
 - Beim Verbinden wartet der Pi bis zu 20 s. Klappt es nicht, sagt die Meldung genauer, woran es liegt

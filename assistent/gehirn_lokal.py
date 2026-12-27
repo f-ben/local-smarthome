@@ -494,6 +494,7 @@ class GehirnLokal(GehirnBasis):
             system = self._system_nachricht(fest)
             zusatz += self._vorab_kurs(text) or self._vorab_suche(text)
             self._quittung_beginnen(text, bool(anhang))
+            bei_text = puffer = self._ton_puffer(bei_text)
             runde: list[dict] = [{"role": "user", "content": anhang.openai(text + zusatz) if anhang else text + zusatz}]
             gesamt: list[str] = []
             gewaehlt = False
@@ -712,6 +713,11 @@ class GehirnLokal(GehirnBasis):
                 if fertig and self._weggelassen:
                     # Es stand noch mehr in der Antwort: kein „Erledigt“-Ton, das Modell macht weiter
                     self.quittung = fertig = False
+                if fertig:
+                    gesamt.clear()
+                    puffer.verwerfen()
+                elif not self._ton_moeglich:      # auch anderes gefragt: jetzt darf gesprochen werden
+                    puffer.freigeben()
                 if self._weggelassen and not self.kompakt():
                     runde[-1]["content"] += (f"\n[Hinweis vom System: {self._weggelassen} weitere Aufrufe wurden NICHT "
                                              "ausgeführt. Ruf sie jetzt noch auf, wenn sie nötig sind.]")
@@ -736,6 +742,8 @@ class GehirnLokal(GehirnBasis):
 
             self._nichts_geschaltet_ansagen(runde, gesamt, bei_text)
             self._stummes_ende(runde, gesamt, bei_text, [*timer_saetze, musik_satz, *einmal_saetze])
+            self._nur_noch_bestaetigt(runde, gesamt, puffer)
+            puffer.freigeben()
             runde = [m for m in runde if not any(m is b for b in self._bild_nachrichten)]   # Bilddaten nicht mitschleppen
             antwort = "".join(gesamt)
             gefuellt = platzhalter_fuellen(antwort, runde)   # die App zeigt am Ende diese Fassung statt der Stücke

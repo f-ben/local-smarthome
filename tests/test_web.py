@@ -34,6 +34,7 @@ class FakeSystem:
         self.aktiv = [("Zuhause", "802-11-wireless", "wlan0")]
         self.verbinden_klappt = True
         self.profile = ["Zuhause"]
+        self.kabel = 20                # Zustand von eth0 bei NetworkManager: 20 = kein Kabel, 100 = verbunden
 
     def __call__(self, befehl, timeout=20):
         self.aufrufe.append(befehl)
@@ -55,6 +56,13 @@ class FakeSystem:
             return 0, "connected\n" if self.verbunden else "disconnected\n"
         if a[:3] == ["-t", "-f", "NAME,TYPE,DEVICE"]:
             return 0, "".join(f"{n}:{t}:{d}\n" for n, t, d in self.aktiv) + "lo:loopback:lo\n"
+        if a[:2] == ["-t", "-f"] and a[3:] == ["device", "show"]:
+            ip = ("IP4.ADDRESS[1]:192.168.1.21/24\nIP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:192.168.1.1\nIP4.DNS[2]:9.9.9.9\n"
+                  if self.kabel == 100 else "IP4.GATEWAY:\n")
+            return 0, ("GENERAL.DEVICE:wlan0\nGENERAL.TYPE:wifi\nGENERAL.STATE:100 (verbunden)\nIP4.ADDRESS[1]:192.168.1.20/24\n\n"
+                       f"GENERAL.DEVICE:eth0\nGENERAL.TYPE:ethernet\nGENERAL.STATE:{self.kabel} (egal)\n"
+                       "GENERAL.HWADDR:D8:3A:DD:00:11:22\nCAPABILITIES.SPEED:" + ("1000 Mb/s" if self.kabel == 100 else "unknown") + f"\n{ip}\n"
+                       "GENERAL.DEVICE:lo\nGENERAL.TYPE:loopback\nGENERAL.STATE:100 (verbunden)\n")
         if a[:3] == ["-t", "-f", "NAME"]:
             return 0, "".join(p + "\n" for p in self.profile)
         if a[:3] == ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY"]:
@@ -419,6 +427,51 @@ def test_wlan_netze_und_verbinden(web):
     c("/api/wlan", {"ssid": "Neu", "passwort": "langespasswort"})
     _warten(lambda: app.netz.vorgang["status"] != "läuft")
     assert app.netz.vorgang["status"] == "ok" and c("/api/wlan")[1]["wlan"] == "Neu"
+
+
+def test_lan_nur_mit_kabel(web):
+    c, app, fake, _ = web
+    c.anmelden()
+    assert c("/api/wlan")[1]["lan"] == []
+    fake.kabel = 100
+    assert c("/api/wlan")[1]["lan"] == [{"geraet": "eth0", "status": "verbunden", "adresse": "192.168.1.21", "router": "192.168.1.1",
+                                        "dns": ["192.168.1.1", "9.9.9.9"], "mac": "D8:3A:DD:00:11:22", "tempo": "1000 Mbit/s"}]
+    fake.kabel = 70                    # Adresse wird gerade geholt
+    lan = c("/api/wlan")[1]["lan"][0]
+    assert (lan["status"], lan["adresse"], lan["dns"], lan["tempo"]) == ("verbindet", "", [], "")
+    fake.kabel = 30
+    assert c("/api/wlan")[1]["lan"][0]["status"] == "getrennt"
+
+
+def test_netzwerk_fasst_lan_wlan_und_bluetooth_zusammen(web):
+    seite = web[0]("/")[1]
+    reiter = re.findall(r'<button data-ziel="(\w+)"', seite)
+    assert "netzwerk" in reiter and "wlan" not in reiter and "bluetooth" not in reiter
+    assert sorted(reiter) == sorted(re.findall(r'<section id="(\w+)"', seite))       # jeder Reiter hat seine Seite
+    netzwerk = seite.split('<section id="netzwerk">')[1].split("</section>")[0]
+    stellen = [netzwerk.index(f'id="{k}"') for k in ("lankarte", "wlanwerte", "wlanliste", "hotspotan", "ausgabekarte", "btkoppeln", "btliste")]
+    assert stellen == sorted(stellen) and 'id="lankarte" hidden' in netzwerk
+    assert 'reiter === "wlan"' not in seite and 'reiter === "bluetooth"' not in seite
+
+
+def test_uebersicht_sprachausgabe_testen(web):
+    seite = web[0]("/")[1]
+    uebersicht = seite.split('<section id="uebersicht"')[1].split("</section>")[0]
+    assert "<h2>Sprachausgabe</h2>" in uebersicht and "Hier kann die Sprachausgabe getestet werden." in uebersicht
+    assert "Zuletzt" not in uebersicht and "Noch nichts gefragt" not in seite
+    form = uebersicht.split('<form id="sagenform"')[1].split("</form>")[0]
+    assert form.index("<textarea") < form.index("</textarea>") < form.index(">Sprechen<")      # mehrzeilig, Knopf darunter
+    assert "chatlaut" not in seite and "im Wohnzimmer vorlesen" not in seite
+
+
+def test_nur_eine_gruppe_stimme(web):
+    """Die Regler zur Stimme stehen in der Karte, in der man sie auswählt, nicht in einer zweiten Gruppe „Stimme“."""
+    from assistent.web.regler import GRUPPEN
+
+    seite = web[0]("/")[1]
+    karte = seite.split('id="karte-stimme"')[1].split('id="reglerwebsuche"')[0]
+    assert 'id="reglerstimme"' in karte and 'g.titel !== "Stimme"' in seite
+    assert [g["titel"] for g in GRUPPEN].count("Stimme") == 1
 
 
 def test_wlan_falsches_passwort_geht_zurueck(web):

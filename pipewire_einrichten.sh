@@ -137,12 +137,12 @@ usb = [a for a in lokal if ".usb-" in a["name"]] or [a for a in lokal if "hdmi" 
 if usb:
     print("   Ausgabe:", weg.waehlen(name=usb[0]["name"]).get("ausgabe"))
 else:
-    print("   Keine USB-Ausgabe gefunden – im Webinterface unter Bluetooth → Ausgabe wählen")
+    print("   Keine USB-Ausgabe gefunden – im Webinterface unter Netzwerk → Ausgabe wählen")
 PY
 sudo systemctl restart local-smarthome local-smarthome-web 2>/dev/null || true
 
 echo
-echo "Fertig. Ausgabe wählen: Webinterface → Bluetooth → 'Ausgabe', oder 'Alexa, spiel über die <Name der Box>'."
+echo "Fertig. Ausgabe wählen: Webinterface → Netzwerk → 'Ausgabe', oder 'Alexa, spiel über die <Name der Box>'."
 echo "Neue Box: in den Kopplungsmodus bringen, dann im Webinterface 'Neue Box suchen'."
 echo "Wichtig: WLAN auf 5 GHz stellen, sonst stören sich WLAN und zwei Bluetooth-Verbindungen."
 echo "Zurück: cp config.yaml.vor-pipewire config.yaml; mv ~/.asoundrc.vor-pipewire ~/.asoundrc; sudo systemctl unmask bluealsa"

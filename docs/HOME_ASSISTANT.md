@@ -215,10 +215,16 @@ Eigene Geräte unter `strom.geraete` ergänzen (`text`, `schwelle_w`, `kwh`, `st
 
 ## Bestätigungston statt Antwort
 
-Hat Home Assistant etwas geschaltet, spielt das Gerät nur einen kurzen Ton. Das Sprachmodell wird dafür nicht ein
+Im Webinterface: Einstellungen → Stimme → „Bestätigungen aussprechen“ (Ja = `sprache`, Nein = `ton`).
+
+Bei `ton` spielt das Gerät nur einen kurzen Ton, wenn Home Assistant etwas geschaltet hat. Das Sprachmodell wird dafür nicht ein
 zweites Mal gefragt, das spart Zeit und Tokens. Gesprochen wird weiterhin, wenn etwas nicht geklappt hat, wenn auch
 etwas gefragt war („… und sag mir, wie warm es ist“), wenn andere Werkzeuge beteiligt waren (Timer, Wetter …) und
 beim Planen für später. Die Einkaufsliste antwortet ebenfalls wie bisher.
+
+Sagt das Modell trotzdem etwas („Ich schalte das Licht ein.“ vor dem Aufruf, „Beides ist an.“ danach), fällt das weg: Bei
+Sätzen, die nach einem Smarthome-Befehl klingen, wartet der Text, bis feststeht, ob der Ton reicht (`TonPuffer` in
+`gehirn_basis.py`). Alle anderen Antworten kommen weiter stückweise. Handy-App und Webinterface zeigen immer Text.
 
 ```yaml
 homeassistant:

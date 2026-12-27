@@ -1,4 +1,4 @@
-"""WLAN über NetworkManager (nmcli): Netze suchen, verbinden mit Rückfall, Notfall-Hotspot."""
+"""LAN und WLAN über NetworkManager (nmcli): Zustand, Netze suchen, verbinden mit Rückfall, Notfall-Hotspot."""
 from __future__ import annotations
 
 import logging
@@ -11,6 +11,8 @@ log = logging.getLogger(__name__)
 
 HOTSPOT = "Assistent-Hotspot"
 NMCLI = "/usr/bin/nmcli"
+LAN_FELDER = ("GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.HWADDR,CAPABILITIES.SPEED,"
+              "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS")
 
 
 def _felder(zeile: str) -> list[str]:
@@ -59,8 +61,35 @@ class Netz:
                 if n["aktiv"]:
                     signal = n["signal"]
         return {"verbunden": self.verbunden(), "aktiv": aktive, "wlan": wlan["name"] if wlan else None,
-                "signal": signal, "hotspot": any(a["name"] == HOTSPOT for a in aktive),
+                "signal": signal, "lan": self.lan(), "hotspot": any(a["name"] == HOTSPOT for a in aktive),
                 "hotspot_ssid": self.cfg.get("hotspot_ssid"), "vorgang": self.vorgang}
+
+    def lan(self) -> list[dict]:
+        """Netzwerkanschlüsse mit eingestecktem Kabel; ohne Kabel leer."""
+        rc, aus = self.nm("-t", "-f", LAN_FELDER, "device", "show", timeout=10)
+        if rc != 0:
+            return []
+        liste = []
+        for block in re.split(r"\n\s*\n", aus):
+            werte: dict[str, list[str]] = {}
+            for z in block.splitlines():
+                name, _, wert = z.partition(":")
+                wert = wert.replace("\\:", ":").strip()
+                if wert and wert != "--":
+                    werte.setdefault(re.sub(r"\[\d+\]$", "", name.strip()), []).append(wert)
+            erster = lambda n: (werte.get(n) or [""])[0]   # noqa: E731
+            # „100 (connected)“: die Zahl, denn der Text ist übersetzt. 10 = nicht verwaltet, 20 = kein Kabel
+            stand = re.match(r"\d+", erster("GENERAL.STATE"))
+            stufe = int(stand.group()) if stand else 0
+            if erster("GENERAL.TYPE") != "ethernet" or stufe <= 20:
+                continue
+            tempo = erster("CAPABILITIES.SPEED")
+            liste.append({"geraet": erster("GENERAL.DEVICE"),
+                          "status": "verbunden" if stufe == 100 else "verbindet" if 40 <= stufe < 100 else "getrennt",
+                          "adresse": erster("IP4.ADDRESS").split("/")[0], "router": erster("IP4.GATEWAY"),
+                          "dns": werte.get("IP4.DNS", []), "mac": erster("GENERAL.HWADDR"),
+                          "tempo": tempo.replace("Mb/s", "Mbit/s") if tempo[:1].isdigit() else ""})
+        return liste
 
     def netze(self, neu_suchen: bool = True) -> list[dict]:
         rc, aus = self.nm("-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list",

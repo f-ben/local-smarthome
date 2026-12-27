@@ -70,6 +70,7 @@
   input[type=text], input[type=password], textarea, select {
     width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--linie); border-radius: 10px; padding: 9px 11px; font: inherit; }
   textarea { font: 13px/1.5 var(--mono); min-height: 55vh; resize: vertical; tab-size: 2; white-space: pre; overflow-x: auto; }
+  textarea.mehrzeilig { display: block; font: inherit; min-height: 88px; max-height: 40vh; field-sizing: content; white-space: pre-wrap; overflow-x: hidden; }
   textarea.prompt { min-height: 45vh; margin-top: 10px; white-space: pre-wrap; overflow-x: hidden; }
   pre.log { font: 12px/1.5 var(--mono); background: var(--karte); border: 1px solid var(--linie); border-radius: var(--radius);
             padding: 12px; height: 65vh; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; }
@@ -111,6 +112,8 @@
   .karte.geaendert > h2::after { content: " · geändert"; color: var(--akzent); text-transform: none; letter-spacing: 0; }
   .regler { padding: 10px 0; border-top: 1px solid var(--linie); }
   .regler:first-of-type { border-top: 0; padding-top: 0; }
+  #reglerstimme { margin-top: 16px; border-top: 1px solid var(--linie); padding-top: 12px; }
+  #reglerstimme:empty { display: none; }
   .regler .spreiz { align-items: baseline; }
   .regler .wert { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .regler input[type=range] { width: 100%; margin: 6px 0 2px; }
@@ -208,7 +211,8 @@
   .blase.du .text:empty { display: none; }
   /* Schnellzugriff */
   .szraster { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 14px; align-items: start; }
-  .szraster > .karte { margin-bottom: 0; }
+  .szraster > .karte, .szrechts > .karte { margin-bottom: 0; }
+  .szrechts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
   @media (max-width: 820px) { .szraster { grid-template-columns: 1fr; } }
   .szkachel { border-top: 1px solid var(--linie); padding: 12px 0; display: grid; gap: 8px; }
   .szkachel:first-child { border-top: 0; padding-top: 4px; }
@@ -223,6 +227,14 @@
   }
   .szvorschau { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .szvk { border: 1px solid var(--linie); border-radius: 16px; padding: 12px; background: var(--bg); min-width: 0; }
+  button.szvk { font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  button.szvk:hover:not(:disabled) { border-color: var(--akzent); }
+  button.szvk:active:not(:disabled) { background: var(--akzent-hell); }
+  button.szvk:disabled { cursor: default; opacity: .6; }
+  .szvorschau.laeuft button.szvk { cursor: progress; opacity: .6; }
+  #szantwort .blase { max-width: 100%; margin-top: 8px; background: var(--bg); }
+  #szantwort .blase.fehler { background: var(--warn-hell); }
+  #szantwort .chatvideos { width: 100%; }
   .szsym { width: 34px; height: 34px; border-radius: 10px; background: var(--linie); display: grid; place-items: center; margin-bottom: 8px; }
   .szsym svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .szvt { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -329,8 +341,7 @@
     <button data-ziel="freigaben">Freigaben</button>
     <button data-ziel="werkzeuge">Werkzeuge</button>
     <button data-ziel="einstellungen">Einstellungen</button>
-    <button data-ziel="wlan">WLAN</button>
-    <button data-ziel="bluetooth">Bluetooth</button>
+    <button data-ziel="netzwerk">Netzwerk</button>
     <button data-ziel="system">System</button>
     <button data-ziel="logs">Logs</button>
   </nav>
@@ -350,13 +361,13 @@
         <div class="klein" style="margin-top:4px">Der rote Strich ist die Schwelle. Sprich das Wake Word und schau, wie weit der Balken geht.</div>
       </div>
       <div class="karte">
-        <h2>Zuletzt</h2>
-        <div class="klein" id="letztezeit">Noch nichts gefragt.</div>
+        <h2>Sprachausgabe</h2>
+        <div class="klein" id="letztezeit">Hier kann die Sprachausgabe getestet werden.</div>
         <div class="zitat" id="letztefrage"></div>
         <div class="zitat klein" id="letzteantwort"></div>
-        <form id="sagenform" class="reihe" style="margin-top:12px">
-          <input type="text" id="sagentext" placeholder="Probesatz …" style="flex:1;min-width:0">
-          <button class="knopf zweit" type="submit">Sprechen</button>
+        <form id="sagenform" style="margin-top:12px">
+          <textarea id="sagentext" class="mehrzeilig" rows="3" maxlength="500" placeholder="Probesatz …" aria-label="Probesatz"></textarea>
+          <div class="reihe" style="margin-top:10px"><button class="knopf zweit" type="submit">Sprechen</button></div>
         </form>
       </div>
       <div class="karte">
@@ -378,7 +389,6 @@
           <button type="button" class="chatplus" id="chatplus" title="Dateien anhängen" aria-label="Dateien anhängen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
         <input type="file" id="chatdatei" multiple hidden>
-        <label class="klein"><input type="checkbox" id="chatlaut"> im Wohnzimmer vorlesen</label>
         <button class="knopf" type="submit" id="chatknopf">Senden</button>
       </form>
     </div>
@@ -476,6 +486,7 @@
         <div class="reihe klein"><span class="ladetext"></span><button class="knopf zweit klein ladestopp">Abbrechen</button></div>
       </div>
       <div class="meldung" id="stimmemeldung"></div>
+      <div id="reglerstimme"></div>
     </div>
     <div id="reglerwebsuche"></div>
 
@@ -548,10 +559,19 @@
           <span class="klein" id="szherkunft"></span>
         </div>
       </div>
-      <div class="karte">
-        <h2>Vorschau</h2>
-        <div class="szvorschau" id="szvorschau"></div>
-        <div class="klein" style="margin-top:10px">Kacheln, die auf einem Handy selbst angelegt wurden, kommen dort noch dazu.</div>
+      <div class="szrechts">
+        <div class="karte">
+          <h2>Vorschau</h2>
+          <div class="szvorschau" id="szvorschau"></div>
+          <div class="klein" style="margin-top:10px">Antippen führt die Kachel wirklich aus, auch wenn sie noch nicht gespeichert ist.
+            Kacheln, die auf einem Handy selbst angelegt wurden, kommen dort noch dazu.</div>
+        </div>
+        <div class="karte" id="karte-szantwort">
+          <h2>Antwort des Assistenten</h2>
+          <div class="klein" id="szfrage">Tippe oben auf eine Kachel.</div>
+          <div id="szantwort" aria-live="polite"></div>
+          <div class="reihe" id="szabbruchzeile" style="margin-top:10px" hidden><button class="knopf gefahr klein" id="szabbruch" type="button">Abbrechen</button></div>
+        </div>
       </div>
     </div>
     <div class="reihe" style="margin-top:14px">
@@ -607,15 +627,19 @@
     <div class="meldung" id="wzmeldung"></div>
   </section>
 
-  <!-- WLAN -->
-  <section id="wlan">
+  <!-- Netzwerk: LAN (nur mit Kabel), WLAN, Bluetooth -->
+  <section id="netzwerk">
+    <div class="karte" id="lankarte" hidden>
+      <h2>LAN</h2>
+      <dl class="werte" id="lanwerte"></dl>
+    </div>
     <div class="karte">
-      <h2>Verbindung</h2>
+      <h2>WLAN</h2>
       <dl class="werte" id="wlanwerte"></dl>
       <div class="meldung" id="wlanmeldung"></div>
     </div>
     <div class="karte">
-      <h2>Netze</h2>
+      <h2>WLAN-Netze</h2>
       <div class="reihe" style="margin-bottom:6px"><button class="knopf zweit" id="wlansuchen">Suchen</button></div>
       <ul class="liste" id="wlanliste"><li class="klein">Noch nicht gesucht.</li></ul>
       <form id="wlanform" hidden style="margin-top:12px">
@@ -633,10 +657,6 @@
         <button class="knopf zweit" id="hotspotaus">Hotspot beenden</button>
       </div>
     </div>
-  </section>
-
-  <!-- Bluetooth -->
-  <section id="bluetooth">
     <div class="karte" id="ausgabekarte" hidden>
       <h2>Ausgabe – worüber Ton und Musik laufen</h2>
       <ul class="liste" id="ausgabeliste"></ul>
@@ -648,7 +668,7 @@
       <div class="meldung" id="ausgabemeldung"></div>
     </div>
     <div class="karte">
-      <h2>Handy koppeln (Musik zuspielen)</h2>
+      <h2>Bluetooth: Handy koppeln (Musik zuspielen)</h2>
       <div id="bthinweis" class="klein"></div>
       <div class="reihe" style="margin-top:10px">
         <button class="knopf" id="btkoppeln">Kopplung starten</button>
@@ -657,7 +677,7 @@
       <div class="meldung" id="btmeldung"></div>
     </div>
     <div class="karte">
-      <h2>Geräte</h2>
+      <h2>Bluetooth: Geräte</h2>
       <ul class="liste" id="btliste"><li class="klein">Lade …</li></ul>
     </div>
   </section>
@@ -808,9 +828,8 @@ document.querySelectorAll("#reiter button").forEach((b) => b.onclick = () => {
     ladeMusik();
   }
   if (reiter === "schnellzugriff" && szJson() === sz.geladen) ladeSchnellzugriff();   // Ungespeichertes nicht verwerfen
-  if (reiter === "wlan") ladeWlan();
   if (reiter === "werkzeuge") ladeWerkzeuge();
-  if (reiter === "bluetooth") { ladeAusgabe(); ladeBt(); }
+  if (reiter === "netzwerk") { ladeWlan(); ladeAusgabe(); ladeBt(); }
   if (reiter === "system") { ladeGeraete(); if (!configGeaendert()) ladeConfig(); if (!promptGeaendert()) ladePrompt(); if (!kleinGeaendert()) ladeKlein(); if (!Object.keys(env.neu).length) ladeEnv(); }
 });
 
@@ -969,6 +988,30 @@ function chatVideoPlayer(v) {
 }
 // CHAT-LOGIK-ENDE
 const chat = { runden: [], gedRunden: 0, gedBis: 0, uhr: null };
+/** Frage an den Assistenten. Die Antwort kommt stückweise (Server-Sent Events): bei(ereignis, daten) je Stück; „fehler“ wirft. */
+async function frageSenden(daten, signal, bei) {
+  const r = await fetch("/api/fragen", { method: "POST", credentials: "same-origin", signal,
+    headers: { "X-Assistent": "1", "Content-Type": "application/json" }, body: JSON.stringify(daten) });
+  if (r.status === 401) { zeigeAnmeldung(); throw new Error("abgemeldet"); }
+  if (!r.ok) { let j = {}; try { j = await r.json(); } catch (_) {} throw new Error(j.fehler || "Fehler " + r.status); }
+  const leser = r.body.getReader(), dekoder = new TextDecoder();
+  let puffer = "";
+  for (;;) {
+    const { value, done } = await leser.read();
+    if (done) break;
+    puffer += dekoder.decode(value, { stream: true });
+    let i;
+    while ((i = puffer.indexOf("\n\n")) >= 0) {   // Blöcke durch Leerzeile getrennt
+      const block = puffer.slice(0, i); puffer = puffer.slice(i + 2);
+      let ereignis = "message", roh = "";
+      block.split("\n").forEach((z) => { if (z.startsWith("event:")) ereignis = z.slice(6).trim(); else if (z.startsWith("data:")) roh += z.slice(5).trim(); });
+      let d = {}; try { d = JSON.parse(roh); } catch (_) {}
+      if (ereignis === "fehler") throw new Error(d.fehler || "Fehler");
+      bei(ereignis, d);
+    }
+  }
+}
+const chatPunkte = () => el("span", { className: "punkte", ariaLabel: "Antwort kommt" }, ...[1, 2, 3].map(() => el("i", { textContent: "." })));
 function chatText(span, text) {
   span.replaceChildren(...chatLinks(text).map((t) => t.link
     ? el("a", { href: t.link, textContent: t.text, target: "_blank", rel: "noopener noreferrer" }) : t.text));
@@ -1104,41 +1147,23 @@ $("chatform").onsubmit = async (e) => {
   const blase = chatBlase("er", ""), text = blase.querySelector(".text");
   const runde = { du, ok: false };
   chat.runden.push(runde);
-  text.after(el("span", { className: "punkte", ariaLabel: "Antwort kommt" }, el("i", { textContent: "." }), el("i", { textContent: "." }), el("i", { textContent: "." })));
+  text.after(chatPunkte());
   blase.classList.add("tippt");
   chatLauf = new AbortController(); chatKnopf();
   let gesammelt = "";
   try {
     const anhaenge = await Promise.all(dateien.map((a) => chatDateiLesen(a.datei)));
-    const r = await fetch("/api/fragen", { method: "POST", credentials: "same-origin", signal: chatLauf.signal,
-      headers: { "X-Assistent": "1", "Content-Type": "application/json" },
-      body: JSON.stringify({ text: frage, laut: $("chatlaut").checked, ...(anhaenge.length ? { anhaenge } : {}) }) });
-    if (r.status === 401) { zeigeAnmeldung(); throw new Error("abgemeldet"); }
-    if (!r.ok) { let j = {}; try { j = await r.json(); } catch (_) {} throw new Error(j.fehler || "Fehler " + r.status); }
-    const leser = r.body.getReader(), dekoder = new TextDecoder();
-    let puffer = "";
-    for (;;) {
-      const { value, done } = await leser.read();
-      if (done) break;
-      puffer += dekoder.decode(value, { stream: true });
-      let i;
-      while ((i = puffer.indexOf("\n\n")) >= 0) {   // Server-Sent Events: Blöcke durch Leerzeile getrennt
-        const block = puffer.slice(0, i); puffer = puffer.slice(i + 2);
-        let ereignis = "message", daten = "";
-        block.split("\n").forEach((z) => { if (z.startsWith("event:")) ereignis = z.slice(6).trim(); else if (z.startsWith("data:")) daten += z.slice(5).trim(); });
-        let d = {}; try { d = JSON.parse(daten); } catch (_) {}
-        if (ereignis === "text") { gesammelt += d.text || ""; chatText(text, chatAnzeige(gesammelt)); }
-        else if (ereignis === "fertig") {
-          gesammelt = (d.antwort || gesammelt).trim(); chatText(text, gesammelt);   // nur Bilder: kein Text
-          runde.ok = true;
-          if (d.gedaechtnis) chatGedaechtnis(d.gedaechtnis);
-        }
-        else if (ereignis === "bilder") chatBilder(blase, d.bilder);
-        else if (ereignis === "videos") chatVideos(blase, d.videos);
-        else if (ereignis === "fehler") throw new Error(d.fehler || "Fehler");
-        chatUnten();
+    await frageSenden({ text: frage, ...(anhaenge.length ? { anhaenge } : {}) }, chatLauf.signal, (ereignis, d) => {
+      if (ereignis === "text") { gesammelt += d.text || ""; chatText(text, chatAnzeige(gesammelt)); }
+      else if (ereignis === "fertig") {
+        gesammelt = (d.antwort || gesammelt).trim(); chatText(text, gesammelt);   // nur Bilder: kein Text
+        runde.ok = true;
+        if (d.gedaechtnis) chatGedaechtnis(d.gedaechtnis);
       }
-    }
+      else if (ereignis === "bilder") chatBilder(blase, d.bilder);
+      else if (ereignis === "videos") chatVideos(blase, d.videos);
+      chatUnten();
+    });
   } catch (err) {
     runde.ok = false;
     if (err.name === "AbortError") chatText(text, chatAnzeige(gesammelt + (gesammelt.trim() ? " " : "") + "(abgebrochen)"));
@@ -1773,7 +1798,7 @@ $("stturl").oninput = zeigeStt;
 
 /* ---------- Regler ---------- */
 let regler = null;
-const zahlText = (v, r) => r.art === "schalter" ? (v ? "an" : "aus")
+const zahlText = (v, r) => r.art === "schalter" ? (r.texte || ["aus", "an"])[v ? 1 : 0]
   : r.art === "auswahl" ? ((r.optionen.find((o) => o[0] === v) || [v, v])[1])
   : `${String(v).replace(".", ",")}${r.einheit ? " " + r.einheit : ""}`;
 const TEXTFELD = ["adresse", "sensor"];   // Regler, die ein Textfeld sind
@@ -1785,8 +1810,7 @@ async function ladeRegler() {
   const j = await api("/api/regler");
   if (j.fehler) return;
   regler = j.gruppen.flatMap((g) => g.regler);
-  const karten = j.gruppen.map((g) => [g, el("div", { className: "karte" }, el("h2", { textContent: g.titel }),
-    ...g.regler.map((r) => {
+  const karten = j.gruppen.map((g) => [g, g.regler.map((r) => {
       let eingabe;
       if (r.art === "schalter") eingabe = el("input", { type: "checkbox", checked: !!r.wert });
       else if (r.art === "auswahl") eingabe = el("select", {}, ...r.optionen.map(([w, t]) => el("option", { value: w, textContent: t, selected: w === r.wert })));
@@ -1808,11 +1832,14 @@ async function ladeRegler() {
         : el("div", { className: "spreiz" }, el("span", { textContent: r.titel }), wert);
       return el("div", { className: "regler", id: "regler-" + r.schluessel }, kopf, r.art === "schalter" ? "" : eingabe,
                 el("div", { className: "klein", textContent: r.text }));
-    }))]);
-  // „Musik“ steht im Reiter Musik, die Websuche gleich unter der Stimme, der Rest darunter
+    })]);
+  // „Stimme“ gehört in die Karte, in der man sie auswählt. „Musik“ steht im Reiter Musik, die Websuche gleich unter
+  // der Stimme, der Rest darunter
+  $("reglerstimme").replaceChildren(...karten.filter(([g]) => g.titel === "Stimme").flatMap(([, zeilen]) => zeilen));
   const ort = (g) => g.titel === "Musik" ? "reglermusik" : g.titel.startsWith("Websuche") ? "reglerwebsuche" : "reglerkarten";
   for (const id of ["reglermusik", "reglerwebsuche", "reglerkarten"])
-    $(id).replaceChildren(...karten.filter(([g]) => ort(g) === id).map(([, k]) => k));
+    $(id).replaceChildren(...karten.filter(([g]) => g.titel !== "Stimme" && ort(g) === id)
+      .map(([g, zeilen]) => el("div", { className: "karte" }, el("h2", { textContent: g.titel }), ...zeilen)));
   zeigeAenderungen();
 }
 function reglerAenderungen() {
@@ -1974,15 +2001,22 @@ async function ladeStt() {
   $("sttwahl").value = j.aktiv; $("stturl").value = j.url;
   zeigeStt();
 }
-/* ---------- WLAN ---------- */
+/* ---------- LAN und WLAN ---------- */
+function zeigeLan(liste) {   // nur mit eingestecktem Kabel
+  $("lankarte").hidden = !liste.length;
+  const zeilen = liste.flatMap((l) => [["Status", { verbunden: "verbunden", verbindet: "verbindet …" }[l.status] || "Kabel steckt, keine Verbindung"],
+    ["Anschluss", l.geraet], ["Adresse", l.adresse], ["Router", l.router], ["DNS", l.dns.join(", ")], ["Geschwindigkeit", l.tempo], ["MAC-Adresse", l.mac]]);
+  $("lanwerte").replaceChildren(...zeilen.filter(([, v]) => v).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+}
 function signal(n) { const s = el("span", { className: "signal" }); [25, 50, 70, 85].forEach((g, i) => s.append(el("i", { className: n >= g ? "an" : "", style: `height:${4 + i * 3}px` }))); return s; }
 let wlanZiel = "", wlanWarten = null;
 async function ladeWlan() {
   const j = await api("/api/wlan");
   $("hotspotname").textContent = j.hotspot_ssid || "";
-  const zeilen = [["Status", j.verbunden ? "verbunden" : "keine Verbindung"], ["WLAN", j.wlan || "–"],
+  zeigeLan(j.lan || []);
+  // j.verbunden gilt auch fürs Kabel, hier zählt nur das WLAN
+  const zeilen = [["Status", j.wlan ? "verbunden" : "nicht verbunden"], ["Netz", j.wlan || "–"],
                   ["Signal", j.signal != null ? j.signal + " %" : "–"], ["Hotspot", j.hotspot ? "an" : "aus"]];
-  (j.aktiv || []).filter((a) => !a.typ.includes("wireless")).forEach((a) => zeilen.push([a.typ, a.name]));
   $("wlanwerte").replaceChildren(...zeilen.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
   const v = j.vorgang || {};
   if (v.status === "läuft") { meldung("wlanmeldung", { hinweis: v.meldung }); planeWlan(); }
@@ -2078,7 +2112,7 @@ function zeigeCountdown(s) {
   clearInterval(btUhr);
   const zeigen = () => { $("btcountdown").textContent = s > 0 ? `sichtbar, noch ${s} s` : ""; $("btkoppeln").textContent = s > 0 ? "Kopplung beenden" : "Kopplung starten"; };
   zeigen();
-  if (s > 0) btUhr = setInterval(() => { s--; zeigen(); if (s <= 0) { clearInterval(btUhr); ladeBt(); } else if (s % 5 === 0 && reiter === "bluetooth") ladeBtListe(); }, 1000);
+  if (s > 0) btUhr = setInterval(() => { s--; zeigen(); if (s <= 0) { clearInterval(btUhr); ladeBt(); } else if (s % 5 === 0 && reiter === "netzwerk") ladeBtListe(); }, 1000);
 }
 $("btkoppeln").onclick = async () => {
   const beenden = $("btkoppeln").textContent === "Kopplung beenden";
@@ -2203,11 +2237,47 @@ function szEditor(b, i) {
 function szVorschau() {
   const k = sz.liste.filter((b) => b.titel.trim()).map((b) => {
     const unter = b.art === "geraet" ? (szGeraetName(b.entity) || b.entity.trim() || "Gerät fehlt") + " · umschalten" : (b.satz.trim() || "Satz fehlt");
-    return el("div", { className: "szvk" }, el("div", { className: "szsym" }, szSymbol(b.symbol)),
+    const kachel = el("button", { type: "button", className: "szvk", disabled: !(b.art === "geraet" ? b.entity : b.satz).trim() },
+              el("div", { className: "szsym" }, szSymbol(b.symbol)),
               el("div", { className: "szvt", textContent: b.titel }), el("div", { className: "szvu", textContent: unter }));
+    kachel.onclick = () => szAusfuehren(b);
+    return kachel;
   });
   $("szvorschau").replaceChildren(...(k.length ? k : [el("div", { className: "szvk leer", textContent: "Noch keine Kacheln." })]));
 }
+let szLauf = null;   // die Kachel, die gerade läuft: eine nach der anderen
+const szZustand = (j) => ({ on: "an", off: "aus", unavailable: "nicht erreichbar" }[j.zustand] || "Zustand unbekannt")
+  + (j.helligkeit != null ? ` · ${j.helligkeit} %` : "");
+/** Kachel der Vorschau angetippt: dasselbe wie in der App (Satz an die KI ohne Rückfragen oder Gerät umschalten), die Antwort steht darunter. */
+async function szAusfuehren(b) {
+  if (szLauf) return;
+  const lauf = szLauf = new AbortController(), geraet = b.art === "geraet";
+  const text = el("span", { className: "text" }), blase = el("div", { className: "blase er tippt" }, text, chatPunkte());
+  $("szfrage").textContent = `${b.titel.trim()}: ${geraet ? (szGeraetName(b.entity) || b.entity.trim()) + " umschalten" : b.satz.trim()}`;
+  $("szantwort").replaceChildren(blase);
+  $("szvorschau").classList.add("laeuft"); $("szabbruchzeile").hidden = geraet;
+  let gesammelt = "";
+  try {
+    if (geraet) {
+      const j = await api("/api/schalten", { entity: b.entity.trim().toLowerCase() });
+      if (j.fehler) throw new Error(j.fehler);
+      text.textContent = `${szGeraetName(b.entity) || b.entity.trim()}: ${szZustand(j)}`;
+    } else await frageSenden({ text: b.satz.trim(), kachel: true }, lauf.signal, (ereignis, d) => {
+      if (ereignis === "text") { gesammelt += d.text || ""; chatText(text, chatAnzeige(gesammelt)); }
+      else if (ereignis === "fertig") { gesammelt = (d.antwort || gesammelt).trim(); chatText(text, gesammelt); }
+      else if (ereignis === "bilder") chatBilder(blase, d.bilder);
+      else if (ereignis === "videos") chatVideos(blase, d.videos);
+    });
+  } catch (err) {
+    if (err.name === "AbortError") chatText(text, chatAnzeige(gesammelt + (gesammelt.trim() ? " " : "") + "(abgebrochen)"));
+    else { blase.classList.add("fehler"); text.textContent = err.message; }
+  } finally {
+    blase.classList.remove("tippt"); blase.querySelector(".punkte")?.remove();
+    if (!text.textContent && !blase.querySelector(".chatbilder, .chatvideos")) text.textContent = "(keine Antwort)";
+    szLauf = null; $("szvorschau").classList.remove("laeuft"); $("szabbruchzeile").hidden = true;
+  }
+}
+$("szabbruch").onclick = () => { if (szLauf) szLauf.abort(); };
 const szStandardJson = () => JSON.stringify(sz.standard.map((b) => b.art === "geraet"
   ? { titel: b.titel.trim(), entity: b.entity.trim().toLowerCase(), symbol: b.symbol } : { titel: b.titel.trim(), satz: b.satz.trim(), symbol: b.symbol }));
 const szZumStandard = () => sz.zumStandard && szJson() === szStandardJson();   // eigenen Block aus config.yaml entfernen

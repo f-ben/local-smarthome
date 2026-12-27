@@ -231,7 +231,7 @@ wirklich. Sperrt auch die Einkaufsliste in Home Assistant und die Schalter in de
 sagt, dass es nicht reagiert hat (Rollos und Heizung doppelt so lange). 0 = nicht nachprüfen, dann wird auch der Stand vorher nicht gelesen.
 
 `homeassistant.bestaetigung` (Standard `ton`): nach erfolgreichem Schalten nur ein kurzer Ton, `sprache` = gesprochene
-Bestätigung. Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
+Bestätigung. Im Webinterface „Bestätigungen aussprechen“ in der Karte „Stimme“. Siehe [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
 
 ## .env
 

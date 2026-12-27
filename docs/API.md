@@ -236,12 +236,13 @@ Anmeldung gesperrt.
 | `/api/env` | Schlüssel maskiert | `{name, wert}`; `wert: ""` entfernt den Schlüssel |
 | `/api/dienst` | | `{aktion: start\|stop\|restart}` |
 | `/api/sagen` | | `{text}` – Assistent spricht den Text |
-| `/api/fragen` | | `{text, laut, anhaenge}` – Unterhaltung der Übersicht, Server-Sent Events wie [Fragen](#fragen); derselbe Verlauf wie die App. `anhaenge` (optional) wie bei [Anhänge](#anhänge), der Körper darf dafür rund 67 MB groß sein (sonst `413`) |
+| `/api/fragen` | | `{text, laut, kachel, anhaenge}` – Unterhaltung der Übersicht und, mit `kachel: true` (keine Rückfragen), die Kacheln der Schnellzugriff-Vorschau, Server-Sent Events wie [Fragen](#fragen); derselbe Verlauf wie die App. `anhaenge` (optional) wie bei [Anhänge](#anhänge), der Körper darf dafür rund 67 MB groß sein (sonst `413`) |
+| `/api/schalten` | | `{entity}` – Licht oder Schalter umschalten wie `POST /api/app/schalten` (Vorschau im Schnellzugriff) |
 | `/api/vergessen` | | `{}` – neue Unterhaltung (Verlauf der App/Übersicht löschen) |
 | `/api/systemprompt` | fertiger Prompt | `{text}` als eigene Vorlage nach `systemprompt.txt` speichern (vorige Fassung → `.vorher`; erste Zeile nicht mit `#`, höchstens 50 000 Zeichen); `{standard: true}`: zurück zur eingebauten Vorlage. Mit `klein: true` dasselbe für den kleinen Prompt (`systemprompt_klein.txt`, höchstens 4000 Zeichen) |
 | `/api/systemprompt/vorlage` | `{eingebaut, eigen (null = keine eigene), datei, platzhalter, bearbeitbar, kompakt, modell, klein}` – `klein`: `{eingebaut, eigen, datei, platzhalter, bearbeitbar}` für den kleinen Prompt; – `kompakt`: das eingestellte Modell läuft im Kompaktmodus, die Vorlage gilt dort nicht | |
 | `/api/werkzeuge` | `{gehirn, bereiche, werkzeuge: [{name, bereich, beschreibung, parameter: [{name, typ, pflicht, beschreibung, werte}], aktiv, bedingung, hinweis, schaltet, planbar}]}` – Reiter „Werkzeuge“ | |
-| `/api/wlan`, `/api/wlan/netze`, `/api/wlan/hotspot` | Zustand / Netze | `{ssid, passwort}` / `{an}` |
+| `/api/wlan`, `/api/wlan/netze`, `/api/wlan/hotspot` | Zustand (`lan`: `[{geraet, status: verbunden\|verbindet\|getrennt, adresse, router, dns, tempo, mac}]`, ohne Kabel leer) / Netze | `{ssid, passwort}` / `{an}` |
 | `/api/bt` | Geräte | `{aktion: kopplung\|kopplung_beenden\|trennen\|entfernen, mac}` |
 | `/api/ausgabe` | Ausgaben | `{aktion: suchen}`, `{aktion: koppeln, mac}`, `{mac}`, `{name}` |
 | `/api/modelle`, `/api/modelle/fortschritt` | Wake Words, Stimmen, Download | `{aktion: laden\|anwenden\|abbrechen, art, id, schwelle, anwenden}` |

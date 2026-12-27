@@ -78,6 +78,7 @@ class Gehirn(GehirnBasis):
             if antwort is not None:
                 return antwort
             self._quittung_beginnen(text, bool(anhang))
+            bei_text = puffer = self._ton_puffer(bei_text)
             runde: list[dict] = [{"role": "user", "content": anhang.anthropic(text) if anhang else text}]
             gesamt = []
             mit_bild: list[tuple[dict, str]] = []   # Ergebnisse, an denen ein Bild hängt: im Verlauf bleibt nur der Text
@@ -105,6 +106,7 @@ class Gehirn(GehirnBasis):
                             # während das Werkzeug läuft.
                             bei_text("\n")
                             if ereignis.content_block.name == "web_search":   # sucht bei Anthropic
+                                puffer.freigeben()
                                 getattr(self.werkzeuge, "fuellen", lambda: None)()
                             log.info("Werkzeug: %s", ereignis.content_block.name)
                     nachricht = stream.get_final_message()
@@ -142,8 +144,12 @@ class Gehirn(GehirnBasis):
                             aufrufe.append((block.name, ausgabe))
                     runde.append({"role": "user", "content": ergebnisse})
                     if self._quittung_pruefen(aufrufe):
+                        gesamt.clear()
+                        puffer.verwerfen()
                         runde.append({"role": "assistant", "content": "Erledigt."})   # Verlauf vollständig halten
                         break
+                    if not self._ton_moeglich:      # auch anderes gefragt: jetzt darf gesprochen werden
+                        puffer.freigeben()
                     fester_satz = self._schalt_antwort(aufrufe) or self._radio_antwort(aufrufe)
                     if fester_satz:
                         _sagen(fester_satz, gesamt, bei_text)
@@ -160,6 +166,8 @@ class Gehirn(GehirnBasis):
 
             self._nichts_geschaltet_ansagen(runde, gesamt, bei_text)
             self._stummes_ende(runde, gesamt, bei_text, [])
+            self._nur_noch_bestaetigt(runde, gesamt, puffer)
+            puffer.freigeben()
             for m, ausgabe in mit_bild:
                 m["content"] = ausgabe
             # Nur vollständige Runden in den Verlauf übernehmen

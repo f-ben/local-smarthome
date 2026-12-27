@@ -572,3 +572,27 @@ def test_emojis_werden_nicht_vorgelesen(text, gesprochen):
     from assistent.sprechen import fuer_sprache
 
     assert fuer_sprache(text) == gesprochen
+
+
+@pytest.mark.parametrize("bestaetigung", ["ton", "sprache"])
+def test_gehirn_claude_nur_ton_auch_mit_text_davor(cfg, bestaetigung):
+    """„Bestätigungen aussprechen: Nein“ gilt auch für den Satz, den Claude vor dem Werkzeug sagt."""
+    import anthropic
+    from assistent.gehirn import Gehirn
+    from .test_kleine_modelle import nur_werkzeug
+
+    api = AttrappenAPI([
+        _nachricht([_text("Ich schalte das Licht ein."),
+                    ({"type": "tool_use", "id": "t1", "name": "smarthome_schalten", "input": {}},
+                     [{"type": "input_json_delta", "partial_json": '{"satz": "Licht im Büro an"}'}])], "tool_use"),
+        _nachricht([_text("Erledigt.")], "end_turn")])
+    w, _ = _ha_attrappe(cfg)
+    cfg["homeassistant"]["bestaetigung"] = bestaetigung
+    g = Gehirn(cfg, w, client=anthropic.Anthropic(api_key="test", base_url=api.url, max_retries=0))
+    nur_werkzeug(g, [])
+    gesagt = []
+    antwort = g.fragen("Mach das Licht im Büro an", gesagt.append)
+    if bestaetigung == "ton":
+        assert g.quittung and antwort == "" and "".join(gesagt).strip() == "" and len(api.anfragen) == 1
+    else:
+        assert not g.quittung and "".join(gesagt).split("\n") == ["Ich schalte das Licht ein.", "Erledigt."]

@@ -64,6 +64,31 @@ def _sagen(satz: str, gesamt: list[str], bei_text: Callable[[str], None]) -> Non
     bei_text(satz)
 
 
+class TonPuffer:
+    """Steht zwischen Gehirn und Sprachausgabe. Reicht nach dem Schalten der Bestätigungston, soll auch nichts davor zu hören sein
+    („Ich schalte das Licht ein.“) – das weiß man aber erst, wenn geschaltet ist. Bis dahin wartet der Text hier."""
+
+    def __init__(self, bei_text: Callable[[str], None], halten: bool):
+        self._bei_text, self.haelt = bei_text, halten
+        self._teile: list[str] = []
+
+    def __call__(self, stueck: str) -> None:
+        if self.haelt:
+            self._teile.append(stueck)
+        else:
+            self._bei_text(stueck)
+
+    def freigeben(self) -> None:
+        """Ab jetzt wird gesprochen, auch was bisher gewartet hat."""
+        self.haelt = False
+        teile, self._teile = self._teile, []
+        for t in teile:
+            self._bei_text(t)
+
+    def verwerfen(self) -> None:
+        self.haelt, self._teile = False, []
+
+
 def _abwechselnd(verlauf) -> list[dict]:
     return [{"role": "assistant" if i % 2 else "user", "content": t} for i, t in enumerate(verlauf)]
 
@@ -80,6 +105,8 @@ class GehirnBasis:
         self.letzte_aktivitaet = 0.0
         self._lock = threading.Lock()
         self.quittung = False   # True: statt einer Antwort nur den Bestätigungston spielen
+        self._frage, self._ton_moeglich = "", False     # setzt _quittung_beginnen bei jeder Frage
+        self._geschaltet = self._unerledigt = 0
         self.app = False        # True: Fragen aus der Handy-App – gelesen statt gehört, Bestätigung in Worten
         self._bei_bildern: Callable[[list[dict]], None] | None = None   # App: gefundene Bilder an die App
         self._handy_timer = None   # App: Timer-Werkzeuge stellen Timer auf dem Handy (timerliste.HandyTimer)
@@ -627,7 +654,7 @@ class GehirnBasis:
         self._video_adressen = set()
         self._videos_aus_suche = False
         self._frage = text
-        self._geschaltet = 0
+        self._geschaltet = self._unerledigt = 0
         self._schaltsaetze = []
         self._schalt_fehler = self._gesperrt = 0
         self._schalt_gesagt = self._anderes_getan = False
@@ -644,6 +671,9 @@ class GehirnBasis:
             self._ton_moeglich = False
         erledigt = [ha_erledigt(name, ergebnis) for name, ergebnis in aufrufe]
         self._geschaltet += sum(erledigt)
+        # Nicht geschaltet, aber auch nicht nur nachgesehen oder zurückgestellt: Dazu ist noch etwas zu sagen
+        self._unerledigt += sum(1 for (name, ergebnis), ok in zip(aufrufe, erledigt)
+                                if not ok and name not in ZUSTAND_WERKZEUGE and '"typ": "zurueckgestellt"' not in ergebnis)
         if not (self._ton_moeglich and erledigt and all(erledigt)):
             return False
         # „Licht aus und Rollos runter“ steckt in einem Aufruf; „Licht aus und spiel Musik“ nicht
@@ -653,6 +683,25 @@ class GehirnBasis:
         self.quittung = True
         log.info("Aktion erledigt: nur Bestätigungston")
         return True
+
+    def _ton_puffer(self, bei_text: Callable[[str], None]) -> TonPuffer:
+        """Text nur zurückhalten, wenn es nach einem Smarthome-Befehl klingt: Sonst käme jede Antwort später."""
+        befehl = schalten.schaltsatz(self._frage) or any(
+            muster.search(self._frage) and {"smarthome_schalten", "musik_steuern"}.intersection(w) for muster, w, _ in AUFTRAEGE)
+        return TonPuffer(bei_text, self._ton_moeglich and befehl)
+
+    def _nur_noch_bestaetigt(self, runde: list[dict], gesamt: list[str], puffer: TonPuffer) -> None:
+        """Ende der Antwort im Modus „nur Ton“: Bei „Licht im Büro an, dann das im Flur“ wird das Modell noch einmal gefragt, ob
+        etwas fehlt. Es antwortet dann oft nur „Beides ist an.“ – auch das ist eine Bestätigung, also Ton statt Worte."""
+        text = "".join(gesamt)
+        if not (puffer.haelt and self._ton_moeglich and self._geschaltet and self._schaltsaetze) \
+                or self._unerledigt or self._schalt_gesagt or self._zustand_unbekannt or rueckfrage(text) \
+                or schalten.noch_offen(self._frage, self._schaltsaetze) or runde[-1]["role"] != "assistant":
+            return
+        log.info("Aktion erledigt: nur Bestätigungston statt %r", text.strip())
+        self.quittung = True
+        gesamt.clear()
+        puffer.verwerfen()
 
     def _system_texte(self) -> tuple[str, str]:
         a = self.cfg["assistent"]
