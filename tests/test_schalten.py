@@ -8,7 +8,6 @@ from assistent.schalten import SchaltFehler, nur_schalten, planen
 
 from .haus_nachbau import FRISCH, NEU, UEBEN, Haus
 
-ERLAUBT = ["light", "switch", "cover", "climate", "fan", "media_player", "scene", "script", "sensor"]
 AUS, AN, ZU, HOCH = "turn_off", "turn_on", "close_cover", "open_cover"
 
 
@@ -77,7 +76,7 @@ FRAGT_DIE_KI = {"Schalte die rechte Lampe über dem Esstisch aus": ["light.decke
 
 
 def plane(haus, aktionen, satz="", auswahl=None, **kw):
-    return planen(aktionen, haus.geraete(), ERLAUBT, satz, auswahl, **kw)
+    return planen(aktionen, haus.geraete(), satz, auswahl, **kw)
 
 
 def ausfuehren(haus, plan):
@@ -188,7 +187,7 @@ def test_nordlichter_ist_eine_szene_und_kein_raum():
     geraete = [*Haus().geraete(), *({"entity_id": f"scene.{r}_nordlichter", "name": f"{b} Nordlichter", "zustand": "", "bereich": b, "etage": "",
                                      "klasse": "", "mitglieder": []} for r, b in (("wz", "Wohnzimmer"), ("bad", "Badezimmer"), ("flur", "Flur")))]
     for aktion in (A("light", AN, ["Wohnzimmer"], ["Nordlichter"]), A("light", AN, ["Wohnzimmer"], alle=True, color_name="Nordlichter")):
-        plan = planen([aktion], geraete, ERLAUBT, "Schalte Nordlichter im Wohnzimmer an")
+        plan = planen([aktion], geraete, "Schalte Nordlichter im Wohnzimmer an")
         assert [s.ids for s in plan.schritte] == [["scene.wz_nordlichter"]]
 
 
@@ -299,9 +298,9 @@ def test_raumliste_nennt_die_etage():
 def test_genauer_name_geht_vor_aehnlichem_in_der_erwarteten_geraeteart():
     fire = {"entity_id": "media_player.fire", "name": "Fire TV", "zustand": "on", "bereich": "", "etage": "", "klasse": "",
             "mitglieder": []}
-    plan = planen([A("media_player", AUS, geraete=["Fernseher"])], [*Haus().geraete(), fire], ERLAUBT, "Fernseher aus")
+    plan = planen([A("media_player", AUS, geraete=["Fernseher"])], [*Haus().geraete(), fire], "Fernseher aus")
     assert plan.betroffen == ["switch.tasmota_1"]
-    plan = planen([A("media_player", AUS, geraete=["Fire TV"])], [*Haus().geraete(), fire], ERLAUBT, "Fire TV aus")
+    plan = planen([A("media_player", AUS, geraete=["Fire TV"])], [*Haus().geraete(), fire], "Fire TV aus")
     assert plan.betroffen == ["media_player.fire"]
 
 
@@ -373,7 +372,7 @@ def test_umschalten_schaltet_im_zweifel_nichts(satz, aktion, grund):
             if g["entity_id"] in ("light.buro_deckenlampe", "light.schreibtisch"):
                 g["zustand"] = "unavailable"
     with pytest.raises(SchaltFehler, match=grund) as e:
-        planen([aktion], geraete, ERLAUBT, satz)
+        planen([aktion], geraete, satz)
     assert e.value.endgueltig
 
 
@@ -393,3 +392,19 @@ def test_messung_laesst_bei_hell_beide_deutungen_gelten(zustand, richtig):
     assert haus.ergebnis(erwartet)[0] is richtig
     haus.stand["light.deckekuche"] = "off"          # ein anderes Gerät dazu bleibt falsch
     assert not haus.ergebnis(erwartet)[0]
+
+
+def test_alles_ausgenommen_heisst_nicht_gesperrt():
+    """Alles freigegeben, nur bleibt nach der Ausnahme nichts übrig: Es hieß „Da ist nichts freigegeben“ (Nachspielen am 27.12.2026)."""
+    with pytest.raises(SchaltFehler, match="Da bleibt nichts zu schalten übrig") as e:
+        plane(Haus(), [A("light", AUS, ["Badezimmer"], ["Spiegellampe"], ausser=["Spiegellampe"])], "Im Bad Licht aus, aber die Spiegellampe bleibt an")
+    assert not isinstance(e.value, schalten.Gesperrt)
+
+
+def test_unpassender_wert_kommt_vor_unbekanntem_geraet():
+    """Qwen3.5-2B erfand zu den Rollos einen Lautsprecher mit „percentage“. Auf den falschen Wert bekommt die KI einen zweiten Versuch,
+    „finde ich nicht“ wäre das Ende gewesen (Nachspielen am 27.12.2026)."""
+    rollos = A("cover", "set_cover_position", ["Küche"], alle=True, position=50)
+    with pytest.raises(SchaltFehler) as e:
+        plane(Haus(), [rollos, A("media_player", AN, ["Küche"], ["Lautsprecher"], percentage=50)], "Mach die Rollos in der Küche halb zu")
+    assert "finde ich nicht" not in str(e.value) and not e.value.endgueltig

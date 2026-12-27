@@ -168,6 +168,25 @@ class ApiTest {
     }
 
     @Test
+    fun kachelNichtFreigegebenBekommtEinenHinweis() = runBlocking {
+        val satz = "Die Heizung im Bad ist nicht freigegeben."
+        antworten["/api/app/schalten"] = 400 to """{"fehler": "$satz", "nicht_freigegeben": true}"""
+        val b = Befehl("Heizung", entity = "switch.heizung")
+        assertEquals(KachelAusfuehrung.Ergebnis(satz, true, nichtFreigegeben = true), KachelAusfuehrung.ausfuehren(Api(adresse, "k"), b, laut = false))
+        // Jeder andere Fehler bleibt ein Fehler ohne Einblendung
+        antworten["/api/app/schalten"] = 502 to """{"fehler": "Home Assistant nicht erreichbar"}"""
+        val f = runCatching { KachelAusfuehrung.ausfuehren(Api(adresse, "k"), b, laut = false) }.exceptionOrNull() as ApiFehler.Server
+        assertTrue(!f.nichtFreigegeben)
+    }
+
+    @Test
+    fun antwortSagtObEtwasNichtFreigegebenIst() {
+        fun fertig(json: String) = SseLeser().let { l -> listOf("event: fertig", "data: $json", "").mapNotNull { l.zeile(it) }.single() }
+        assertEquals(FrageEreignis.Fertig("Geht nicht.", nichtFreigegeben = true), fertig("""{"antwort": "Geht nicht.", "nicht_freigegeben": true}"""))
+        assertEquals(FrageEreignis.Fertig("An."), fertig("""{"antwort": "An."}"""))
+    }
+
+    @Test
     fun einkaufMitErledigtenUndLoeschen() = runBlocking {
         antworten["/api/app/einkauf"] = 200 to """{"artikel": ["Eier"], "erledigt": ["Milch", "Tee"]}"""
         assertEquals(EinkaufListe(listOf("Eier"), listOf("Milch", "Tee")), Api(adresse, "k").einkaufGanz())

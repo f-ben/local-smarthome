@@ -42,7 +42,7 @@ Satz nicht („Sorry, I couldn't understand“), übernimmt wie bisher die KI.
 - Aufwand: klein. Ein Regex für „sieht nach Befehl aus“ (damit nicht jede Frage erst an HA geht), Rückfall auf
   die KI, Bestätigungston wie bisher. Tests mit HA-Attrappe.
 - Achtung: Home-Assistant-Absicherung (Todo 5, keine Heizung per Sprache) muss auch auf diesem Weg greifen –
-  `homeassistant.erlaubte_domains` gilt dann dort ebenso.
+  Assist kennt die Freigaben nicht und schaltet sofort. Gesperrtes müsste also vorher erkannt werden, das spricht gegen diesen Weg.
 
 ### Spracherkennung stückweise an Sprechpausen (nur für lange Fragen)
 

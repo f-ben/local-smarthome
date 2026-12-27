@@ -1,5 +1,5 @@
 """Das Schalten darf auf kein bestimmtes Haus zugeschnitten sein: Räume, Abkürzungen, Hersteller-Vorsilben und Zweitnamen
-kommen aus Home Assistant, nicht aus dem Code (assistent/schalten.py, assistent/ha_aliase.py)."""
+kommen aus Home Assistant, nicht aus dem Code (assistent/schalten.py, assistent/ha_live.py)."""
 from __future__ import annotations
 
 import json
@@ -7,15 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from assistent import ha_aliase, schalten
+from assistent import schalten
 from assistent.config import STANDARD, _mischen
 from assistent.schalten import SchaltFehler, _Haus, planen
+from assistent.ha_live import HaLive
 from assistent.werkzeuge import Werkzeuge
 
 from .haus_nachbau import Haus
 from .haus_zwei import HausZwei
 
-ERLAUBT = ["light", "switch", "cover", "climate", "fan", "media_player", "scene", "script"]
 REGISTRIERUNG = Werkzeuge._registrierung        # conftest.py ersetzt sie in jedem Test
 
 
@@ -24,7 +24,7 @@ def g(entity_id, name, bereich="", **mehr):
 
 
 def ids(liste, satz, **aktion):
-    plan = planen([aktion], liste, ERLAUBT, satz)
+    plan = planen([aktion], liste, satz)
     return sorted(e for s in plan.schritte for e in s.ids)
 
 
@@ -121,69 +121,32 @@ def test_echter_raum_geht_vor_alias():
     assert ids(geraete, "Licht im Salon aus", domain="light", dienst="turn_off", bereiche=["Salon"], alle=True) == ["light.b"]
 
 
-class _Leitung:
-    """Nachgebaute WebSocket-Verbindung zu Home Assistant."""
-
-    def __init__(self, token_ok=True):
-        self.gesendet, self.post = [], [{"type": "auth_required"}]
-        self.token_ok = token_ok
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        pass
-
-    def send(self, text):
-        d = json.loads(text)
-        self.gesendet.append(d)
-        if d["type"] == "auth":
-            self.post.append({"type": "auth_ok" if self.token_ok else "auth_invalid"})
-            return
-        ergebnis = {"config/area_registry/list": [{"name": "Stube", "aliases": ["Wohnzimmer"]}, {"name": "Bad", "aliases": []}],
-                    "config/floor_registry/list": [{"name": "Oben", "aliases": ["Dachgeschoss"]}],
-                    # None steht in Home Assistant für „der eigentliche Name“
-                    "config/entity_registry/get_entries": {"light.a": {"aliases": [None, "Mondlampe"]}, "light.b": None}}[d["type"]]
-        self.post += [{"type": "event"}, {"id": d["id"], "success": True, "result": ergebnis}]
-
-    def recv(self, timeout=None):
-        return json.dumps(self.post.pop(0))
-
-
-def test_aliase_lesen_sendet_nur_lesebefehle():
-    leitung, adressen = _Leitung(), []
-    a = ha_aliase.aliase_lesen("https://ha:8123/", "geheim", ["light.a", "light.b"],
-                               verbinden=lambda adresse, ssl: adressen.append(adresse) or leitung)
-    assert a == {"geraete": {"light.a": ["Mondlampe"]}, "bereiche": {"Stube": ["Wohnzimmer"]}, "etagen": {"Oben": ["Dachgeschoss"]}}
-    assert adressen == ["wss://ha:8123/api/websocket"]
-    assert [d["type"] for d in leitung.gesendet] == ["auth", *ha_aliase.LESEBEFEHLE]
-    assert all(b.endswith(("/list", "/get_entries")) for b in ha_aliase.LESEBEFEHLE)
-
-
-def test_falsches_token():
-    with pytest.raises(PermissionError):
-        ha_aliase.aliase_lesen("http://ha", "x", [], verbinden=lambda *a: _Leitung(token_ok=False))
-
-
-@pytest.mark.parametrize("geht", [True, False])
-def test_aliase_landen_in_der_geraeteliste_oder_fehlen_ohne_schaden(tmp_path, monkeypatch, geht):
+def test_aliase_landen_frisch_in_der_geraeteliste(tmp_path, monkeypatch):
     c = _mischen(STANDARD, {"homeassistant": {"url": "http://ha.invalid", "token": "t"}})
     c["daten_ordner"] = tmp_path
     w = Werkzeuge(c, ansage=print)
-    aufrufe = []
-
-    def lesen(url, token, entity_ids, ssl_pruefen):
-        aufrufe.append(entity_ids)
-        if not geht:
-            raise OSError("weg")
-        return {"geraete": {"light.a": ["Mondlampe"]}, "bereiche": {"Stube": ["Wohnzimmer"]}, "etagen": {}}
-    monkeypatch.setattr(Werkzeuge, "_registrierung", REGISTRIERUNG)
-    monkeypatch.setattr(ha_aliase, "aliase_lesen", lesen)
+    aufrufe, name = [], "Mondlampe"
     monkeypatch.setattr(w, "_ha", lambda *a, **k: json.dumps([g("light.a", "Kugel", "Stube")]))
-    for _ in range(2):
-        liste = w.schaltgeraete()
-    assert aufrufe == [["light.a"]]                 # 10 Minuten gemerkt, auch wenn es nicht ging
-    assert (liste[0].get("aliase"), liste[0].get("bereich_aliase")) == ((["Mondlampe"], ["Wohnzimmer"]) if geht else (None, None))
+    monkeypatch.setattr(w, "_registrierung", lambda ids: aufrufe.append(ids) or {
+        "eintraege": {"light.a": {"kennung": "k1", "geraet": "g1", "integration": "hue"}},
+        "geraete": {"light.a": [name]}, "bereiche": {"Stube": ["Wohnzimmer"]}, "etagen": {}})
+    a = w.schaltgeraete()[0]
+    assert (a["aliase"], a["bereich_aliase"], a["integration"]) == (["Mondlampe"], ["Wohnzimmer"], "hue")
+    name = "Vollmond"       # in Home Assistant geändert: gilt beim nächsten Satz, nicht erst nach 10 Minuten
+    assert w.schaltgeraete()[0]["aliase"] == ["Vollmond"] and aufrufe == [["light.a"]] * 2
+
+
+def test_ohne_registrierung_wird_nichts_geschaltet(tmp_path, monkeypatch):
+    """Ohne sie ist nicht zu sehen, was freigegeben ist."""
+    c = _mischen(STANDARD, {"homeassistant": {"url": "http://ha.invalid", "token": "t"}})
+    c["daten_ordner"] = tmp_path
+    w = Werkzeuge(c, ansage=print)
+    monkeypatch.setattr(Werkzeuge, "_registrierung", REGISTRIERUNG)
+    w._live = HaLive("http://ha.invalid", "t", verbinden=lambda *a: (_ for _ in ()).throw(OSError("weg")))
+    gesendet = []
+    monkeypatch.setattr(w, "_ha", lambda m, pfad, **k: gesendet.append(pfad) or json.dumps([g("light.a", "Kugel", "Stube")]))
+    e, _ = w.smarthome_schalten([{"domain": "light", "dienst": "turn_off", "geraete": ["Kugel"]}], "Kugel aus")
+    assert e["sagen"] == "Ich erreiche Home Assistant gerade nicht." and gesendet == ["/api/template"]
 
 
 def test_erstes_haus_versteht_seine_abkuerzungen_weiter():

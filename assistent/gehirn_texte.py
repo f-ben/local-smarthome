@@ -217,3 +217,9 @@ def mit_zutaten_regel(definitionen: list[dict]) -> list[dict]:
                  "input_schema": {**schema, "properties": {**schema["properties"], "artikel": artikel}}}
         neu.append(d)
     return neu
+
+
+# Schnellbefehl-Kachel: Der Nutzer hat nur eine Taste gedrückt und kann nicht antworten. steuerung.py hängt das an die Frage
+KACHEL_HINWEIS = ("\n\n[Diese Anfrage kommt von einer Schnellbefehl-Taste in der Handy-App. Der Nutzer kann nicht "
+                  "antworten: Stelle keine Rückfragen, triff die naheliegende Annahme und führe aus. Fehlt etwas "
+                  "Wesentliches, sag kurz, was fehlt – ohne Frage am Ende.]")

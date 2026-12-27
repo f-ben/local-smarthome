@@ -248,6 +248,53 @@
   .wzparam code { font-family: var(--mono); color: var(--text); }
   .wzfilter { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
   .wzfilter input[type=text] { flex: 1 1 220px; width: auto; }
+  /* Freigaben */
+  :root { --gelb-hell: #f6edd3; --gelb-text: #7d5b00; }
+  :root[data-theme="dark"] { --gelb-hell: #3a3018; --gelb-text: #e3bd5b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gelb-hell: #3a3018; --gelb-text: #e3bd5b; } }
+  .stufen { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 14px; margin: 0 0 4px; }
+  .stufen dt { font-weight: 600; } .stufen dd { margin: 0; color: var(--leise); }
+  .stufen .erlaubt { color: var(--akzent); } .stufen .lesen { color: var(--gelb-text); } .stufen .verboten { color: var(--warn); }
+  .fgeigene { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 14px; align-items: baseline; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 99px; padding: 3px 5px 3px 12px; font-size: 14px; font-weight: 600; }
+  .chip.erlaubt { background: var(--akzent-hell); color: var(--akzent); }
+  .chip.lesen { background: var(--gelb-hell); color: var(--gelb-text); } .chip.verboten { background: var(--warn-hell); color: var(--warn); }
+  .chip button { border: 0; background: none; color: inherit; font: 700 16px/1 inherit; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; }
+  .chip button:hover { background: rgba(128,128,128,.22); }
+  .wahl { display: inline-flex; background: var(--bg); border: 1px solid var(--linie); border-radius: 10px; padding: 3px; gap: 2px; flex: none; }
+  .wahl label { position: relative; padding: 5px 11px; border-radius: 7px; font-size: 14px; color: var(--leise); cursor: pointer; white-space: nowrap; }
+  .wahl input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: inherit; }
+  .wahl label:has(:checked) { font-weight: 600; }
+  .wahl .erlaubt:has(:checked) { background: var(--akzent-hell); color: var(--akzent); }
+  .wahl .lesen:has(:checked) { background: var(--gelb-hell); color: var(--gelb-text); }
+  .wahl .verboten:has(:checked) { background: var(--warn-hell); color: var(--warn); }
+  .wahl.geerbt label:has(:checked) { background: none; box-shadow: inset 0 0 0 1px var(--linie); font-weight: 500; }   /* gilt nur, weil es die Ebene darüber so vorgibt */
+  .wahl label:has(:focus-visible) { outline: 2px solid var(--akzent); outline-offset: 1px; }
+  .fgzeile { display: flex; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--linie); }
+  .fgzeile .wer { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  .block:first-child > .fgzeile, .innen0 > .fgzeile:first-child { border-top: 0; }
+  .auf { border: 0; background: none; color: var(--leise); width: 28px; height: 28px; flex: none; border-radius: 8px; cursor: pointer; padding: 0; display: grid; place-items: center; }
+  .auf svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .12s; }
+  .auf[aria-expanded=true] svg { transform: rotate(90deg); } .auf:hover { background: var(--bg); color: var(--text); }
+  .auf.leer { visibility: hidden; }
+  .integration > .fgzeile .titel { font-weight: 650; }
+  .darunter { margin-left: 13px; padding-left: 15px; border-left: 2px solid var(--linie); margin-bottom: 8px; }
+  .darunter .fgzeile { padding: 7px 0; } .darunter .darunter { margin-left: 53px; } .darunter > .block:first-child > .fgzeile, .darunter > .fgzeile:first-child { border-top: 0; }
+  code { font: 12px var(--mono); }
+  .zurueck { border: 0; background: none; padding: 0; font: inherit; color: var(--akzent); text-decoration: underline; cursor: pointer; }
+  .abweichend { color: var(--text); font-weight: 600; }
+  .fghinweis { background: var(--gelb-hell); color: var(--gelb-text); border-radius: 10px; padding: 9px 12px; margin-top: 12px; font-size: 14px; }
+  .fgfilter { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 6px; } .fgfilter input[type=text] { flex: 1 1 220px; width: auto; } .fgfilter select { flex: 0 1 230px; width: auto; }
+  .chip.weg { border: 1px dashed currentColor; background: none; }
+  .info[hidden] { display: none; } .info:not([hidden]) ~ .info::before { content: " · "; }
+  .live { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--leise); margin-top: 12px; }
+  .live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--leise); flex: none; }
+  .live.an::before { background: var(--akzent); } .live.aus { color: var(--warn); } .live.aus::before { background: var(--warn); }
+  @media (max-width: 620px) {
+    .integration > .fgzeile, .darunter .fgzeile, .innen0 > .fgzeile { flex-wrap: wrap; } .fgzeile .wahl { width: 100%; } .wahl label { flex: 1; text-align: center; padding: 7px 4px; }
+    .darunter, .darunter .darunter { margin-left: 4px; padding-left: 10px; } .stufen, .fgeigene { grid-template-columns: 1fr; gap: 2px; } .stufen dd, .fgeigene .chips { margin-bottom: 8px; } .auf.leer { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -279,6 +326,7 @@
     <button data-ziel="uebersicht" class="aktiv">Übersicht</button>
     <button data-ziel="musik">Musik</button>
     <button data-ziel="schnellzugriff">Schnellzugriff</button>
+    <button data-ziel="freigaben">Freigaben</button>
     <button data-ziel="werkzeuge">Werkzeuge</button>
     <button data-ziel="einstellungen">Einstellungen</button>
     <button data-ziel="wlan">WLAN</button>
@@ -513,6 +561,37 @@
     <div class="meldung" id="szmeldung"></div>
   </section>
 
+  <!-- Freigaben -->
+  <section id="freigaben">
+    <div class="karte"><h2>Was der Assistent darf</h2>
+      <div class="zustand" id="fgsumme">Lade …</div>
+      <dl class="stufen">
+        <dt class="erlaubt">Erlaubt</dt><dd>schalten und abfragen</dd>
+        <dt class="lesen">Nur lesen</dt><dd>nur abfragen, auch für „wenn …, dann …“. Gilt für alles, was du nicht einstellst.</dd>
+        <dt class="verboten">Verboten</dt><dd>weder schalten noch abfragen</dd>
+      </dl>
+      <div class="live" id="fglive" role="status"><span id="fglivetext">Verbinde …</span></div>
+      <div class="fghinweis" id="fgwarnung" hidden></div>
+      <div class="meldung" id="fgmeldung"></div>
+      <div class="reihe" id="fgveraltet" style="margin-top:10px" hidden>
+        <button class="knopf zweit" id="fgneuladen">Eigene Änderungen verwerfen und neu laden</button>
+      </div></div>
+    <div class="karte" id="karte-freigaben"><h2>Deine Einstellungen</h2><div class="fgeigene" id="fgeigene"></div></div>
+    <div class="karte"><h2>Integrationen</h2>
+      <div class="klein">Eine Einstellung gilt für alles darunter, auch für Geräte, die später dazukommen. Klapp eine Integration auf, um einzelne
+        Geräte oder Entitäten anders einzustellen. Die genauere Einstellung gewinnt.</div>
+      <div class="fghinweis">Schlösser und Alarmanlagen kann der Assistent aus Sicherheitsgründen nicht schalten. Sie lassen sich hier auch nicht freigeben.</div>
+      <div class="fgfilter"><input type="text" id="fgsuche" placeholder="Gerät, Raum oder Entität suchen …" aria-label="Gerät, Raum oder Entität suchen">
+        <select id="fgansicht" aria-label="Anzeigen"><option value="schaltbar">Alles Schaltbare</option><option value="erlaubt">Nur Erlaubtes</option>
+          <option value="gesperrt">Nur Gesperrtes</option><option value="alles">Auch reine Sensoren</option></select></div>
+      <div id="fgintegrationen"></div></div>
+    <div class="karte" id="fgsonderkarte" hidden><h2>Gruppen, Vorlagen und Skripte</h2>
+      <div class="klein">Sie schalten Geräte aus anderen Integrationen. Was in Vorlagen und Skripten steckt, kann der Assistent nicht sehen,
+        deshalb gibst du sie einzeln frei.</div><div id="fgsonder" class="innen0"></div></div>
+    <div class="karte" id="fgrestkarte" hidden><h2>Integrationen ohne schaltbare Geräte</h2>
+      <div class="klein">Hier gibt es nichts freizugeben. Du kannst aber das Abfragen verbieten.</div><div id="fgrest" class="innen0"></div></div>
+  </section>
+
   <!-- Werkzeuge -->
   <section id="werkzeuge">
     <div class="wzfilter">
@@ -697,7 +776,7 @@ const meldungWeg = (id) => { $(id).className = "meldung"; };
 const urlOhneStrich = (u) => u.trim().replace(/\/+$/, "");
 
 /* ---------- Anmeldung ---------- */
-function zeigeAnmeldung() { $("app").hidden = true; $("anmeldung").hidden = false; stoppeLogs(); }
+function zeigeAnmeldung() { $("app").hidden = true; $("anmeldung").hidden = false; stoppeLogs(); stoppeFreigaben(); }
 $("anmeldeform").onsubmit = async (e) => {
   e.preventDefault();
   const j = await api("/api/anmelden", { passwort: $("passwort").value });
@@ -720,6 +799,7 @@ document.querySelectorAll("#reiter button").forEach((b) => b.onclick = () => {
   document.querySelectorAll("main section").forEach((s) => s.classList.toggle("aktiv", s.id === b.dataset.ziel));
   reiter = b.dataset.ziel;
   if (reiter === "logs") starteLogs(); else stoppeLogs();
+  if (reiter === "freigaben") { if (!freigabenGeaendert()) ladeFreigaben(); starteFreigaben(); } else stoppeFreigaben();
   // Ungespeichertes nie durch Neuladen verwerfen (so ging früher eine eben eingetippte Serveradresse verloren)
   if (reiter === "einstellungen" && !Object.keys(aenderungen()).length) { ladeModelle(); ladeSprachmodell(); ladeStt(); ladeRegler(); }
   if (reiter === "musik") {
@@ -1328,6 +1408,214 @@ $("radioneu").onclick = () => {
 };
 $("radioneuladen").onclick = () => { meldungWeg("radiomeldung"); ladeRadio(); };
 
+/* ---------- Freigaben ---------- */
+// wert: Einstellungen, Schlüssel „i:domain“ (Integration), „g:Gerätekennung“, „e:Kennung der Entität“. Die genauere gewinnt.
+const FG_TEXT = { erlaubt: "Erlaubt", lesen: "Nur lesen", verboten: "Verboten" }, FG_EBENE = { i: "integration", g: "geraet", e: "entitaet" };
+const FG_SONDER = { group: "Gruppe", template: "Vorlage", script: "Skript" };
+const fg = { liste: null, arten: new Set(), strom: new Set(), nach: new Map(), wert: {}, geladen: {}, namen: {}, stand: "", offen: new Set(), quelle: null, uhr: null, seit: null, verbunden: false };
+const fgLesen = (d) => { const w = {}; for (const [b, ebene] of Object.entries(FG_EBENE)) for (const [k, x] of Object.entries(d[ebene])) { w[b + ":" + k] = x.stufe; if (x.name) fg.namen[b + ":" + k] = x.name; } return w; };
+const fgText = (w) => JSON.stringify(Object.entries(w).sort());
+const freigabenGeaendert = () => fgText(fg.wert) !== fgText(fg.geladen);
+const fgSchaltbar = (e) => fg.arten.has(e.e.split(".")[0]);
+const fgMz = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+const fgGilt = (...ks) => { for (const k of ks) if (k && fg.wert[k]) return fg.wert[k]; return "lesen"; };
+// Was für eine Entität ohne eigene Einstellung gilt. Unbekannter Inhalt (Skript, Szene ohne Lampen) wird nie mit freigegeben
+const fgGeerbt = (i, g, e) => { const s = fgGilt(g.id && "g:" + g.id, "i:" + i); return s === "erlaubt" && e.u ? "lesen" : s; };
+const fgFuer = (i, g, e) => fg.wert["e:" + e.k] || fgGeerbt(i, g, e);
+const fgName = (g) => g.name || "Ohne Gerät";
+const fgKnoten = (tag, klasse, ...inhalt) => el(tag, klasse ? { className: klasse } : {}, ...inhalt.filter((x) => x !== null && x !== ""));
+
+function fgEinstellungen(u) {
+  const frisch = fgLesen(u.einstellungen), behalten = freigabenGeaendert() && fgText(frisch) !== fgText(fg.wert);
+  if (behalten && u.stand !== fg.stand) {       // jemand anders hat gespeichert: die eigenen Änderungen bleiben stehen
+    $("fgveraltet").hidden = false;
+    meldung("fgmeldung", { fehler: "Die Freigaben wurden inzwischen woanders geändert. Lade sie neu, dann stellst du deine Änderungen noch einmal ein." });
+  } else if (!behalten) {
+    fg.geladen = frisch; fg.wert = Object.assign({}, frisch); fg.stand = u.stand;
+    $("fgveraltet").hidden = true;
+  }
+  $("fgwarnung").hidden = !u.warnung && Object.values(frisch).includes("erlaubt");
+  $("fgwarnung").textContent = u.warnung || "Es ist noch nichts freigegeben. Der Assistent kann alles abfragen, aber nichts schalten.";
+  fgZeichnen();
+}
+async function ladeFreigaben() {
+  const u = await api("/api/freigaben");
+  if (u.fehler) return meldung("fgmeldung", u);
+  fg.wert = {}; fg.geladen = {};
+  fgEinstellungen(u);
+}
+async function freigabenSpeichern() {
+  const d = { integration: {}, geraet: {}, entitaet: {} };
+  for (const [k, stufe] of Object.entries(fg.wert)) d[FG_EBENE[k[0]]][k.slice(2)] = { stufe, name: fgBenennen(k) };
+  const j = await api("/api/freigaben", { einstellungen: d, stand: fg.stand });
+  $("fgveraltet").hidden = !j.veraltet;
+  return j;
+}
+
+/* Live: Der Assistent schickt die Geräteliste und danach jede Änderung */
+function starteFreigaben() {
+  clearTimeout(fg.uhr);
+  if (fg.quelle) return;
+  const q = fg.quelle = new EventSource("/api/freigaben/live");
+  const auf = (name, f) => q.addEventListener(name, (e) => f(JSON.parse(e.data)));
+  auf("einstellungen", fgEinstellungen);
+  auf("liste", (d) => {
+    fg.liste = d.integrationen; fg.arten = new Set(d.arten); fg.strom = new Set(d.strom); fg.nach = new Map();
+    for (const [i, x] of Object.entries(d.integrationen)) for (const g of x.geraete) for (const e of g.entitaeten) fg.nach.set(e.e, { i, g, e });
+    fg.seit = new Date(); fgZeichnen();
+  });
+  auf("zustand", (d) => {
+    fg.seit = new Date();
+    for (const [e, z] of Object.entries(d)) { const x = fg.nach.get(e); if (x) x.e.z = z; }
+    document.querySelectorAll("#freigaben [data-z]").forEach((m) => fgMarke(m));
+  });
+  auf("verbindung", (d) => fgVerbindung(d.verbunden));
+  auf("ping", () => { fg.seit = new Date(); });
+  q.onerror = () => {      // Assistent aus oder startet neu
+    fgVerbindung(false);
+    q.close(); if (fg.quelle === q) fg.quelle = null;
+    if (reiter === "freigaben") fg.uhr = setTimeout(() => { api("/api/freigaben").then(() => starteFreigaben()).catch(() => {}); }, 3000);
+  };
+}
+function stoppeFreigaben() { clearTimeout(fg.uhr); if (fg.quelle) { fg.quelle.close(); fg.quelle = null; } }
+function fgVerbindung(da) {
+  if (fg.verbunden && !da) fg.weg = fg.seit;
+  fg.verbunden = da;
+  const uhrzeit = (fg.weg || new Date()).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  $("fglive").className = "live " + (da ? "an" : "aus");
+  $("fglivetext").textContent = da ? "Live, verbunden mit Home Assistant" : fg.liste ? `Verbindung unterbrochen, Stand von ${uhrzeit} Uhr` : "Keine Verbindung zu Home Assistant. Läuft der Assistent?";
+}
+
+function fgSetzen(k, neu, geerbt) { if (neu === geerbt) delete fg.wert[k]; else fg.wert[k] = neu; fgZeichnen(); }
+function fgWahl(k, name, geerbt, nurLesbar) {
+  const f = fgKnoten("div", "wahl" + (fg.wert[k] ? "" : " geerbt")); f.setAttribute("role", "radiogroup"); f.setAttribute("aria-label", name);
+  const zeig = (s) => nurLesbar && s === "erlaubt" ? "lesen" : s, jetzt = zeig(fg.wert[k] || geerbt);
+  for (const s of nurLesbar ? ["lesen", "verboten"] : ["erlaubt", "lesen", "verboten"]) {
+    const i = el("input", { type: "radio", name: "fg-" + k, value: s, checked: s === jetzt, onchange: () => fgSetzen(k, s, zeig(geerbt)) });
+    f.append(fgKnoten("label", s, i, FG_TEXT[s]));
+  }
+  return f;
+}
+function fgPfeil(k, name, auf) {
+  const b = el("button", { className: "auf", type: "button", innerHTML: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' });
+  b.setAttribute("aria-label", name + " aufklappen"); b.setAttribute("aria-expanded", auf); b.dataset.k = k;
+  b.onclick = () => { fg.offen.has(k) ? fg.offen.delete(k) : fg.offen.add(k); fgZeichnen(); };
+  return b;
+}
+function fgZeile(k, vorn, name, infos, w) {
+  const u = fgKnoten("div", "klein"); infos.filter(Boolean).forEach((x) => { const s = fgKnoten("span", "info", x); s.hidden = !!x.hidden; u.append(s); });
+  const z = fgKnoten("div", "fgzeile", vorn, fgKnoten("div", "wer", fgKnoten("div", "titel", name), u), w); z.dataset.anker = k; return z;
+}
+const fgKnopf = (text, f) => el("button", { className: "zurueck", type: "button", textContent: text, onclick: f });
+function fgHerkunft(k, geerbt, oben) {
+  if (!fg.wert[k]) return `wie ${oben}`;
+  return fgKnoten("span", "", fgKnoten("span", "abweichend", fg.wert[k] === geerbt ? "eigene Einstellung" : `abweichend von ${oben}`), " · ",
+    fgKnopf("zurücksetzen", () => { delete fg.wert[k]; fgZeichnen(); }));
+}
+function fgMarke(m) {      // an, aus, nicht erreichbar – wird bei jeder Meldung an Ort und Stelle geändert
+  const x = m.dataset.z.split(" ").map((e) => fg.nach.get(e)).filter(Boolean), weg = x.filter((y) => y.e.z === "unavailable").length;
+  const an = x.filter((y) => ["on", "open", "playing", "heat"].includes(y.e.z)).length;
+  const text = !x.length ? "" : weg === x.length ? "nicht erreichbar" : x.length > 1 ? (an ? `${an} an` : "aus")
+    : { on: "an", off: "aus", open: "offen", closed: "zu", playing: "spielt", paused: "pausiert", idle: "bereit", standby: "aus", unknown: "" }[x[0].e.z] ?? (/^\d{4}-/.test(x[0].e.z) ? "" : String(x[0].e.z).slice(0, 30));
+  m.textContent = text; m.hidden = !text; if (m.parentElement) m.parentElement.hidden = !text; m.className = "marke" + (an ? " gut" : "");
+  return m;
+}
+const fgZustand = (es) => { const m = el("span"); m.dataset.z = es.map((e) => e.e).join(" "); return fgMarke(m); };
+function fgMitglieder(i, g, e) {      // Hue-Räume und Gruppen: Lampen haben ihre eigene Einstellung
+  const m = (e.m || []).map((x) => fg.nach.get(x)).filter(Boolean); if (!m.length) return "";
+  const selbst = fgFuer(i, g, e), frei = m.filter((x) => fgFuer(x.i, x.g, x.e) === "erlaubt");
+  if (selbst === "erlaubt") return frei.length < m.length ? `${m.length - frei.length} von ${m.length} Mitgliedern gesperrt, die übrigen werden einzeln geschaltet` : "";
+  if (!frei.length) return "";
+  return fgKnoten("span", "", `${fgMz(frei.length, "Mitglied bleibt", "Mitglieder bleiben")} erlaubt `, fgKnopf(frei.length === 1 ? "auch sperren" : "alle sperren",
+    () => { for (const x of frei) fg.wert["e:" + x.e.k] = selbst; fgZeichnen(); }));
+}
+
+function fgZeichnen() {
+  // Nichts soll springen: Fokus und die oberste sichtbare Zeile merken
+  const f = document.activeElement, fokus = f && f.closest("#freigaben") ? (f.type === "radio" ? `input[name="${CSS.escape(f.name)}"]:checked` : f.dataset.k ? `.auf[data-k="${CSS.escape(f.dataset.k)}"]` : "") : "";
+  const oben = document.querySelector("header").offsetHeight, zeilen = () => [...document.querySelectorAll("#freigaben [data-anker]")];
+  const anker = scrollY > 0 && zeilen().find((z) => z.getBoundingClientRect().top >= oben), vorher = anker && anker.getBoundingClientRect().top;
+  if (fg.liste) fgZeichnenListe();
+  const chips = Object.keys(FG_TEXT).flatMap((s) => {
+    const c = Object.keys(fg.wert).filter((k) => fg.wert[k] === s).map((k) => {
+      const n = fgBenennen(k), weg = fg.liste && !fgGibtEs(k), b = el("button", { type: "button", textContent: "×", title: "Einstellung entfernen", onclick: () => { delete fg.wert[k]; fgZeichnen(); } });
+      b.setAttribute("aria-label", `Einstellung für ${n} entfernen`);
+      return fgKnoten("span", "chip " + s + (weg ? " weg" : ""), n + (weg ? " – gibt es in Home Assistant nicht mehr" : ""), b);
+    });
+    return [fgKnoten("span", "klein", FG_TEXT[s]), fgKnoten("div", "chips", ...(c.length ? c : [fgKnoten("span", "klein", "nichts eingestellt")]))];
+  });
+  $("fgeigene").replaceChildren(...chips);
+  if (fokus) { const z = document.querySelector("#freigaben " + fokus); if (z) z.focus({ preventScroll: true }); }
+  const wieder = anker && zeilen().find((z) => z.dataset.anker === anker.dataset.anker);
+  if (wieder) scrollBy({ top: wieder.getBoundingClientRect().top - vorher, behavior: "instant" });
+  zeigeStand();
+}
+function fgZeichnenListe() {
+  const suche = $("fgsuche").value.trim().toLowerCase(), ansicht = $("fgansicht").value, bloecke = [], rest = [], sonder = [];
+  let alle = 0, frei = 0;
+  const reihe = Object.entries(fg.liste).map(([i, x]) => [i, x, x.geraete.reduce((n, g) => n + g.entitaeten.filter(fgSchaltbar).length, 0)])
+    .sort((a, b) => b[2] - a[2] || a[1].name.localeCompare(b[1].name, "de"));
+  for (const [i, x, schaltbare] of reihe) {
+    const ik = "i:" + i, name = x.name;
+    if (FG_SONDER[i]) {
+      for (const g of x.geraete) for (const e of g.entitaeten.filter(fgSchaltbar)) {
+        const ek = "e:" + e.k, wie = i === "group" && e.m && !fg.wert[ek]; alle++;
+        const m = (e.m || []).map((y) => fg.nach.get(y)).filter(Boolean), erlaubt = wie ? m.length && m.every((y) => fgFuer(y.i, y.g, y.e) === "erlaubt") : fgFuer(i, g, e) === "erlaubt";
+        frei += !!erlaubt;
+        sonder.push(fgZeile(ek, null, e.n, [FG_SONDER[i], fgZustand([e]), wie ? "jedes Mitglied wird einzeln geprüft" : fg.wert[ek] ? "" : "nicht eingestellt"],
+          wie ? fgKnoten("span", "marke", "wie die Mitglieder") : fgWahl(ek, e.n, "lesen")));
+      }
+      continue;
+    }
+    if (!schaltbare) {
+      const n = x.geraete.reduce((s, g) => s + g.entitaeten.length, 0), strom = x.geraete.some((g) => g.entitaeten.some((e) => fg.strom.has(e.e)));
+      if (i) rest.push(fgZeile(ik, null, name, [fgMz(n, "Wert", "Werte"), strom && fg.wert[ik] === "verboten" ? "der Stromüberschuss liest seine Sensoren trotzdem" : ""], fgWahl(ik, name, "lesen", true)));
+      if (ansicht !== "alles") continue;
+    }
+    const zeilen = []; let f = 0;
+    for (const g of x.geraete) {
+      const st = g.entitaeten.filter(fgSchaltbar), fr = st.filter((e) => fgFuer(i, g, e) === "erlaubt").length; f += fr;
+      if (ansicht !== "alles" && !st.length || ansicht === "erlaubt" && !fr || ansicht === "gesperrt" && fr === st.length) continue;
+      if (suche && ![name, fgName(g), g.raum, ...g.entitaeten.flatMap((e) => [e.e, e.n, e.r || ""])].join(" ").toLowerCase().includes(suche)) continue;
+      if (!fg.offen.has(ik) && !suche) { zeilen.push(null); continue; }
+      const gk = "g:" + g.id, zu = `${i}/${gk}`, geerbt = fgGilt(ik), einzeln = g.entitaeten.filter((e) => fg.wert["e:" + e.k]).length;
+      const b = fgKnoten("div", "block", fgZeile(zu, fgPfeil(zu, fgName(g), fg.offen.has(zu)), fgName(g), [g.raum, st.length ? fgZustand(st) : "", st.length > 1 ? `${fr} von ${st.length} erlaubt` : "",
+        einzeln ? `${einzeln} einzeln eingestellt` : "", g.id ? fgHerkunft(gk, geerbt, name) : "nur einzeln einstellbar"], g.id ? fgWahl(gk, fgName(g), geerbt, !st.length) : null));
+      if (fg.offen.has(zu)) b.append(fgKnoten("div", "darunter", ...[...st, ...g.entitaeten.filter((e) => !fgSchaltbar(e))].map((e) => {
+        const ek = "e:" + e.k, h = fgGeerbt(i, g, e);
+        return fgZeile(ek, null, e.n, [fgKnoten("code", "", e.e), e.r || "", fgZustand([e]), fgSchaltbar(e) ? "" : "nur Wert", e.u ? "Inhalt nicht erkennbar, nur einzeln freizugeben" : "", fgHerkunft(ek, h, g.id ? fgName(g) : name),
+          fgMitglieder(i, g, e), fg.strom.has(e.e) && fgFuer(i, g, e) === "verboten" ? "der Stromüberschuss liest ihn trotzdem" : ""], fgWahl(ek, `${fgName(g)} ${e.n}`, h, !fgSchaltbar(e)));
+      })));
+      zeilen.push(b);
+    }
+    alle += schaltbare; frei += f; if (!zeilen.length) continue;
+    const auf = fg.offen.has(ik) || !!suche;
+    const block = fgKnoten("div", "block integration", fgZeile(ik, fgPfeil(ik, name, auf), name, [schaltbare ? `${f} von ${schaltbare} schaltbaren Entitäten erlaubt` : "nichts zu schalten", !i || fg.wert[ik] ? "" : "nicht eingestellt"], i && schaltbare ? fgWahl(ik, name, "lesen") : null));
+    if (auf) block.append(fgKnoten("div", "darunter", ...zeilen));
+    bloecke.push(block);
+  }
+  $("fgintegrationen").replaceChildren(...(bloecke.length ? bloecke : [fgKnoten("div", "klein", "Nichts gefunden.")]));
+  $("fgsonder").replaceChildren(...sonder); $("fgsonderkarte").hidden = !sonder.length;
+  $("fgrest").replaceChildren(...rest); $("fgrestkarte").hidden = !rest.length;
+  $("fgsumme").textContent = `${frei} von ${alle} schaltbaren Entitäten sind erlaubt`;
+
+}
+function fgSuchen(k) {
+  const id = k.slice(2);
+  for (const [i, x] of Object.entries(fg.liste || {})) {
+    if (k[0] === "i") { if (i === id) return x.name + " (ganze Integration)"; continue; }
+    for (const g of x.geraete) {
+      if (k[0] === "g" && g.id === id) return fgName(g);
+      if (k[0] === "e") for (const e of g.entitaeten) if (e.k === id) return !g.name || e.n.startsWith(g.name) ? (e.n === g.name ? `${e.n} (nur ${e.e})` : e.n) : `${g.name}: ${e.n}`;
+    }
+  }
+  return "";
+}
+const fgGibtEs = (k) => !!fgSuchen(k);
+const fgBenennen = (k) => fgSuchen(k) || fg.namen[k] || k.slice(2);
+$("fgsuche").oninput = $("fgansicht").onchange = () => fgZeichnen();
+$("fgneuladen").onclick = () => { meldungWeg("fgmeldung"); ladeFreigaben(); };
+
 /* ---------- Wake Word und Stimme ---------- */
 let modelle = null, ladeUhr = null;
 const mb = (b) => (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace(".", ",");
@@ -1611,6 +1899,7 @@ function offen() {
   if (szGeaendertSeitLaden()) dazu("Schnellzugriff", false, ladeSchnellzugriff, () => schrittAusfuehren("szmeldung",
     () => api("/api/schnellzugriff", szZumStandard() ? { standard: true } : { befehle: szAusgabe() })));
   if (radioGeaendert()) dazu("Radiostationen", false, ladeRadio, () => schrittAusfuehren("radiomeldung", radioSpeichern));
+  if (freigabenGeaendert()) dazu("Freigaben", false, ladeFreigaben, () => schrittAusfuehren("fgmeldung", freigabenSpeichern));
   const namen = Object.keys(env.neu);
   if (namen.length) dazu(namen.length === 1 ? "Schlüssel " + namen[0] : namen.length + " Schlüssel", true, ladeEnv, async () => {
     const fehler = [];
@@ -1624,6 +1913,7 @@ function zeigeStand() {
   const liste = offen();
   $("karte-prompt").classList.toggle("geaendert", promptGeaendert());
   $("karte-promptklein").classList.toggle("geaendert", kleinGeaendert());
+  $("karte-freigaben").classList.toggle("geaendert", freigabenGeaendert());
   $("karte-radio").classList.toggle("geaendert", radioGeaendert());
   $("stand").textContent = speichertGerade ? "Speichere …"
     : liste.length ? "Ungespeichert: " + liste.map((x) => x.name).join(", ") + "." : "Keine Änderungen.";

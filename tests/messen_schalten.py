@@ -35,7 +35,7 @@ import httpx  # noqa: E402
 from haus_nachbau import FRISCH, NEU, UEBEN, UM, Haus  # noqa: E402
 from haus_zwei import ZWEI, HausZwei  # noqa: E402
 
-from assistent import config  # noqa: E402
+from assistent import config, freigaben  # noqa: E402
 from assistent.gehirn import GehirnLokal  # noqa: E402
 from assistent.werkzeuge import Werkzeuge  # noqa: E402
 
@@ -52,6 +52,7 @@ werkzeuge.ha_http = httpx.Client(transport=httpx.MockTransport(lambda req: haus.
 _echt = werkzeuge.ausfuehren
 # Alles außer dem Haus nur so tun als ob: keine Suche im Netz, keine Musik, keine Timer
 werkzeuge.ausfuehren = lambda name, eingabe: _echt(name, eingabe) if name.startswith("smarthome") else "Das geht gerade nicht."
+freigaben.GRUND = "erlaubt"      # das nachgebaute Haus ist ganz freigegeben
 werkzeuge._registrierung = lambda ids: {}      # Aliase stehen schon in der Geräteliste
 gehirn = GehirnLokal(cfg, werkzeuge)
 V2 = hasattr(gehirn, "schalt_absicht")
@@ -72,7 +73,7 @@ daten = []
 for lauf in range(a.laeufe):
     for teil, saetze in (("ueben", UEBEN), ("neu", NEU), ("frisch", FRISCH), ("zwei", ZWEI), ("um", UM)):
         if a.teil in (teil, "alle"):
-            werkzeuge._raeume = (None, [])      # anderes Haus, andere Räume
+            werkzeuge._raeume = (0.0, [])      # anderes Haus, andere Räume
             haus = (HausZwei if teil == "zwei" else Haus)()
         for gruppe, satz, erwartet in saetze if a.teil in (teil, "alle") else []:
             haus = (HausZwei if teil == "zwei" else Haus)(erwartet)

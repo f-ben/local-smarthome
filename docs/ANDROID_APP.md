@@ -274,6 +274,8 @@ zeigt die Einkaufsliste mit den neuen Einträgen. Offline landen sie in der Wart
 
 **Kacheln:**
 
+- Darf der Assistent das nicht schalten (Webinterface → **Freigaben**), erscheint der Grund kurz als Einblendung (Toast) und bleibt unter
+  „Zuletzt“ stehen. Das gilt für beide Arten von Kacheln und für die Widgets (`KachelAusfuehrung.Ergebnis.nichtFreigegeben`).
 - Mit `entity` (`light.…` oder `switch.…`) schaltet eine Kachel direkt über Home Assistant um, ohne KI:
   ist das Gerät an → aus; ist es aus → `turn_on` **ohne** Helligkeit, Hue/HA nimmt die zuletzt eingestellte.
   Die Kachel zeigt den Zustand („an · 60 %“, hervorgehoben) bzw. „aus“. Im Dialog zum Bearbeiten listet „Wählen“

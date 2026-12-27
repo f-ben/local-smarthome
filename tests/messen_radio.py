@@ -31,7 +31,7 @@ from haus_nachbau import Haus  # noqa: E402
 from test_musik import SAMMLUNG, _anlegen, _tags_aus  # noqa: E402
 from test_radio import RadioMpv  # noqa: E402
 
-from assistent import config  # noqa: E402
+from assistent import config, freigaben  # noqa: E402
 from assistent.bibliothek import Bibliothek  # noqa: E402
 from assistent.gehirn import GehirnLokal  # noqa: E402
 from assistent.musik import Musik  # noqa: E402
@@ -98,6 +98,7 @@ cfg["musik"] = {**cfg["musik"], "aktiv": True, "ordner": str(basis / "musik"), "
 werkzeuge = Werkzeuge(cfg, ansage=lambda t: None)
 haus = Haus()
 werkzeuge.ha_http = httpx.Client(transport=httpx.MockTransport(lambda req: haus.http(req)))
+freigaben.GRUND = "erlaubt"      # das nachgebaute Haus ist ganz freigegeben
 werkzeuge._registrierung = lambda ids: {}
 (basis / "musik").mkdir()
 if not a.ohne_sammlung:

@@ -11,8 +11,10 @@ import functools
 import logging
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
+
+from .freigaben import KEIN_ZUGRIFF
 
 log = logging.getLogger("schalten")
 
@@ -94,10 +96,6 @@ AUSWAHL_PROMPT = """Du ordnest einen gesprochenen Gerätenamen den echten Gerät
 Die Namen in der Liste sind oft abgekürzt, zusammengeschrieben oder falsch geschrieben. Nimm nur Geräte, die wirklich gemeint sein können, meist genau eines. Passt keines, schreib {"nummern": []}. Rate nicht."""
 
 
-def erlaubte_arten(erlaubt) -> list[str]:
-    return [d for d in DIENSTE if d in erlaubt]
-
-
 def raumliste(geraete: list[dict]) -> list[str]:
     """Räume und Etagen für den Prompt. Ohne „Obergeschoss“ in der Liste nahm die KI stattdessen „Flur oben“."""
     raeume = {g["bereich"] for g in geraete if g.get("bereich")}
@@ -109,8 +107,8 @@ def raumliste(geraete: list[dict]) -> list[str]:
     return sorted(raeume) + sorted((etagen | aliase) - raeume)
 
 
-def schalt_prompt(erlaubt, raeume=()) -> str:
-    dienste = "\n".join(f"- {DIENST_TEXTE[d]}" for d in erlaubte_arten(erlaubt))
+def schalt_prompt(raeume=()) -> str:
+    dienste = "\n".join(f"- {DIENST_TEXTE[d]}" for d in DIENSTE)
     liste = f"\nRaumliste: {', '.join(raeume)}" if raeume else ""
     return SCHALT_PROMPT.replace("{dienste}", dienste).replace("{raeume}", liste).rstrip()
 
@@ -341,6 +339,14 @@ class SchaltFehler(ValueError):
         self.sagen = sagen          # nicht endgültig: Das hört der Nutzer, wenn auch der zweite Versuch nicht passt
 
 
+class Gesperrt(SchaltFehler):
+    """Verstanden, aber nichts davon ist freigegeben (freigaben.py)."""
+
+
+class _KeineDort(SchaltFehler):
+    """Diese Geräteart gibt es im genannten Raum nicht (oder sie ist nicht erreichbar)."""
+
+
 @dataclass
 class Schritt:
     domain: str
@@ -357,11 +363,23 @@ class Plan:
     frage: str = ""                     # nicht leer: erst nachfragen
     betroffen: list[str] = field(default_factory=list)     # einzelne Geräte (ohne Gruppen), für Anzeige und Zählung
     hinweis: str = ""                   # was nicht ganz so geht wie gewünscht, wird mit angesagt
+    abgelehnt: str = ""                 # genannt, aber nicht freigegeben: wird mit angesagt
+    uebersprungen: list[str] = field(default_factory=list)     # nicht genannt und nicht freigegeben: nur Log und App
+    auftrag: tuple = ()                 # (aktionen, satz, auswahl): Nach „Ja“ wird damit neu geplant
     umgeschaltet: bool = False          # an gegen aus getauscht: ein zweites Mal ausgeführt, wäre alles wie vorher
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:6])
 
     def text(self) -> str:
         return " und ".join(_schritt_text(s, self) for s in self.schritte)
+
+    def wirkung(self) -> set[tuple]:
+        """Was mit welchem Gerät geschieht. Damit lassen sich zwei Pläne vergleichen."""
+        return {(e, s.dienst, str(sorted(s.werte.items()))) for s in self.schritte for e in s.einzeln or s.ids}
+
+    @property
+    def dazu(self) -> str:
+        """Was zum Ergebnis noch gesagt werden muss."""
+        return " ".join(x for x in (self.hinweis, self.abgelehnt) if x)
 
 
 Auswahl = Callable[[str, list[dict]], list[str]]
@@ -373,6 +391,10 @@ def _art(e: str) -> str:
 
 def _weg(g: dict) -> bool:
     return g.get("zustand") == "unavailable"
+
+
+def _verboten(g: dict) -> bool:
+    return g.get("stufe") == "verboten"
 
 
 class _Haus:
@@ -530,6 +552,17 @@ class _Haus:
                 aus |= {m for m in blaetter - verschont if m in self.alle}
             else:
                 aus.add(e)
+        return aus
+
+    def frei(self, ids) -> set[str]:
+        """Nur, was geschaltet werden darf (g["darf"], siehe freigaben.einordnen). Von einer Gruppe mit gesperrten Mitgliedern
+        bleiben die erlaubten einzeln übrig, eine Szene lässt sich nicht teilen."""
+        aus: set[str] = set()
+        for e in ids:
+            if self.alle[e].get("darf", True):
+                aus.add(e)
+            elif _art(e) != "scene":
+                aus |= {m for m in self.mitglieder.get(e, ()) if m in self.alle and self.alle[m].get("darf", True)}
         return aus
 
     def knapp(self, ids: set[str]) -> list[str]:
@@ -757,7 +790,7 @@ class _Aktion:
     ids: set[str]
     verschont: set[str]
     alle: bool
-    wohin: str = ""
+    genannt: dict[str, set[str]] = field(default_factory=dict)      # gesprochener Name → gefundene Geräte
 
 
 def _genanntes_geraet(satz: str, haus: _Haus) -> str:
@@ -805,7 +838,7 @@ def _name_gesagt(name: set[str], gesagt: set[str]) -> bool:
     return any(g.startswith(w) or difflib.SequenceMatcher(None, _basis(g), w).ratio() >= 0.8 for g in gesagt for w in eigen)
 
 
-def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None) -> _Aktion:
+def _aktion_lesen(roh, haus: _Haus, satz: str, auswahl: Auswahl | None) -> _Aktion:
     if not isinstance(roh, dict):
         raise SchaltFehler("Jede Aktion muss ein JSON-Objekt sein.", endgueltig=False)
     domain, dienst = str(roh.get("domain") or "").strip(), str(roh.get("dienst") or "").strip().split(".")[-1]
@@ -814,12 +847,16 @@ def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None)
     if dienst not in DIENSTE[domain]:
         raise SchaltFehler(f"{domain} kennt den Dienst {dienst or '(leer)'} nicht, erlaubt: {', '.join(DIENSTE[domain])}.",
                            endgueltig=False)
-    if domain not in erlaubt:
-        raise SchaltFehler(f"{ARTEN[domain][1]} sind per Sprache nicht freigegeben.")
-    werte = _werte(domain, dienst, roh.get("werte"))
-    if not werte and not umschalten(satz):       # „… und stell es im Flur auf 20 Prozent“ ist turn_on, auch wenn vorher „aus“ gesagt wurde
+    # „50 Grad geht nicht“ gilt nur, wenn die Heizung überhaupt geschaltet werden darf. Sonst scheiterte „Licht, Rollos und Heizung
+    # auf 50 Prozent“ ganz, obwohl die Heizung gar nicht dabei wäre (26.12.2026)
+    werte, wertfehler = {}, None
+    try:
+        werte = _werte(domain, dienst, roh.get("werte"))
+        zahl_pruefen(satz, werte)
+    except SchaltFehler as e:
+        wertfehler = e
+    if not werte and not wertfehler and not umschalten(satz):       # „… und stell es im Flur auf 20 Prozent“ ist turn_on, auch wenn vorher „aus“ gesagt wurde
         richtung_pruefen(satz, dienst)
-    zahl_pruefen(satz, werte)
     alle = roh.get("alle") is True or str(roh.get("alle")).strip().lower() in ("true", "ja")
     geraete = [_wie_gesagt(g, satz) for g in _liste(roh.get("geraete"))]
     if _ohne_namen({"domain": domain, "geraete": geraete}, satz):
@@ -859,31 +896,38 @@ def _aktion_lesen(roh, haus: _Haus, erlaubt, satz: str, auswahl: Auswahl | None)
         if not treffer and not geraete:
             if not haus.kennt_raum(b):
                 raise SchaltFehler(f"Den Raum {b} kenne ich nicht.")
-            raise SchaltFehler(f"Im Bereich {b} finde ich keine {ARTEN[domain][1]}.")
+            raise _KeineDort(f"Im Bereich {b} finde ich keine {ARTEN[domain][1]}.")
         im_raum |= treffer
     pool = [e for e in haus.art(domain) if e in im_raum] if bereiche else haus.art(domain)
 
     ids: set[str] = set()
+    genannt: dict[str, set[str]] = {}
     if geraete:
         for g in geraete:
-            ids |= _geraet(g, bereiche, pool, domain, werte, haus, erlaubt, auswahl)
+            try:
+                genannt[g] = _geraet(g, bereiche, pool, domain, werte or wertfehler, haus, auswahl)
+            except SchaltFehler as e:       # der unpassende Wert zuerst: Darauf bekommt die KI einen zweiten Versuch (27.12.2026)
+                raise wertfehler or e
+            ids |= genannt[g]
     else:
         ids = {e for e in pool if not _weg(haus.alle[e])}
         if domain == "cover" and not re.search(r"\w*(tor|tore|garage)\b", satz, re.IGNORECASE):
             ids = {e for e in ids if not _tor(haus.alle[e])} or ids     # „alle Rollos“ meint nicht das Garagentor
         if not ids:
-            raise SchaltFehler(f"{'Im Bereich ' + ' und '.join(bereiche) if bereiche else 'Im Haus'} sind gerade keine "
-                               f"{ARTEN[domain][1]} erreichbar.")
+            raise _KeineDort(f"{'Im Bereich ' + ' und '.join(bereiche) if bereiche else 'Im Haus'} sind gerade keine "
+                             f"{ARTEN[domain][1]} erreichbar.")
     verschont: set[str] = set()
     for a in _liste(roh.get("ausser")):
         verschont |= _ausnahme(_wie_gesagt(a, satz), ids, haus, auswahl)
     rest = haus.ohne(ids, verschont)
-    return _Aktion(domain, dienst, werte, rest, verschont, alle and not geraete)
+    if wertfehler and (haus.frei(rest) or not rest):
+        raise wertfehler
+    return _Aktion(domain, dienst, werte, rest, verschont, alle and not geraete, genannt)
 
 
-def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, erlaubt, auswahl) -> set[str]:
+def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, auswahl) -> set[str]:
     ohne_raum = [e for e in haus.art(domain) if not haus.raum[e]] if bereiche else []
-    andere = [d for d in AN_AUS if d != domain and d in erlaubt] if domain in AN_AUS and not werte else []
+    andere = [d for d in AN_AUS if d != domain] if domain in AN_AUS and not werte else []
     # dieselben Räume, aber die anderen Gerätearten
     dort = set().union(*(haus.im_raum(b, tuple(andere)) for b in bereiche)) if bereiche else set(haus.art(*andere))
 
@@ -913,11 +957,17 @@ def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, erlaubt, auswahl
         klar = haus.eindeutig(wunsch, treffer)
     if treffer and klar:
         erreichbar = {e for e in treffer if not _weg(haus.alle[e])}
+        if not haus.frei(erreichbar or treffer):    # „nicht freigegeben“ ist die wichtigere Auskunft als „nicht erreichbar“
+            return set(treffer)
         if not erreichbar:
             raise SchaltFehler(f"{haus.alle[treffer[0]]['name'].strip()} ist gerade nicht erreichbar.")
         return erreichbar
 
-    # Unklar: Jetzt – und nur jetzt – darf die KI aus den echten Geräten auswählen
+    if treffer and not haus.frei(treffer):      # welches davon gemeint ist, ist egal
+        return set(treffer)
+    # Unklar: Jetzt – und nur jetzt – darf die KI aus den echten Geräten auswählen. Verbotenes sieht sie auch hier nicht; was nur
+    # gelesen werden darf, schon: Fehlte es, nähme sie ein ähnlich heißendes anderes Gerät
+    treffer = [e for e in treffer if not _verboten(haus.alle[e])]
     kandidaten = treffer or list(dict.fromkeys(pool + ohne_raum))
     if not treffer:
         for d in andere:
@@ -925,7 +975,7 @@ def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, erlaubt, auswahl
                 kandidaten += sorted(haus.im_raum(b, (d,)))
             if not bereiche:
                 kandidaten += haus.art(d)
-    kandidaten = [e for e in dict.fromkeys(kandidaten) if not _weg(haus.alle[e])][:60]
+    kandidaten = [e for e in dict.fromkeys(kandidaten) if not _weg(haus.alle[e]) and not _verboten(haus.alle[e])][:60]
     gewaehlt = auswahl(wunsch, [haus.alle[e] for e in kandidaten]) if auswahl and kandidaten else []
     if len(gewaehlt) > 1 and set(gewaehlt) <= set(kandidaten) and not haus.eindeutig(wunsch, gewaehlt):
         treffer, gewaehlt = gewaehlt, []        # eines gesagt, mehrere gewählt: lieber nachfragen
@@ -950,7 +1000,7 @@ def _ausnahme(wunsch: str, ids: set[str], haus: _Haus, auswahl: Auswahl | None) 
         return treffer
     if haus.finden(wunsch, list(haus.alle)):    # gibt es, ist aber ohnehin nicht dabei
         return set()
-    kandidaten = [haus.alle[e] for e in betroffen if e in haus.alle and not haus.mitglieder.get(e)][:60]
+    kandidaten = [haus.alle[e] for e in betroffen if e in haus.alle and not haus.mitglieder.get(e) and not _verboten(haus.alle[e])][:60]
     gewaehlt = auswahl(wunsch, kandidaten) if auswahl and kandidaten else []
     if gewaehlt and set(gewaehlt) <= {g["entity_id"] for g in kandidaten}:
         return set(gewaehlt)
@@ -963,16 +1013,22 @@ def _heikler_name(name: str, heikel) -> bool:
     return any(t == h or (len(h) >= 4 and t.startswith(h)) for t in teile for h in (_falten(str(x)) for x in heikel or []) if h)
 
 
-def freigegeben(domain: str, dienst: str, daten: dict, geraete: list[dict], raeume) -> bool:
-    """Trockenmodus mit Ausnahme (trockenmodus_ausser): Darf dieser eine Aufruf wirklich hinaus? Nur bekannte Dienste mit
-    bekannten Feldern, und jedes Gerät muss selbst in einem der Räume liegen, bei Gruppen auch jedes Mitglied. Szenen und
-    Skripte nie: Was sie schalten, ist von hier aus nicht zu sehen."""
-    raeume = {str(r).strip().casefold() for r in ([raeume] if isinstance(raeume, str) else raeume or [])} - {""}
+def aufruf_ids(domain: str, dienst: str, daten) -> list[str]:
+    """Die Geräte eines Aufrufs, wenn er genau so aussieht, wie dieses Programm ihn baut: bekannter Dienst, bekannte Felder und
+    entity_ids der passenden Art. Sonst leer. area_id etwa träfe mehr als die geprüfte Liste."""
     ids = daten.get("entity_id") if isinstance(daten, dict) else None
     ids = [ids] if isinstance(ids, str) else ids
-    if not raeume or not isinstance(ids, list) or not ids or domain in ("scene", "script") or dienst not in DIENSTE.get(domain, {}):
-        return False
-    if set(daten) - {"entity_id"} - set(DIENSTE[domain][dienst]):       # etwa area_id: träfe mehr als die Liste
+    if not isinstance(ids, list) or dienst not in DIENSTE.get(domain, {}) or set(daten) - {"entity_id"} - set(DIENSTE[domain][dienst]):
+        return []
+    return ids if all(isinstance(e, str) and _art(e) == domain for e in ids) else []
+
+
+def im_freien_raum(domain: str, dienst: str, daten: dict, geraete: list[dict], raeume) -> bool:
+    """Trockenmodus mit Ausnahme (trockenmodus_ausser): Darf dieser eine Aufruf wirklich hinaus? Jedes Gerät muss selbst in einem
+    der Räume liegen, bei Gruppen auch jedes Mitglied. Szenen und Skripte nie: Was sie schalten, liegt womöglich woanders."""
+    raeume = {str(r).strip().casefold() for r in ([raeume] if isinstance(raeume, str) else raeume or [])} - {""}
+    ids = aufruf_ids(domain, dienst, daten)
+    if not raeume or not ids or domain in ("scene", "script"):
         return False
     alle = {g["entity_id"]: g for g in geraete}
 
@@ -980,7 +1036,7 @@ def freigegeben(domain: str, dienst: str, daten: dict, geraete: list[dict], raeu
         g = alle.get(e)
         return bool(g) and e not in gesehen and (g.get("bereich") or "").strip().casefold() in raeume \
             and all(drin(m, (*gesehen, e)) for m in g.get("mitglieder") or [])
-    return all(isinstance(e, str) and _art(e) == domain and drin(e) for e in ids)
+    return all(drin(e) for e in ids)
 
 
 def _tor(g: dict) -> bool:
@@ -1039,7 +1095,7 @@ def zustand(satz: str, geraete: list[dict]) -> dict | None:
     geschaltet werden konnte es aber (24.12.2026). None: nicht sicher zuzuordnen oder nach einem Messwert gefragt."""
     if not zustandsfrage(satz):
         return None
-    haus = _Haus([g for g in geraete if _art(g["entity_id"]) in ("light", "switch", "fan", "media_player", "cover")])
+    haus = _Haus([g for g in geraete if _art(g["entity_id"]) in ("light", "switch", "fan", "media_player", "cover") and not _verboten(g)])
     satz = haus.trennen(satz)
     gesagt = haus.w(satz)
     arten = {_ART_WORT[w] for w in gesagt & set(_ART_WORT)}
@@ -1076,11 +1132,11 @@ def zustand(satz: str, geraete: list[dict]) -> dict | None:
     return {"typ": "query_answer", "zustand": gesamt, "geraete": staende}
 
 
-def _szene_statt_farbe(a: dict, haus: _Haus, erlaubt) -> dict:
+def _szene_statt_farbe(a: dict, haus: _Haus) -> dict:
     """„Stell die Farben im Bad auf Entspannung“: Die KI hielt „entspannt“ für eine Farbe, gemeint ist die Szene „Badezimmer
     Entspannen“ (24.12.2026). Oder sie nannte es ein Gerät und wählte dann irgendeine Lampe. Nur für unbekannte Farben und
     Geräte, und nur, wenn es dort eine Szene mit diesem Namen gibt."""
-    if a.get("domain") != "light" or str(a.get("dienst")).split(".")[-1] != "turn_on" or "scene" not in erlaubt:
+    if a.get("domain") != "light" or str(a.get("dienst")).split(".")[-1] != "turn_on":
         return a
     werte = a.get("werte") if isinstance(a.get("werte"), dict) else {}
     geraete = _liste(a.get("geraete"))
@@ -1136,7 +1192,59 @@ def _richtung_waehlen(a: _Aktion, haus: _Haus) -> None:
     a.dienst = "turn_off" if True in staende else "turn_on"
 
 
-def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Auswahl | None = None,
+def _art_gesagt(domain: str, satz: str, haus: _Haus) -> bool:
+    return bool((haus.w(ARTEN[domain][0]) | haus.w(ARTEN[domain][1])) & haus.w(satz))
+
+
+def _sperren(satz: str, fertig: list[_Aktion], haus: _Haus) -> tuple[str, list[str]]:
+    """Nimmt heraus, was nicht freigegeben ist. → (was dazu gesagt wird, still übersprungene Namen). Angesagt wird nur, was
+    genannt war: „Wohnzimmer auf 50 %“ stellt Licht und Rollos und sagt nichts über die Heizung."""
+    saetze, still, verboten, gesperrt = [], set(), False, False
+    for a in fertig:
+        vorher, a.ids = a.ids, haus.frei(a.ids)
+        weg = haus.einzeln(vorher) - haus.einzeln(a.ids)
+        if not weg and a.ids == vorher:
+            continue
+        gesperrt = True
+        gesagt = set()
+        for name, ids in a.genannt.items():
+            ids = ids & vorher
+            if not ids or haus.frei(ids) or (satz and not (haus.w(name) & haus.w(satz))):
+                continue
+            gesagt |= haus.einzeln(ids) | ids
+            if any(_verboten(haus.alle[e]) for e in ids):
+                verboten = True
+            elif all(_art(e) == "scene" and haus.alle[e].get("stufe") == "erlaubt" for e in ids):
+                saetze.append(f"{_mit_artikel(name, satz)} enthält ein Gerät, das nicht freigegeben ist.")
+            else:
+                saetze.append(f"{_mit_artikel(name, satz)} {'sind' if _MEHRZAHL.search(name) else 'ist'} nicht freigegeben.")
+        if a.alle and not a.ids and _art_gesagt(a.domain, satz, haus):
+            gesagt |= weg
+            if all(_verboten(haus.alle[e]) for e in vorher):
+                verboten = True
+            else:
+                saetze.append(f"{ARTEN[a.domain][1]} sind dort nicht freigegeben." if any(haus.frei(haus.art(a.domain))) else
+                              f"{ARTEN[a.domain][1]} sind nicht freigegeben.")
+        still |= {haus.alle[e]["name"].strip() for e in weg - gesagt if not _verboten(haus.alle[e])}
+    ohne = [haus.alle[e]["name"].strip() for a in fertig for e in haus.einzeln(a.ids)]
+    text = " ".join(dict.fromkeys(saetze))
+    if not ohne:
+        if not text and not verboten and not gesperrt:      # „Licht aus, aber der Spiegel bleibt an“, und mehr als der Spiegel war nicht gemeint
+            raise SchaltFehler("Da bleibt nichts zu schalten übrig.")
+        raise Gesperrt(" ".join(x for x in (text, KEIN_ZUGRIFF if verboten else "") if x) or "Da ist nichts freigegeben.")
+    if verboten:
+        text = f"{text} Auf einen Teil davon habe ich keinen Zugriff.".strip()
+    return text, sorted(still - set(ohne))
+
+
+def _mit_artikel(name: str, satz: str) -> str:
+    """„Mach den Fernseher aus“ → „Der Fernseher“. Ohne Artikel im Satz bleibt es beim Namen, das Geschlecht wäre geraten."""
+    name = name.strip()
+    m = re.search(rf"\b(den|die|das)\s+{re.escape(name)}\b", satz, re.IGNORECASE)
+    return f"{'Der' if m[1].lower() == 'den' else m[1].capitalize()} {name}" if m else name[:1].upper() + name[1:]
+
+
+def planen(aktionen, geraete: list[dict], satz: str = "", auswahl: Auswahl | None = None,
            rueckfrage_ab: int = 8, rueckfrage_arten=("climate",), rueckfrage_namen=()) -> Plan:
     """Absicht der KI → geprüfter Plan. geraete: [{"entity_id", "name", "zustand", "bereich", "etage", "klasse", "mitglieder"}].
     Wirft SchaltFehler, wenn irgendetwas nicht passt; dann darf nichts geschaltet werden, auch nicht der Rest."""
@@ -1148,21 +1256,32 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
     satz = haus.trennen(satz)
     aktionen = [{k: [haus.trennen(x) if isinstance(x, str) else x for x in v] if k in ("geraete", "ausser") and isinstance(v, list)
                  else v for k, v in a.items()} if isinstance(a, dict) else a for a in aktionen]
-    aktionen = [_szene_statt_farbe(a, haus, erlaubt) if isinstance(a, dict) else a for a in aktionen]
+    aktionen = [_szene_statt_farbe(a, haus) if isinstance(a, dict) else a for a in aktionen]
     um = umschalten(satz)
     if um and _UM_UND_RICHTUNG.search(satz):
         raise SchaltFehler("Umschalten und An- oder Ausschalten sag mir bitte einzeln.")
     if satz and all(isinstance(a, dict) for a in aktionen):
         aktionen = _einzeln_umschalten(aktionen) if um else aktionen
         _namen_pruefen(satz, aktionen, haus)
-    fertig = [_aktion_lesen(a, haus, erlaubt, satz, auswahl) for a in aktionen]
+    fertig, fehlt = [], None
+    for a in aktionen:
+        try:
+            fertig.append(_aktion_lesen(a, haus, satz, auswahl))
+        except _KeineDort as e:     # „Mach im Wohnzimmer alles aus“: Die KI zählte auch Ventilatoren auf, es gibt dort keine (26.12.2026)
+            if not satz or _art_gesagt(a["domain"], satz, haus):
+                raise
+            fehlt = fehlt or e
+    if not fertig:
+        raise fehlt
+    gemeint = [replace(a) for a in fertig]      # ob nichts vergessen wurde, zählt auch bei Gesperrtem
+    abgelehnt, uebersprungen = _sperren(satz, fertig, haus)
     if um:
         if re.search(_UM_AUF, satz, re.IGNORECASE) and any(a.domain != "light" and not a.werte for a in fertig):
             raise SchaltFehler("Auf etwas anderes umschalten kann ich das nicht, nur ein- und ausschalten.")
         for a in fertig:
             _richtung_waehlen(a, haus)
     if satz:
-        _nichts_vergessen(satz, aktionen, fertig, haus)
+        _nichts_vergessen(satz, aktionen, gemeint, haus)
 
     # Was eine andere Aktion ausdrücklich verschont, wird nicht nebenbei doch geschaltet („lass die Spiegellampe an“ kam
     # manchmal zusätzlich als eigenes turn_on), und eine genaue Aktion geht vor „alle“ („alles aus, nur Flur an“).
@@ -1196,12 +1315,13 @@ def planen(aktionen, geraete: list[dict], erlaubt, satz: str = "", auswahl: Ausw
 
     betroffen = sorted(e for e in haus.einzeln(e for s in schritte for e in s.ids) if not _weg(haus.alle[e])) \
         or sorted(e for s in schritte for e in s.ids)
-    plan = Plan(schritte, {e: g["name"].strip() for e, g in haus.alle.items()}, betroffen=betroffen, hinweis=hinweis, umgeschaltet=um)
+    plan = Plan(schritte, {e: g["name"].strip() for e, g in haus.alle.items()}, betroffen=betroffen, hinweis=hinweis, umgeschaltet=um,
+                abgelehnt=abgelehnt, uebersprungen=uebersprungen)
     schalter_alle = any(a.alle and a.domain == "switch" for a in fertig)     # da hängt auch der Gefrierschrank dran
     tore = any(_tor(haus.alle[e]) for s in schritte if s.domain == "cover" and s.dienst != "stop_cover" for e in s.ids)
     strom_weg = any(_heikler_name(haus.alle[e]["name"], rueckfrage_namen) for s in schritte
                     if s.domain == "switch" and s.dienst == "turn_off" for e in haus.einzeln(s.ids))
     if (rueckfrage_ab and len(betroffen) >= rueckfrage_ab) or schalter_alle or tore or strom_weg \
             or any(s.domain in rueckfrage_arten for s in schritte):
-        plan.frage = f"{hinweis} Soll ich wirklich {plan.text()}?".strip()
+        plan.frage = f"{plan.dazu} Soll ich wirklich {plan.text()}?".strip()
     return plan

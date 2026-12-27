@@ -16,7 +16,7 @@ POST /hoeren    WAV (16 kHz, mono, 16 bit) – Spracheingabe „Remote“ der Ap
                 STT-Dienst → {"text": "..."}
 POST /vergessen Verlauf der App-Unterhaltung löschen („Neue Unterhaltung“), das Wohnzimmer bleibt unberührt
 POST /schalten  {"entity": "light.…"} – Licht/Schalter umschalten: an → aus, aus → an (ohne Helligkeit, also die
-                letzte) → {"entity", "zustand", "helligkeit"}
+                letzte) → {"entity", "zustand", "helligkeit"}; nicht freigegeben: 400 mit {"fehler", "nicht_freigegeben": true}
 GET  /geraete   Lichter und Schalter aus Home Assistant (für die Auswahl in der App)
 POST /sprechen  {"text": "...", "strom": true} – Sprachausgabe „Remote“ der App: Ton mit der hier eingestellten Stimme
                 in Stücken (PCM, 16 bit, mono, Rate im Kopf X-Sample-Rate); ohne "strom" als ganzes WAV
@@ -42,6 +42,8 @@ from typing import Callable, Iterator
 from urllib.parse import parse_qs, urlparse
 
 from .anhaenge import MAX_KOERPER_BYTES
+from .freigaben import NichtFreigegeben
+from .gehirn_texte import KACHEL_HINWEIS
 
 log = logging.getLogger(__name__)
 
@@ -57,11 +59,6 @@ MAX_ARTIKEL = 50
 MAX_ARTIKEL_LAENGE = 2000
 MAX_SPRECHEN_ZEICHEN = 600
 SCHALTBAR = re.compile(r"^(light|switch)\.[a-z0-9_]{1,100}$")
-
-# Schnellbefehl-Kachel: Der Nutzer hat nur eine Taste gedrückt und kann nicht antworten
-KACHEL_HINWEIS = ("\n\n[Diese Anfrage kommt von einer Schnellbefehl-Taste in der Handy-App. Der Nutzer kann nicht "
-                  "antworten: Stelle keine Rückfragen, triff die naheliegende Annahme und führe aus. Fehlt etwas "
-                  "Wesentliches, sag kurz, was fehlt – ohne Frage am Ende.]")
 
 
 class RuhigerServer(ThreadingHTTPServer):
@@ -164,8 +161,6 @@ def umschalten(werkzeuge, entity: str) -> dict:
     if not SCHALTBAR.match(entity):
         raise ValueError("Nur Lichter (light.…) und Schalter (switch.…) lassen sich umschalten.")
     domain = entity.split(".")[0]
-    if domain not in werkzeuge.cfg["homeassistant"].get("erlaubte_domains", []):
-        raise ValueError(f"Domain {domain} ist nicht freigegeben (homeassistant.erlaubte_domains).")
     vorher = geraet_zustand(werkzeuge, entity)["zustand"]
     dienst = "turn_off" if vorher == "on" else "turn_on"
     werkzeuge._ha("POST", f"/api/services/{domain}/{dienst}", json={"entity_id": entity})
@@ -181,10 +176,10 @@ def umschalten(werkzeuge, entity: str) -> dict:
 
 
 def schaltbare_geraete(werkzeuge) -> list[dict]:
-    """Lichter und Schalter mit Namen und Raum – für die Auswahl beim Anlegen einer Kachel."""
+    """Freigegebene Lichter und Schalter mit Namen und Raum – für die Auswahl beim Anlegen einer Kachel."""
     return sorted(
         ({"entity": g["entity_id"], "name": g.get("name") or g["entity_id"], "bereich": g.get("bereich") or ""}
-         for g in werkzeuge._alle_geraete() if SCHALTBAR.match(g["entity_id"])),
+         for g in werkzeuge.schaltgeraete() if g["darf"] and SCHALTBAR.match(g["entity_id"])),
         key=lambda g: (g["bereich"], g["name"]),
     )
 
@@ -259,13 +254,17 @@ def app_status(a, geraete: list[str] | None = None) -> dict:
     # Zustand der Geräte auf den Kacheln („an · 60 %“) – nur die gefragten, nur Lichter/Schalter
     z["geraete"] = {}
     if geraete and getattr(w, "ha_aktiv", False):
-        for e in geraete[:12]:
-            e = e.strip().lower()
-            if SCHALTBAR.match(e):
-                try:
-                    z["geraete"][e] = geraet_zustand(w, e)
-                except Exception as fehler:  # noqa: BLE001
-                    log.debug("Zustand von %s nicht lesbar: %s", e, fehler)
+        ids = [e for e in (e.strip().lower() for e in geraete[:12]) if SCHALTBAR.match(e)]
+        try:
+            ids = w.lesbar(ids)     # von Verbotenem keinen Zustand zeigen
+        except Exception as fehler:  # noqa: BLE001 – dann lieber gar keinen
+            log.debug("Freigaben nicht prüfbar: %s", fehler)
+            ids = []
+        for e in ids:
+            try:
+                z["geraete"][e] = geraet_zustand(w, e)
+            except Exception as fehler:  # noqa: BLE001
+                log.debug("Zustand von %s nicht lesbar: %s", e, fehler)
     return z
 
 
@@ -370,6 +369,8 @@ def fragen(a, text: str, laut: bool, senden: Callable[[str, dict], None], kachel
              antwort or "(" + ", ".join(t for t in (f"{len(gezeigt)} Bilder" if gezeigt else "",
                                                      f"{len(videos)} Videos" if videos else "") if t) + ", ohne Text)")
     daten = {"antwort": antwort}
+    if getattr(app_gehirn(a), "nicht_freigegeben", False):       # die App zeigt beim Antippen einer Kachel einen Hinweis
+        daten["nicht_freigegeben"] = True
     try:
         daten["gedaechtnis"] = app_gehirn(a).gedaechtnis()   # die App zeigt damit den Balken „das weiß der Assistent noch“
     except Exception:  # noqa: BLE001
@@ -539,6 +540,8 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
                 except Exception as e:  # noqa: BLE001
                     log.warning("Geräteliste nicht lesbar: %s", e)
                     return self._antwort(502, {"fehler": "Home Assistant nicht erreichbar"})
+            if self.path == "/freigaben/live":
+                return self._freigaben_live()
             if self.path == "/einkauf":
                 try:
                     liste = assistent.werkzeuge.einkaufsliste()
@@ -550,6 +553,21 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
                 url = urlparse(self.path)
                 return self._antwort(*musik_lesen(assistent, url.path, parse_qs(url.query)))
             self._antwort(404, {"fehler": "unbekannt"})
+
+        def _freigaben_live(self):
+            """Alle Geräte aus Home Assistant und jede Änderung daran, solange die Webseite offen ist."""
+            from .freigaben_live import mitlesen
+
+            if not getattr(assistent.werkzeuge, "ha_aktiv", False):
+                return self._antwort(400, {"fehler": "Home Assistant ist nicht eingerichtet."})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            try:
+                mitlesen(assistent.werkzeuge, self._sse)
+            except VERBINDUNG_WEG:
+                log.debug("Seite „Freigaben“ geschlossen")
 
         def _hoeren(self):
             laenge = int(self.headers.get("Content-Length") or 0)
@@ -645,7 +663,7 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
                 try:
                     return self._antwort(200, umschalten(assistent.werkzeuge, str(daten.get("entity", ""))))
                 except ValueError as e:
-                    return self._antwort(400, {"fehler": str(e)})
+                    return self._antwort(400, {"fehler": str(e), **({"nicht_freigegeben": True} if isinstance(e, NichtFreigegeben) else {})})
                 except Exception as e:  # noqa: BLE001
                     log.warning("Umschalten nicht möglich: %s", e)
                     return self._antwort(502, {"fehler": "Home Assistant nicht erreichbar"})

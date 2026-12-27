@@ -1,4 +1,4 @@
-"""Schutz beim Schalten über Home Assistant: An Assist gehen nur Fragen (es kennt erlaubte_domains nicht und schaltet sofort),
+"""Schutz beim Schalten über Home Assistant: An Assist gehen nur Fragen (es kennt die Freigaben nicht und schaltet sofort),
 und weggelassene Aufrufe gelten nicht als „Erledigt“. Das Schalten selbst: test_schalten.py, test_schalten_ablauf.py."""
 from __future__ import annotations
 

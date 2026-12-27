@@ -288,7 +288,7 @@ private fun BefehlDialog(
                             geraete == null -> androidx.compose.material3.DropdownMenuItem(
                                 text = { Text("Lade Geräte aus Home Assistant …") }, onClick = {})
                             geraete.isEmpty() -> androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Keine Lichter oder Schalter gefunden") }, onClick = { auswahl = false })
+                                text = { Text("Keine freigegebenen Lichter oder Schalter. Freigeben: Webinterface → Freigaben") }, onClick = { auswahl = false })
                             else -> geraete.forEach { g ->
                                 androidx.compose.material3.DropdownMenuItem(
                                     text = { Text(listOf(g.bereich, g.name).filter { it.isNotBlank() }.joinToString(" · ")) },

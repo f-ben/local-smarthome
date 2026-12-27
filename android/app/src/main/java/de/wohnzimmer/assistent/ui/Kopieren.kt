@@ -19,12 +19,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import de.wohnzimmer.assistent.daten.KachelAusfuehrung
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Text in die Zwischenablage, wie Strg+C am PC. Ab Android 13 zeigt das System selbst an, was kopiert wurde. */
 fun kopieren(context: Context, text: String) {
     val ablage = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     ablage.setPrimaryClip(ClipData.newPlainText("Nachricht", text))
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, "Kopiert", Toast.LENGTH_SHORT).show()
+}
+
+/** Kurze Einblendung, wenn eine Kachel etwas schalten sollte, das nicht freigegeben ist – auch aus dem Widget. */
+suspend fun hinweisZeigen(context: Context, e: KachelAusfuehrung.Ergebnis) {
+    if (e.nichtFreigegeben) withContext(Dispatchers.Main) { Toast.makeText(context, e.text, Toast.LENGTH_LONG).show() }
 }
 
 /**

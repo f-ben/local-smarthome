@@ -18,7 +18,9 @@
 | `assistent/gehirn_claude.py` | `Gehirn`: Claude-SDK, Streaming, Anthropic-Websuche |
 | `assistent/gehirn_lokal.py` | `GehirnLokal` (OpenAI-kompatibel, Streaming, Tool-Calls, Kompaktmodus, Vorab-Suche) und `GehirnOpenAI` |
 | `assistent/schalten.py` | Schalten ohne KI und ohne Netz: Prompt für die Absicht, Geräte und Räume finden, Gruppen und Ausnahmen, Prüfungen gegen den gesprochenen Satz, Rückfrage (`planen`) |
-| `assistent/ha_aliase.py` | Zweitnamen von Geräten, Bereichen und Etagen aus Home Assistant lesen (WebSocket, nur Lesebefehle) |
+| `assistent/freigaben.py` | `Freigaben`: was der Assistent schalten und abfragen darf (`daten/freigaben.json`), Stufe einer Entität bestimmen. Ohne Netz, auch fürs Webinterface |
+| `assistent/ha_live.py` | `HaLive`: eine offene WebSocket-Verbindung zu Home Assistant, nur Lesebefehle: Registrierung (Integration, Gerät, Zweitnamen), Änderungen mithören, neu verbinden |
+| `assistent/freigaben_live.py` | Geräteliste und laufende Änderungen für die Seite „Freigaben“ |
 | `assistent/werkzeuge.py` | Alle Werkzeuge: `definitionen()` + je eine Methode `_w_<name>`; Timer/geplante Aktionen, Wetter, Notizen, HA, Websuche, Bluetooth, Ausgabe; `kontext()` |
 | `assistent/wetter.py` | Wetterdienste (Open-Meteo, DWD, yr.no, OpenWeatherMap) in eine gemeinsame Form bringen, Ersatz bei Ausfall, Sonnenzeiten |
 | `assistent/videos.py` | Video-Adressen erkennen (YouTube, Vimeo, Dailymotion, Mediatheken), Karte `{url, titel, vorschau, quelle, art, einbetten, dauer}`, `og:`-Angaben lesen – nur Standardbibliothek (auch fürs Webinterface) |

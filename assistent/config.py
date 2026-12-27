@@ -228,10 +228,6 @@ STANDARD: dict = {
         "rueckfrage_namen": ["pc", "computer", "server", "nas", "router", "fritzbox", "gefrier", "kühl"],
         "nachpruefen_s": 4,                # so lange auf den neuen Zustand warten, bevor „hat nicht reagiert“ kommt (0 = nie prüfen)
         "bestaetigung": "ton",             # nach erfolgreicher Aktion: ton = nur kurzer Ton | sprache = Antwort sprechen
-        "erlaubte_domains": [
-            "light", "switch", "cover", "climate", "fan",
-            "media_player", "scene", "script", "sensor", "binary_sensor",
-        ],
     },
 }
 
@@ -354,6 +350,8 @@ def laden(pfad: str | Path | None = None) -> dict:
         stt["api_key"] = os.environ.get(env, "")
 
     cfg["wetter"]["openweathermap_key"] = os.environ.get("OPENWEATHERMAP_API_KEY", "")
+    if cfg["homeassistant"].pop("erlaubte_domains", None) is not None:
+        log.info("homeassistant.erlaubte_domains gibt es nicht mehr. Was geschaltet werden darf, steht im Webinterface unter Freigaben.")
     cfg["homeassistant"]["token"] = os.environ.get("HA_TOKEN", "")
     cfg["basis_ordner"] = BASIS
     cfg["daten_ordner"] = BASIS / "daten"

@@ -10,8 +10,13 @@ sealed interface FrageEreignis {
     /** Ein Stück der Antwort, sobald das Gehirn es geschrieben hat. */
     data class Stueck(val text: String) : FrageEreignis
 
-    /** Antwort vollständig; [runden]/[restSekunden]: was der Pi noch im Gedächtnis hat (null: ältere Pi-Version). */
-    data class Fertig(val antwort: String, val runden: Int? = null, val restSekunden: Int? = null) : FrageEreignis
+    /**
+     * Antwort vollständig; [runden]/[restSekunden]: was der Pi noch im Gedächtnis hat (null: ältere Pi-Version).
+     * [nichtFreigegeben]: Etwas davon darf der Assistent nicht schalten (Webinterface → Freigaben).
+     */
+    data class Fertig(
+        val antwort: String, val runden: Int? = null, val restSekunden: Int? = null, val nichtFreigegeben: Boolean = false,
+    ) : FrageEreignis
 
     /** Fehler auf dem Pi (KI-Server weg o. Ä.) – Text ist für Menschen geschrieben. */
     data class Fehler(val meldung: String) : FrageEreignis
@@ -70,6 +75,7 @@ class SseLeser {
                     feld("antwort") ?: "",
                     g?.get("runden")?.jsonPrimitive?.content?.toIntOrNull(),
                     g?.get("rest_s")?.jsonPrimitive?.content?.toIntOrNull(),
+                    feld("nicht_freigegeben") == "true",
                 )
             }
             "fehler" -> FrageEreignis.Fehler(feld("fehler") ?: "Unbekannter Fehler auf dem Pi.")

@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from . import nachpruefen, schalten, waehrung, wetter
+from .freigaben import KEIN_ZUGRIFF, NOCH_NICHTS, Freigaben, NichtFreigegeben, einordnen
 from .radio import Senderliste
 from .videos import http_adresse
 
@@ -86,7 +87,7 @@ PLANBARE_WERKZEUGE = ("smarthome_schalten", "lautstaerke_setzen", "musik_steuern
                       "musik_abspielen")
 MAX_PLAN_S = 7 * 24 * 3600
 
-# Nur solche Sätze gehen an Assist: Es kennt erlaubte_domains nicht und schaltet sofort („Schließ die Haustür auf“)
+# Nur solche Sätze gehen an Assist: Es kennt die Freigaben nicht und schaltet sofort („Schließ die Haustür auf“)
 _NUR_NACHSCHAUEN = re.compile(r"^\s*(ist|sind|wie|was|welche\w*|wo|wann|steht|stehen|hat|haben|läuft|laufen|brennt|brennen)\b"
                               r"(?!.*(\bund\b|[.?!]\s*\w))", re.IGNORECASE)
 # … und darin steckt kein zweiter Satzteil und kein Auftrag: „Was ist los, entriegle das Schloss“ (24.12.2026)
@@ -96,6 +97,8 @@ _DOCH_EIN_AUFTRAG = re.compile(r"[,:](?!\d)\s*\w|[;\n–—]|\s-\s|\b(dann|sonst
                                re.IGNORECASE)
 # Trockenmodus: Diese POST-Aufrufe lesen nur
 _NUR_LESEN = re.compile(r"/api/template|/api/services/(todo/get_items|weather/get_forecasts)\?return_response")
+LESE_ARTEN = (*schalten.DIENSTE, "sensor", "binary_sensor")       # was smarthome_geraete auflistet
+RAEUME_SPERRE_S = 10    # Home Assistant antwortet nicht: so lange nicht noch einmal nur für die Raumliste warten
 NAHE_TAGE = {0: "heute, ", 1: "morgen, ", 2: "übermorgen, "}
 
 
@@ -144,6 +147,9 @@ class Werkzeuge:
         ha = cfg["homeassistant"]
         self.ha_aktiv = bool(ha.get("url") and ha.get("token"))
         self.ha_http = httpx.Client(timeout=15, verify=bool(ha.get("ssl_pruefen", True)))
+        self.freigaben = Freigaben(Path(cfg["daten_ordner"]) / "freigaben.json")
+        self._live = None                # offene Verbindung zu Home Assistant, siehe live()
+        self._live_lock = threading.Lock()
         self._warten = time.sleep        # zwischen zwei Blicken auf den Zustand (Tests warten nicht)
         self.aktion_ausgefuehrt = False  # wird vor jeder Frage zurückgesetzt
         self._einkauf = None
@@ -461,7 +467,7 @@ class Werkzeuge:
             },
         })
         if self.ha_aktiv:
-            domains = ", ".join(self.cfg["homeassistant"]["erlaubte_domains"])
+            domains = ", ".join(LESE_ARTEN)
             d += [
                 self._schalt_definition(),
                 {
@@ -579,10 +585,11 @@ class Werkzeuge:
             log.info("  %s %s → %s", a["werkzeug"], a.get("eingabe"), ergebnis)
             if _fehlgeschlagen(ergebnis):
                 fehler.append(ergebnis)
-            elif '"typ": "trocken"' in ergebnis or '"typ": "unbestaetigt"' in ergebnis:
+            elif '"typ": "trocken"' in ergebnis or '"typ": "unbestaetigt"' in ergebnis or '"nicht_freigegeben"' in ergebnis:
                 nachricht = json.loads(ergebnis)["sagen"]
         if fehler:
-            self.ansage(f"Die geplante Aktion {name} hat nicht geklappt.")
+            gesperrt = next((d["sagen"] for d in map(_json_dict, fehler) if d.get("gesperrt")), "")
+            self.ansage(f"Die geplante Aktion {name} hat nicht geklappt. {gesperrt}".strip())
         elif nachricht:
             self.ansage(nachricht)
 
@@ -590,6 +597,7 @@ class Werkzeuge:
                          uhrzeit: str | None = None, nachricht: str = "") -> str:
         if not aktionen:
             return "Keine Aktion angegeben."
+        gesperrt = ""
         for a in aktionen:
             w = a.get("werkzeug") if isinstance(a, dict) else None
             if not self._planbar(w):
@@ -610,9 +618,12 @@ class Werkzeuge:
                         "nimm timer_stellen.")
             if w == "smarthome_schalten":
                 try:    # jetzt schon prüfen: Um 22 Uhr hört niemand mehr, dass es das Gerät nicht gibt
-                    self.schalt_plan(a["eingabe"].get("aktionen"), str(a["eingabe"]["satz"]))
+                    plan = self.schalt_plan(a["eingabe"].get("aktionen"), str(a["eingabe"]["satz"]))
                 except schalten.SchaltFehler as e:
                     return f"Nicht geplant: {e}"
+                if plan.abgelehnt:      # jetzt sagen, dann nicht noch einmal nachts
+                    a["eingabe"]["schon_gesagt"] = plan.abgelehnt
+                    gesperrt = f"{gesperrt} {plan.abgelehnt}".strip()
         jetzt = datetime.now(self.zone)
         if uhrzeit and sekunden is None:
             try:
@@ -629,7 +640,8 @@ class Werkzeuge:
         self._planen(name, float(sekunden), nachricht, aktionen)
         ende = jetzt.timestamp() + float(sekunden)
         return (f"Geplant: '{name}' in {_dauer_text(float(sekunden))} "
-                f"(um {datetime.fromtimestamp(ende, self.zone):%H:%M:%S} Uhr). Noch nichts ausgeführt.")
+                f"(um {datetime.fromtimestamp(ende, self.zone):%H:%M:%S} Uhr). Noch nichts ausgeführt."
+                + (f" Sag dem Nutzer unbedingt auch das: {gesperrt} Der Rest ist geplant." if gesperrt else ""))
 
     def _w_timer_auflisten(self) -> str:
         from .timerliste import auflisten
@@ -1429,13 +1441,27 @@ class Werkzeuge:
     # Home Assistant ----------------------------------------------------
 
     def _ha(self, methode: str, pfad: str, **kwargs):
-        """Jeder Zugriff auf Home Assistant geht hier durch – deshalb sitzt auch die Sperre des Trockenmodus hier."""
+        """Jeder Zugriff auf Home Assistant geht hier durch – deshalb sitzen auch die Sperren hier: erst der Trockenmodus, dann die
+        Freigaben. Beide prüfen unmittelbar vor dem Senden mit dem Stand, den Home Assistant in diesem Moment hat."""
         ha = self.cfg["homeassistant"]
-        if ha.get("trockenmodus", True) and methode.upper() != "GET" and not _NUR_LESEN.fullmatch(pfad) \
-                and not (pfad == "/api/conversation/process" and self._nur_frage((kwargs.get("json") or {}).get("text") or "")) \
-                and not (set(kwargs) == {"json"} and methode == "POST" and self._raum_frei(pfad, kwargs["json"])):
-            log.warning("Trockenmodus: %s %s nicht gesendet: %s", methode, pfad, kwargs.get("json"))
-            raise Trockenmodus("Trockenmodus: An Home Assistant wird nichts geändert (homeassistant.trockenmodus).")
+        liest = methode.upper() == "GET" or _NUR_LESEN.fullmatch(pfad) or (
+            pfad == "/api/conversation/process" and self._nur_frage((kwargs.get("json") or {}).get("text") or ""))
+        if not liest:
+            daten = kwargs["json"] if set(kwargs) == {"json"} and methode == "POST" else None
+            geraete: list[dict] = []
+            if daten is not None and schalten.aufruf_ids(*_dienst(pfad), daten):
+                # Im Trockenmodus ohne Ausnahme geht ohnehin nichts hinaus, dann muss auch nichts gelesen werden
+                if not ha.get("trockenmodus", True):
+                    geraete = self._geraete_zum_pruefen()
+                elif ha.get("trockenmodus_ausser"):
+                    try:
+                        geraete = self._geraete_zum_pruefen()
+                    except NichtFreigegeben:
+                        geraete = []        # dann ist auch kein Raum ausgenommen
+            if ha.get("trockenmodus", True) and not self._raum_frei(pfad, daten, geraete):
+                log.warning("Trockenmodus: %s %s nicht gesendet: %s", methode, pfad, kwargs.get("json"))
+                raise Trockenmodus("Trockenmodus: An Home Assistant wird nichts geändert (homeassistant.trockenmodus).")
+            self._freigabe_pruefen(pfad, daten, geraete)
         r = self.ha_http.request(
             methode, ha["url"].rstrip("/") + pfad,
             headers={"Authorization": f"Bearer {ha['token']}"}, **kwargs,
@@ -1447,20 +1473,40 @@ class Werkzeuge:
                                         request=r.request, response=r)
         return r.json() if "json" in r.headers.get("content-type", "") else r.text
 
-    def _raum_frei(self, pfad: str, daten: dict) -> bool:
+    def _geraete_zum_pruefen(self) -> list[dict]:
+        try:
+            return self.schaltgeraete()
+        except NichtFreigegeben:
+            raise
+        except Exception as e:  # noqa: BLE001 – im Zweifel nichts schalten
+            log.warning("Freigaben nicht prüfbar, deshalb nichts geschaltet: %s", e)
+            raise NichtFreigegeben("Ich erreiche Home Assistant gerade nicht.") from e
+
+    def _raum_frei(self, pfad: str, daten, geraete: list[dict]) -> bool:
         """trockenmodus_ausser: Liegt alles, was dieser Aufruf schaltet, in einem freigegebenen Raum? Im Zweifel nein."""
         raeume = self.cfg["homeassistant"].get("trockenmodus_ausser")
-        dienst = re.fullmatch(r"/api/services/([a-z_]+)/([a-z_]+)", pfad)
-        if not raeume or not dienst:
-            return False
-        stand, geraete = self._geraetestand
-        if stand is None or time.monotonic() - stand > 10:
-            try:
-                geraete = self.schaltgeraete()
-            except Exception as e:  # noqa: BLE001
-                log.warning("Räume nicht prüfbar, deshalb nichts geschaltet: %s", e)
-                return False
-        return schalten.freigegeben(dienst[1], dienst[2], daten, geraete, raeume)
+        return bool(raeume) and schalten.im_freien_raum(*_dienst(pfad), daten, geraete, raeume)
+
+    def _freigabe_pruefen(self, pfad: str, daten, geraete: list[dict]) -> None:
+        """Die letzte Prüfung vor dem Senden. Es geht nur hinaus, was dieses Programm selbst so baut: Schalten von freigegebenen
+        Geräten, und die eine eingestellte Einkaufsliste."""
+        domain, dienst = _dienst(pfad)
+        liste = self.cfg["einkaufsliste"].get("entity")
+        if domain == "todo" and isinstance(daten, dict) and liste and daten.get("entity_id") in (liste, [liste]):
+            return
+        ids = schalten.aufruf_ids(domain, dienst, daten)
+        if not ids:
+            log.warning("Nicht gesendet, unbekannter Aufruf: %s %s", pfad, daten)
+            raise NichtFreigegeben("Diesen Aufruf sendet der Assistent nicht an Home Assistant.")
+        alle = {g["entity_id"]: g for g in geraete}
+        for e in ids:
+            g = alle.get(e)
+            if g is None or not g["darf"]:
+                log.warning("Nicht gesendet, nicht freigegeben: %s %s", pfad, e)
+                if g is None or g["stufe"] == "verboten":
+                    raise NichtFreigegeben(KEIN_ZUGRIFF)
+                raise NichtFreigegeben(NOCH_NICHTS if self.freigaben.leer() else f"{g['name'].strip()} enthält ein Gerät, das nicht "
+                                       "freigegeben ist." if g["stufe"] == "erlaubt" else f"{g['name'].strip()} ist nicht freigegeben.")
 
     @staticmethod
     def _nur_frage(satz) -> bool:
@@ -1475,69 +1521,79 @@ class Werkzeuge:
         "{%- set ns.l = ns.l + [{'entity_id': s.entity_id, 'name': s.name, 'zustand': s.state, "
         "'bereich': area_name(s.entity_id) or '', 'etage': floor_name(area_id(s.entity_id) or '') or '', "
         "'klasse': s.attributes.device_class | default('', true), "
-        "'mitglieder': s.attributes.entity_id | default([], true) | list}] -%}"
+        "'mitglieder': s.attributes.entity_id | default([], true) | list, "
+        "'weg': s.attributes.entity_id | default([], true) | list | reject('in', alle) | list}] -%}"
         "{%- endfor -%}{{ ns.l | to_json }}"
-    )
+    ).replace("{%- for", "{%- set alle = states | map(attribute='entity_id') | list -%}{%- for", 1)
 
-    # Gemerkt mit Zeitpunkt. Werden nur ersetzt, nie verändert
-    _geraetestand: tuple[float | None, list[dict]] = (None, [])     # letzte Geräteliste, siehe _raum_frei
-    _aliase: tuple[float | None, dict] = (None, {})
-    _raeume: tuple[float | None, list[str]] = (None, [])
+    _raeume: tuple[float, list[str]] = (0.0, [])        # (vorher nicht noch einmal versuchen, letzte Raumliste)
 
-    def schalt_arten(self) -> list[str]:
-        return schalten.erlaubte_arten(self.cfg["homeassistant"]["erlaubte_domains"])
+    def live(self):
+        """Die offene Verbindung zu Home Assistant (ha_live.py), eine für das ganze Programm."""
+        with self._live_lock:
+            if self._live is None:
+                from .ha_live import HaLive
 
-    def schaltgeraete(self) -> list[dict]:
-        """Alle schaltbaren Geräte mit Raum, Etage und Gruppenmitgliedern. Immer frisch: Zustand und Namen zählen."""
-        daten = self._ha("POST", "/api/template", json={
-            "template": self._SCHALT_TEMPLATE.replace("DOMAINS", json.dumps(self.schalt_arten()))})
-        daten = json.loads(daten) if isinstance(daten, str) else daten
-        geraete = [g for g in daten if isinstance(g, dict) and g.get("entity_id")] if isinstance(daten, list) else []
-        self._aliase_eintragen(geraete)
-        self._raeume = (time.monotonic(), schalten.raumliste(geraete))
-        self._geraetestand = (time.monotonic(), geraete)
-        return geraete
+                ha = self.cfg["homeassistant"]
+                self._live = HaLive(ha["url"], ha["token"], ha.get("ssl_pruefen", True))
+            return self._live
 
     def _registrierung(self, ids: list[str]) -> dict:
-        from .ha_aliase import aliase_lesen
+        return self.live().registrierung(ids)
 
-        ha = self.cfg["homeassistant"]
-        return aliase_lesen(ha["url"], ha["token"], ids, ha.get("ssl_pruefen", True))
-
-    def _aliase_eintragen(self, geraete: list[dict]) -> None:
-        """Ergänzt die Zweitnamen aus Home Assistant (10 Minuten gemerkt). Ohne sie geht es auch."""
-        stand, aliase = self._aliase
-        if stand is None or time.monotonic() - stand > 600:
-            try:
-                aliase = self._registrierung([g["entity_id"] for g in geraete])
-            except Exception as e:  # noqa: BLE001
-                log.warning("Aliase aus Home Assistant nicht lesbar: %s", e)
-            self._aliase = (time.monotonic(), aliase)
+    def schaltgeraete(self) -> list[dict]:
+        """Alle schaltbaren Geräte mit Raum, Etage, Gruppenmitgliedern, Aliasen und Freigabe ("stufe", "darf"). Jedes Mal frisch aus
+        Home Assistant. Lässt sich die Registrierung nicht lesen, gibt es eine Ausnahme: Ohne sie ist nicht zu sehen, was frei ist."""
+        daten = self._ha("POST", "/api/template", json={
+            "template": self._SCHALT_TEMPLATE.replace("DOMAINS", json.dumps(list(schalten.DIENSTE)))})
+        daten = json.loads(daten) if isinstance(daten, str) else daten
+        geraete = [g for g in daten if isinstance(g, dict) and g.get("entity_id")] if isinstance(daten, list) else []
+        reg = self._registrierung([g["entity_id"] for g in geraete])
+        lampen: dict[str, list[str]] = {}       # Gerät → Lampen darin
         for g in geraete:
+            g.update(reg.get("eintraege", {}).get(g["entity_id"], {}))
             for feld, art, name in (("aliase", "geraete", "entity_id"), ("bereich_aliase", "bereiche", "bereich"),
                                     ("etage_aliase", "etagen", "etage")):
-                gefunden = aliase.get(art, {}).get(g.get(name) or "")
+                gefunden = reg.get(art, {}).get(g.get(name) or "")
                 if gefunden:
                     g[feld] = gefunden
+            if g["entity_id"].startswith("light.") and g.get("geraet"):
+                lampen.setdefault(g["geraet"], []).append(g["entity_id"])
+        for g in geraete:       # Szenen von Hue nennen ihre Lampen nicht, hängen aber am selben Gerät wie das Licht des Raums
+            if g["entity_id"].startswith("scene.") and not g.get("mitglieder"):
+                g["inhalt"] = lampen.get(g.get("geraet") or "", [])
+        einordnen({g["entity_id"]: g for g in geraete}, self.freigaben, {m for g in geraete for m in g.get("weg") or ()})
+        self._raeume = (0.0, schalten.raumliste(geraete))
+        return geraete
 
     def raeume(self) -> list[str]:
-        """Räume mit schaltbaren Geräten, für den Prompt (10 Minuten gemerkt). Ohne Home Assistant: leer."""
-        stand, liste = self._raeume
-        if stand is None or time.monotonic() - stand > 600:
+        """Räume mit schaltbaren Geräten, für den Prompt, jedes Mal frisch. Ohne Home Assistant: die letzte bekannte Liste."""
+        sperre, liste = self._raeume
+        if time.monotonic() >= sperre:
             try:
                 self.schaltgeraete()
             except Exception as e:  # noqa: BLE001 – ohne Raumliste geht es auch, nur etwas ungenauer
                 log.warning("Raumliste nicht abrufbar: %s", e)
-                self._raeume = (time.monotonic(), liste)
+                self._raeume = (time.monotonic() + RAEUME_SPERRE_S, liste)
         return self._raeume[1]
 
     def schalt_plan(self, aktionen, satz: str = "", auswahl=None) -> schalten.Plan:
         ha = self.cfg["homeassistant"]
         schalten.gesagt_pruefen(satz, aktionen)
-        return schalten.planen(aktionen, self.schaltgeraete(), self.schalt_arten(), satz, auswahl,
-                               rueckfrage_ab=int(ha.get("rueckfrage_ab", 8) or 0),
-                               rueckfrage_arten=ha.get("rueckfrage_arten") or [],
-                               rueckfrage_namen=ha.get("rueckfrage_namen") or [])
+        try:
+            start = time.monotonic()
+            geraete = self.schaltgeraete()
+            log.info("%d Geräte aus Home Assistant gelesen in %.0f ms", len(geraete), (time.monotonic() - start) * 1000)
+            return schalten.planen(aktionen, geraete, satz, auswahl,
+                                   rueckfrage_ab=int(ha.get("rueckfrage_ab", 8) or 0),
+                                   rueckfrage_arten=ha.get("rueckfrage_arten") or [],
+                                   rueckfrage_namen=ha.get("rueckfrage_namen") or [])
+        except NichtFreigegeben as e:       # die Datei mit den Freigaben ist beschädigt
+            raise schalten.Gesperrt(str(e)) from e
+        except schalten.Gesperrt:
+            if self.freigaben.leer():
+                raise schalten.Gesperrt(NOCH_NICHTS) from None
+            raise
 
     def smarthome_schalten(self, aktionen, satz: str = "", auswahl=None, bestaetigt: bool = False,
                            fertig: set[str] = frozenset(), umgeschaltet: set[str] = frozenset()) -> tuple[dict, schalten.Plan | None]:
@@ -1545,17 +1601,28 @@ class Werkzeuge:
         error. Steht "sagen" dabei, ist das die fertige Antwort; ohne "sagen" soll das Modell es neu versuchen.
         fertig: Lampen, deren Farben in dieser Antwort schon verteilt sind – die bleiben, wie sie sind.
         umgeschaltet: Geräte, die in dieser Antwort schon umgeschaltet wurden – noch einmal, und alles wäre wie vorher."""
+        gewaehlt: dict[str, list[str]] = {}
+
+        def waehlen(wunsch: str, kandidaten: list[dict]) -> list[str]:
+            """Merkt sich die Wahl der KI: Nach „Ja“ wird neu geplant, dann soll sie nicht noch einmal und anders wählen."""
+            if wunsch not in gewaehlt:
+                gewaehlt[wunsch] = auswahl(wunsch, kandidaten)
+            return [e for e in gewaehlt[wunsch] if any(k["entity_id"] == e for k in kandidaten)]
         try:
-            plan = self.schalt_plan(aktionen, satz, auswahl)
+            plan = self.schalt_plan(aktionen, satz, waehlen if auswahl else None)
+            plan.auftrag = (aktionen, satz, waehlen if auswahl else None)
         except schalten.SchaltFehler as e:
             log.info("Schalten abgelehnt: %s – Absicht: %s", e, json.dumps(aktionen, ensure_ascii=False))
-            return {"typ": "error", "fehler": f"{e} Es wurde nichts geschaltet.", **({"sagen": str(e)} if e.endgueltig else {"sonst_sagen": e.sagen} if e.sagen else {})}, None
+            gesperrt = {"gesperrt": True} if isinstance(e, schalten.Gesperrt) else {}
+            return {"typ": "error", "fehler": f"{e} Es wurde nichts geschaltet.", **gesperrt, **({"sagen": str(e)} if e.endgueltig else {"sonst_sagen": e.sagen} if e.sagen else {})}, None
         except Exception as e:  # noqa: BLE001 – vor allem: Home Assistant antwortet nicht
             log.warning("Geräteliste nicht abrufbar: %s", e)
             return {"typ": "error", "fehler": str(e), "sagen": "Ich erreiche Home Assistant gerade nicht."}, None
         log.info("Schalten %s: %r → %s → %s%s", plan.id, satz, json.dumps(aktionen, ensure_ascii=False),
                  "; ".join(f"{s.domain}.{s.dienst} {s.werte or ''} {', '.join(s.ids)}" for s in plan.schritte),
                  " (erst nachfragen)" if plan.frage else "")
+        if plan.abgelehnt or plan.uebersprungen:
+            log.info("Schalten %s: nicht freigegeben: %s", plan.id, " · ".join(x for x in (plan.abgelehnt, ", ".join(plan.uebersprungen)) if x))
         if fertig.intersection(plan.betroffen):
             # Ornith wollte die übrige Farbe noch unterbringen und stellte dafür schon fertige Lampen wieder um (24.12.2026)
             log.info("Schalten %s: nicht ausgeführt, die Farben sind schon verteilt", plan.id)
@@ -1570,13 +1637,44 @@ class Werkzeuge:
                     "geraete": [plan.namen[e] for e in plan.betroffen]}, plan
         return self.schalt_ausfuehren(plan), plan
 
+    def schalt_bestaetigt(self, plan: schalten.Plan) -> tuple[dict, schalten.Plan | None]:
+        """Nach „Ja“: neu planen, denn seit der Frage kann sich in Home Assistant etwas geändert haben. Weniger Geräte sind in Ordnung,
+        für andere oder mehr gilt das Ja nicht, dann wird noch einmal gefragt."""
+        if not plan.auftrag:
+            return self.schalt_ausfuehren(plan), plan
+        try:
+            neu = self.schalt_plan(*plan.auftrag)
+        except schalten.SchaltFehler as e:
+            log.info("Schalten %s: nach dem Ja nicht mehr möglich: %s", plan.id, e)
+            return {"typ": "error", "fehler": str(e), "sagen": f"{e.sagen or e} Ich habe nichts geschaltet."}, None
+        except Exception as e:  # noqa: BLE001
+            log.warning("Geräteliste nicht abrufbar: %s", e)
+            return {"typ": "error", "fehler": str(e), "sagen": "Ich erreiche Home Assistant gerade nicht."}, None
+        neu.auftrag = plan.auftrag
+        if not neu.wirkung() <= plan.wirkung():
+            log.info("Schalten %s: hat sich seit der Frage geändert, frage noch einmal (%s)", plan.id, neu.id)
+            frage = neu.frage or f"Soll ich wirklich {neu.text()}?"
+            return {"typ": "rueckfrage", "id": neu.id, "sagen": f"Inzwischen hat sich etwas geändert. {frage}",
+                    "geraete": [neu.namen[e] for e in neu.betroffen]}, neu
+        if neu.abgelehnt == plan.abgelehnt:     # stand schon in der Frage
+            neu.abgelehnt = ""
+        return self.schalt_ausfuehren(neu), neu
+
     def schalt_ausfuehren(self, plan: schalten.Plan) -> dict:
+        ergebnis = self._schalt_ausfuehren(plan)
+        if plan.abgelehnt and "sagen" in ergebnis:
+            ergebnis["nicht_freigegeben"] = plan.abgelehnt
+        if plan.uebersprungen:
+            ergebnis["uebersprungen"] = plan.uebersprungen
+        return ergebnis
+
+    def _schalt_ausfuehren(self, plan: schalten.Plan) -> dict:
         namen = [plan.namen[e] for e in plan.betroffen]
         aufrufe = [(f"/api/services/{s.domain}/{s.dienst}", {**s.werte, "entity_id": s.ids}) for s in plan.schritte]
         # Ganz oder gar nicht: „Licht im Büro und im Flur aus“ schaltet auch im freigegebenen Büro nichts
-        if self.cfg["homeassistant"].get("trockenmodus", True) and not all(self._raum_frei(p, d) for p, d in aufrufe):
+        if self.cfg["homeassistant"].get("trockenmodus", True) and not self._alles_im_freien_raum(aufrufe):
             log.info("Schalten %s: Trockenmodus, nichts gesendet", plan.id)
-            return {"typ": "trocken", "id": plan.id, "sagen": f"Trockenmodus: Ich würde jetzt {plan.text()}. {plan.hinweis}".strip(),
+            return {"typ": "trocken", "id": plan.id, "sagen": f"Trockenmodus: Ich würde jetzt {plan.text()}. {plan.dazu}".strip(),
                     "geraete": namen}
         fertig = 0
         pruefen = float(self.cfg["homeassistant"].get("nachpruefen_s", 4) or 0)
@@ -1591,6 +1689,10 @@ class Werkzeuge:
             for pfad, daten in aufrufe:
                 self._ha("POST", pfad, json=daten)
                 fertig += 1
+        except NichtFreigegeben as e:       # wurde zwischen Planen und Senden gesperrt
+            log.warning("Schalten %s: nach %d von %d Aufrufen nicht mehr freigegeben: %s", plan.id, fertig, len(plan.schritte), e)
+            return {"typ": "error", "id": plan.id, "fehler": str(e), "gesperrt": True,
+                    "sagen": f"Das hat nur zum Teil geklappt. {e}" if fertig else str(e)}
         except Exception as e:  # noqa: BLE001
             log.warning("Schalten %s: nach %d von %d Aufrufen fehlgeschlagen: %s", plan.id, fertig, len(plan.schritte), e)
             return {"typ": "error", "id": plan.id, "fehler": str(e),
@@ -1600,13 +1702,22 @@ class Werkzeuge:
             sagen = "Der Befehl ist raus, aber ich konnte nicht prüfen, ob es geklappt hat." if offen is None else \
                 nachpruefen.bericht(offen, plan.namen, len({e for s in plan.schritte for e in self._zu_pruefen(s, plan)}))
             log.warning("Schalten %s: nicht bestätigt: %s", plan.id, offen or "Zustand nicht lesbar")
-            return {"typ": "unbestaetigt", "id": plan.id, "sagen": f"{sagen} {plan.hinweis}".strip(),
+            return {"typ": "unbestaetigt", "id": plan.id, "sagen": f"{sagen} {plan.dazu}".strip(),
                     "ohne_bestaetigung": namen if offen is None else [plan.namen.get(e, e) for e in sorted(offen)]}
         log.info("Schalten %s: erledigt%s", plan.id, " und nachgeprüft" if pruefen else "")
         schon = nachpruefen.schon_so_hell([(e, s.dienst, s.werte) for s in plan.schritte for e in self._zu_pruefen(s, plan)], vorher or {})
         return {"typ": "action_done", "id": plan.id, "erfolgreich": namen, "ausgefuehrt": plan.text(),
-                **({"sagen": f"{schon or 'Erledigt.'} {plan.hinweis}".strip()} if schon or plan.hinweis else {}),
+                **({"sagen": f"{schon or 'Erledigt.'} {plan.dazu}".strip()} if schon or plan.dazu else {}),
                 **({"unveraendert": True} if schon else {})}
+
+    def _alles_im_freien_raum(self, aufrufe: list[tuple[str, dict]]) -> bool:
+        if not self.cfg["homeassistant"].get("trockenmodus_ausser"):
+            return False
+        try:
+            geraete = self._geraete_zum_pruefen()
+        except NichtFreigegeben:
+            return False
+        return all(self._raum_frei(p, d, geraete) for p, d in aufrufe)
 
     @staticmethod
     def _zu_pruefen(s: schalten.Schritt, plan: schalten.Plan) -> list[str]:
@@ -1644,17 +1755,27 @@ class Werkzeuge:
             self._warten(pause)
             gewartet, pause = gewartet + pause, min(pause * 1.5, 0.8)
 
-    def _w_smarthome_schalten(self, aktionen=None, satz: str = "") -> dict:
-        """Ohne Gehirn, also für geplante Aktionen: Nachfragen kann dann niemand mehr beantworten."""
+    def _w_smarthome_schalten(self, aktionen=None, satz: str = "", schon_gesagt: str = "") -> dict:
+        """Ohne Gehirn, also für geplante Aktionen: Nachfragen kann dann niemand mehr beantworten. schon_gesagt: Dass etwas davon nicht
+        freigegeben ist, wurde schon beim Planen gesagt."""
         if not aktionen:
             return {"typ": "error", "fehler": f"Auftrag nicht verstanden: {satz}. Es wurde nichts geschaltet."}
-        return self.smarthome_schalten(aktionen, satz, bestaetigt=True)[0]
+        ergebnis = self.smarthome_schalten(aktionen, satz, bestaetigt=True)[0]
+        if schon_gesagt and ergebnis.get("nicht_freigegeben") == schon_gesagt:
+            del ergebnis["nicht_freigegeben"]
+        return ergebnis
 
     def _w_smarthome_frage(self, satz: str) -> dict:
         ha = self.cfg["homeassistant"]
         if not self._nur_frage(satz):
             return {"typ": "error", "fehler": "smarthome_frage nimmt nur eine einzelne, einfache Frage wie „Wie warm ist es im "
                                               "Bad?“. Zum Schalten nimm smarthome_schalten mit demselben Satz."}
+        try:
+            verboten = self._verbotene()
+        except NichtFreigegeben as e:
+            return {"typ": "error", "fehler": str(e), "hinweis": "Sag das dem Nutzer."}
+        if _nennt(satz, verboten.values()):
+            return dict(KEINE_AUSKUNFT)
         try:        # erst die eigene Geräteliste: Assist kennt nur, was dort für Sprachassistenten freigegeben ist
             eigene = schalten.zustand(satz, self.schaltgeraete()) if schalten.zustandsfrage(satz) else None
         except Exception as e:  # noqa: BLE001
@@ -1673,11 +1794,16 @@ class Werkzeuge:
         daten = r.get("data") or {}
         if daten.get("success"):
             ergebnis["erfolgreich"] = [x.get("name") for x in daten["success"]]
-            fremd = [x["id"] for x in daten["success"] if x.get("type") == "entity" and "." in str(x.get("id"))
-                     and x["id"].split(".")[0] not in ha["erlaubte_domains"]]
-            if fremd and ergebnis["typ"] == "action_done":
-                log.warning("Assist hat Geräte außerhalb von erlaubte_domains geschaltet: %s – in Home Assistant unter "
-                            "Sprachassistenten die Freigabe wegnehmen", ", ".join(fremd))
+        ids = {str(x.get("id")) for x in daten.get("success") or []}
+        if ids and ergebnis["typ"] == "action_done":
+            log.warning("Assist hat auf eine Frage hin geschaltet: %s – in Home Assistant unter Sprachassistenten die Freigabe "
+                        "wegnehmen", ", ".join(sorted(ids)))
+        # Assist kennt die Freigaben nicht: Was es über Verbotenes sagt, bleibt hier. Temperaturen nennt es, ohne zu sagen, woher
+        if verboten and (ids & set(verboten) or _nennt(ergebnis["antwort_von_home_assistant"], verboten.values())
+                         or not ids and ergebnis["typ"] == "query_answer" and any(e.startswith("climate.") for e in verboten)
+                         and _WAERME.search(satz)):
+            log.info("Antwort von Assist verworfen: betrifft Verbotenes")
+            return dict(KEINE_AUSKUNFT)
         if daten.get("failed"):
             ergebnis["fehlgeschlagen"] = [x.get("name") for x in daten["failed"]]
         if daten.get("code"):
@@ -1695,20 +1821,42 @@ class Werkzeuge:
         "{%- endfor -%}{{ ns.l | to_json }}"
     )
 
+    def _verbotene(self) -> dict[str, list[str]]:
+        """{entity_id: [Name, Aliase]} von allem, was auf „Verboten“ steht, auch Arten, die sonst nirgends vorkommen."""
+        if not self.freigaben.verbietet():
+            return {}
+        daten = self._ha("POST", "/api/template", json={"template": self._NAMEN_TEMPLATE})
+        daten = json.loads(daten) if isinstance(daten, str) else daten
+        reg = self._registrierung([d["entity_id"] for d in daten])
+        return {d["entity_id"]: [d["name"], *reg.get("geraete", {}).get(d["entity_id"], ())] for d in daten
+                if self.freigaben.stufe({**d, **reg.get("eintraege", {}).get(d["entity_id"], {})}) == "verboten"}
+
+    def lesbar(self, ids: list[str]) -> list[str]:
+        """Ohne das, was auf „Verboten“ steht. Für die Kacheln der App."""
+        if not ids or not self.freigaben.verbietet():
+            return list(ids)
+        eintraege = self._registrierung(list(ids)).get("eintraege", {})
+        return [e for e in ids if self.freigaben.stufe({"entity_id": e, **eintraege.get(e, {})}) != "verboten"]
+
+    _NAMEN_TEMPLATE = ("{%- set ns = namespace(l=[]) -%}{%- for s in states -%}{%- set ns.l = ns.l + [{'entity_id': s.entity_id, "
+                       "'name': s.name}] -%}{%- endfor -%}{{ ns.l | to_json }}")
+
     def _alle_geraete(self) -> list[dict]:
-        erlaubt = self.cfg["homeassistant"]["erlaubte_domains"]
+        """Zum Nachsehen, ohne Verbotenes. Lässt sich nicht feststellen, was verboten ist, gibt es eine Ausnahme."""
+        verboten = self._verbotene()
         try:
-            vorlage = self._GERAETE_TEMPLATE.replace("DOMAINS", json.dumps(erlaubt))
+            vorlage = self._GERAETE_TEMPLATE.replace("DOMAINS", json.dumps(LESE_ARTEN))
             daten = self._ha("POST", "/api/template", json={"template": vorlage})
-            return json.loads(daten) if isinstance(daten, str) else daten
+            daten = json.loads(daten) if isinstance(daten, str) else daten
         except Exception as e:  # noqa: BLE001  – Fallback ohne Räume
             log.warning("Template-API nicht nutzbar (%s), nutze /api/states", e)
-            return [
+            daten = [
                 {"entity_id": s["entity_id"], "name": s.get("attributes", {}).get("friendly_name", s["entity_id"]),
                  "zustand": s["state"], "bereich": "",
                  "einheit": s.get("attributes", {}).get("unit_of_measurement", "")}
-                for s in self._ha("GET", "/api/states") if s["entity_id"].split(".")[0] in erlaubt
+                for s in self._ha("GET", "/api/states") if s["entity_id"].split(".")[0] in LESE_ARTEN
             ]
+        return [g for g in daten if g["entity_id"] not in verboten]
 
     def _w_smarthome_geraete(self, domain: str = "", bereich: str = "", suche: str = "") -> list | str:
         treffer = []
@@ -1733,7 +1881,7 @@ class Werkzeuge:
         zeilen = [f"API: {self._ha('GET', '/api/').get('message')}"]
         geraete = self._alle_geraete()
         bereiche = sorted({g.get("bereich", "") for g in geraete} - {""})
-        zeilen.append(f"{len(geraete)} Geräte in den erlaubten Domains, Bereiche: {', '.join(bereiche) or 'keine'}")
+        zeilen.append(f"{len(geraete)} Geräte und Sensoren, Bereiche: {', '.join(bereiche) or 'keine'}")
         test = self._w_smarthome_frage("Wie spät ist es?")
         zeilen.append(f"Assist antwortet: {test.get('antwort_von_home_assistant') or test}")
         return "\n".join(zeilen)
@@ -1768,6 +1916,31 @@ def _zeitraum(wert) -> str | None:
         if w.startswith(anfang):
             return name
     return None
+
+
+KEINE_AUSKUNFT = {"typ": "error", "fehler": KEIN_ZUGRIFF, "hinweis": "Sag dem Nutzer, dass du darauf keinen Zugriff hast. Such nicht "
+                  "anders danach und rate nicht. Hängt etwas davon ab, tu es nicht."}
+_WAERME = re.compile(r"\b(warm|kalt|grad|temperatur\w*|heiz\w*)\b", re.IGNORECASE)
+
+
+def _nennt(text: str, namen) -> bool:
+    """Kommt einer der Namen als ganzes Wort im Text vor? namen: je Gerät eine Liste."""
+    text = str(text or "").casefold()
+    return any(re.search(rf"(?<!\w){re.escape(n.strip().casefold())}(?!\w)", text) for liste in namen for n in liste if n and n.strip())
+
+
+def _dienst(pfad: str) -> tuple[str, str]:
+    """„/api/services/light/turn_on“ → („light“, „turn_on“), alles andere → („“, „“)."""
+    m = re.fullmatch(r"/api/services/([a-z_]+)/([a-z_]+)", pfad)
+    return (m[1], m[2]) if m else ("", "")
+
+
+def _json_dict(text: str) -> dict:
+    try:
+        d = json.loads(text)
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
 
 
 def _fehlgeschlagen(ergebnis: str) -> bool:
@@ -1908,6 +2081,8 @@ def werkzeug_uebersicht(cfg: dict) -> dict:
     finally:
         w.http.close()
         w.ha_http.close()
+        if w._live is not None:
+            w._live.schliessen()
 
     from .gehirn_texte import BILD_WERKZEUG, VIDEO_WERKZEUG
 

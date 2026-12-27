@@ -22,7 +22,7 @@ muss nichts mehr Rücksicht nehmen.
 ## Befehle
 
 ```bash
-python -m pytest -q                       # alle Tests, ohne Hardware (rund 1630, etwa 9 min)
+python -m pytest -q                       # alle Tests, ohne Hardware (rund 1800, etwa 9 min)
 python -m pytest -q tests/test_lokal.py   # einzelne Datei
 python -m assistent --text                # Gehirn + Werkzeuge im Terminal (braucht config.yaml/.env)
 python -m assistent.pruefstand            # feste Testfragen ans echte Modell (schaltet wirklich, wenn trockenmodus aus ist!)

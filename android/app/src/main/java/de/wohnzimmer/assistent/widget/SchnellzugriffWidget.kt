@@ -63,6 +63,7 @@ import de.wohnzimmer.assistent.daten.Speicher
 import de.wohnzimmer.assistent.daten.WidgetZuletzt
 import de.wohnzimmer.assistent.timer.TimerWecker
 import de.wohnzimmer.assistent.ui.befehlSymbol
+import de.wohnzimmer.assistent.ui.hinweisZeigen
 import kotlinx.coroutines.flow.first
 
 /**
@@ -225,6 +226,7 @@ class KachelArbeit(context: Context, params: WorkerParameters) : CoroutineWorker
                 handyTimer = if (laut) null else TimerWecker.fuerPi(applicationContext),
                 timer = { TimerWecker.anwenden(applicationContext, it) },
             )
+            hinweisZeigen(applicationContext, e)
             WidgetZuletzt(titel, e.text, e.fehler, uhr)
         } catch (e: ApiFehler) {
             WidgetZuletzt(titel, if (e is ApiFehler.NichtErreichbar) "Keine Verbindung zum Pi." else e.message ?: "Fehler", true, uhr)

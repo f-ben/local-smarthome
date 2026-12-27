@@ -57,8 +57,8 @@ Antwort: `{"token": "…", "name": "<Name des Assistenten>"}`. Den `token` gibt 
 | `GET /api/app/einkauf` | – | `{artikel: [...], erledigt: [...]}` |
 | `POST /api/app/einkauf` | `{hinzufuegen: [...], entfernen: [...], loeschen: [...]}` | `{hinzugefuegt, stand_schon_drauf, entfernt, geloescht, nicht_gefunden, artikel, erledigt}` |
 | `POST /api/app/fragen` | `{text, laut, kachel, handy_timer, anhaenge}` | Server-Sent Events, siehe [Fragen](#fragen). `kachel: true`: kommt von einer Schnellbefehl-Kachel, die KI stellt keine Rückfragen. `handy_timer` (optional): Timer auf dem Handy, siehe [Timer auf dem Handy](#timer-auf-dem-handy). `anhaenge` (optional): Dateien zur Frage, siehe [Anhänge](#anhänge) |
-| `POST /api/app/schalten` | `{entity}` (`light.…`/`switch.…`) | `{entity, zustand, helligkeit}` – umschalten: an → aus, aus → an ohne Helligkeit |
-| `GET /api/app/geraete` | – | `{geraete: [{entity, name, bereich}]}` – Lichter und Schalter aus Home Assistant (erlaubte Domains) |
+| `POST /api/app/schalten` | `{entity}` (`light.…`/`switch.…`) | `{entity, zustand, helligkeit}` – umschalten: an → aus, aus → an ohne Helligkeit; nicht freigegeben: `400 {fehler, nicht_freigegeben: true}` |
+| `GET /api/app/geraete` | – | `{geraete: [{entity, name, bereich}]}` – Lichter und Schalter aus Home Assistant (nur freigegebene) |
 | `POST /api/app/sprechen` | `{text, strom}` (höchstens 600 Zeichen) | Ton mit der eingestellten Stimme – für die Sprachausgabe „Remote“. `strom: true`: `audio/pcm` (16 bit, mono, Abtastrate im Kopf `X-Sample-Rate`) in Stücken (`chunked`), sobald die Stimme sie liefert; bricht der Ton ab, fehlt das Endstück. Ohne `strom` (App bis 22.12.2026): der ganze Satz als `audio/wav` |
 | `POST /api/app/hoeren` | rohe WAV-Datei (16 kHz, mono, 16 bit, max. 2 MB) | `{text}`, erkannt mit dem eingestellten `stt.anbieter` |
 | `POST /api/app/vergessen` | `{}` | `{ok: true}` – der Verlauf der App ist gelöscht, der im Wohnzimmer bleibt |
@@ -91,6 +91,8 @@ data: {"antwort": "Morgen wird es sonnig.", "gedaechtnis": {"runden": 3, "rest_s
 `gedaechtnis` sagt, was der Assistent der App-Unterhaltung noch weiß: `runden` Frage-Antwort-Paare (höchstens
 `max_runden`), noch `rest_s` Sekunden (`verlauf_minuten` ab der letzten Antwort). Die App zeichnet daraus den dünnen
 Balken links neben den Nachrichten, auf die man sich beziehen kann. Ältere Versionen ohne die Angabe: kein Balken.
+
+War etwas davon nicht freigegeben (Webinterface → Freigaben), steht in `fertig` zusätzlich `"nicht_freigegeben": true`.
 
 Geht etwas schief, kommt statt `fertig` das Ereignis `fehler` mit `{"fehler": "…"}`.
 
@@ -249,6 +251,8 @@ Anmeldung gesperrt.
 | `/api/schnellzugriff` | `{befehle, eigen, standard, symbole}` – Kacheln der App; `eigen`: steht `app.befehle` in `config.yaml` | `{befehle: [{titel, satz, entity, symbol}]}` speichern (geprüft, sofort wirksam) oder `{standard: true}` |
 | `/api/musik` | Freigabe, Benutzer, `helfer`/`mpv` (eingerichtet?), `einhaengen` (Status), `musik` (Zustand und Sammlung) | `{aktion: verbinden, freigabe, benutzer, passwort, smb_optionen}` · `{aktion: trennen}` · `{aktion: einlesen}` · sonst wie `POST /api/app/musik` |
 | `/api/radio` | Radiostationen `{sender: [{id, name, url}], stand}` | `{sender: [...], stand}` ersetzt die ganze Liste; mit `stand` nur, wenn sie seit dem Laden niemand geändert hat (sonst `400`) |
+| `/api/freigaben` | Freigaben `{einstellungen: {integration, geraet, entitaet}, stand}`, je Ebene `{Kennung: {stufe: erlaubt\|lesen\|verboten, name}}` | `{einstellungen, stand}` ersetzt alles, gilt sofort; mit altem `stand` `400 {fehler, veraltet: true}` |
+| `/api/freigaben/live` | Server-Sent Events, solange die Seite offen ist: `einstellungen`, `liste` (Integrationen mit Geräten und Entitäten), `zustand` (`{entity_id: Zustand}`), `verbindung` (`{verbunden}`), `ping` | – |
 | `/api/schnellzugriff/geraete` | Lichter und Schalter aus Home Assistant `{geraete: [{entity, name, bereich}]}` | |
 | `/api/modelle/probe?stimme=` | WAV | |
 | `/api/modelle/hochladen?name=` | | rohe `.onnx`-Datei |
@@ -265,6 +269,7 @@ Webinterface reicht die App- und Verwaltungsanfragen dorthin weiter.
 | Endpunkt | Inhalt |
 |---|---|
 | `GET /zustand` | Zustand, Pegel, Wake-Word-Score, letzte Frage und Antwort |
+| `GET /freigaben/live` | Geräteliste und Änderungen aus Home Assistant für `/api/freigaben/live` |
 | `GET /appstatus` | wie `/zustand` plus Lautstärke, Ausgabe, Timer, Stromverbrauch (`strom.zaehler_sensor`) und Gerätezustände (`?geraete=…`). Der Stromwert wird höchstens einmal pro Minute aus Home Assistant gelesen; beim ersten Abruf wird bis 2 s gewartet, danach nie |
 | `POST /sagen` | `{text}` – Assistent spricht |
 | `POST /fragen` | `{text, laut, kachel}` – wie [Fragen](#fragen) |

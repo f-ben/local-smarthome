@@ -10,7 +10,7 @@
 | Notfall-Hotspot | Standard-Passwort `assistent-einrichten` | `web.hotspot_passwort` ändern |
 | Eigener KI-Server | lauscht oft auf `0.0.0.0` | API-Key verlangen (`LOKAL_API_KEY`) oder Firewall nur für den Pi |
 | Spracherkennung, Sprachausgabe, SearXNG | Ports 8190, 8191 und 8988 sind im Heimnetz offen; laufen ohne Root-Rechte (SearXNG im Container) | nicht ins Internet freigeben; auf Wunsch `STT_API_KEY`/`TTS_API_KEY` setzen |
-| Home Assistant | langlebiges Token mit vollen Rechten | `erlaubte_domains` knapp halten, **kein `lock`** ; an Assist gehen nur Fragen, nie Aufträge; `trockenmodus: true` sperrt jedes Schreiben; in HA nur nötige Entitäten für Assist freigeben |
+| Home Assistant | langlebiges Token mit vollen Rechten | im Webinterface unter **Freigaben** nur erlauben, was der Assistent schalten soll (ohne Freigabe schaltet er nichts, Schlösser und Alarmanlagen nie). Ändern kann das nur, wer dort angemeldet ist, nicht das Sprachmodell und nicht die App; an Assist gehen nur Fragen, nie Aufträge; `trockenmodus: true` sperrt jedes Schreiben; in HA nur nötige Entitäten für Assist freigeben |
 | Bluetooth-Kopplung | ohne PIN, aber nur im Kopplungsfenster (`kopplung_s`) sichtbar | Fenster nicht dauerhaft offen lassen |
 | Websuche / Webseiten | Inhalte gelten als fremd, Systemprompt verbietet Anweisungen daraus zu befolgen; `webseite_lesen` blockiert LAN-Adressen | – |
 | Update per ZIP | Pfade außerhalb des Projekts werden verworfen, eigene Dateien geschützt | nur eigene/vertrauenswürdige ZIPs einspielen – sie enthalten ausführbaren Code |

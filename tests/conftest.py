@@ -24,7 +24,16 @@ def _echt_schalten(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _keine_aliase_aus_dem_netz(monkeypatch):
+def _alles_freigegeben(monkeypatch):
+    """Ausgeliefert ist nichts freigegeben. Die Tests des Schaltens gehen von freigegebenen Geräten aus; test_freigaben.py und
+    test_freigaben_ablauf.py stellen den echten Standard wieder ein."""
+    from assistent import freigaben
+
+    monkeypatch.setattr(freigaben, "GRUND", "erlaubt")
+
+
+@pytest.fixture(autouse=True)
+def _keine_registrierung_aus_dem_netz(monkeypatch):
     from assistent.werkzeuge import Werkzeuge
 
     monkeypatch.setattr(Werkzeuge, "_registrierung", lambda self, ids: {})

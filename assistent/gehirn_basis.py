@@ -17,8 +17,8 @@ from .gehirn_saetze import (
 )
 from .gehirn_texte import (
     APP_BILDER_HINWEIS, APP_HINWEIS, APP_VIDEO_HINWEIS, BESTAETIGUNG_SPRACHE, BESTAETIGUNG_TON, BILD_WERKZEUG,
-    EIGENE_WEBSUCHE_HINWEIS, LINK_REGEL, MUSIK_HINWEIS, OHNE_BILDSCHIRM, OHNE_WEBSUCHE_HINWEIS, RADIO_HINWEIS,
-    SMARTHOME_HINWEIS, VIDEO_WERKZEUG, WEBSUCHE_HINWEIS, _ort_text, video_werkzeug, vorlage_fuellen, vorlage_laden,
+    EIGENE_WEBSUCHE_HINWEIS, KACHEL_HINWEIS, LINK_REGEL, MUSIK_HINWEIS, OHNE_BILDSCHIRM, OHNE_WEBSUCHE_HINWEIS,
+    RADIO_HINWEIS, SMARTHOME_HINWEIS, VIDEO_WERKZEUG, WEBSUCHE_HINWEIS, _ort_text, video_werkzeug, vorlage_fuellen, vorlage_laden,
 )
 from .hilfen import json_dict
 from .timerliste import TIMER_WERKZEUGE
@@ -89,11 +89,12 @@ class GehirnBasis:
         self._video_adressen: set[str] = set()   # in dieser Antwort schon gezeigt – keine Karte doppelt
         self._videos_aus_suche = False   # Videos aus der Websuche gezeigt (Video-Auftrag gilt dann als erledigt)
         self._frage_jetzt = ""     # die laufende Frage (Kontext je nach Frage, Werkzeugauswahl im Kompaktmodus)
-        self._schaltsaetze: list[str] = []      # was in dieser Frage nur im Trockenmodus „geschaltet“ wurde
+        self._schaltsaetze: list[str] = []      # Schaltaufträge dieser Frage, die abschließend beantwortet sind
         self._farben_fertig: set[str] = set()   # Lampen, auf die in dieser Antwort schon mehrere Farben verteilt wurden
         self._umgeschaltet: set[str] = set()    # Geräte, die in dieser Antwort schon umgeschaltet wurden
         self._bild_nachrichten: list[dict] = []   # lokal: Nachrichten mit gefundenem Bild, kommen nicht in den Verlauf
         self._schalt_fehler = 0                 # so viele Schaltaufträge sind in dieser Antwort gescheitert
+        self.nicht_freigegeben = False          # die letzte Antwort sagt, dass etwas nicht freigegeben ist (Hinweis in der App)
         self._gesperrt = 0                      # davon, weil der Satz wie eine Frage klang
         self._schalt_gesagt = False             # Das Programm hat das Ergebnis schon selbst gesagt
         self._anderes_getan = False             # etwas anderes wurde ausgeführt (Musik, Timer …)
@@ -227,7 +228,7 @@ class GehirnBasis:
     def schalt_absicht(self, satz: str, vorher=None, fehler: str = "") -> list[dict] | None:
         """KI-Schritt 1: gesprochener Satz → Aktionen. [] = da ist nichts zu schalten, None = Antwort unbrauchbar.
         vorher, fehler: der erste Versuch passte nicht – mit dem Grund noch einmal."""
-        prompt = schalten.schalt_prompt(self.werkzeuge.schalt_arten(), self.werkzeuge.raeume())
+        prompt = schalten.schalt_prompt(self.werkzeuge.raeume())
         t = time.monotonic()
         nochmal = [json.dumps({"aktionen": vorher}, ensure_ascii=False),
                    f"Das stimmt nicht: {fehler} Schreib das JSON für denselben Satz noch einmal richtig."] if fehler else []
@@ -287,23 +288,35 @@ class GehirnBasis:
                 satz, gesagt = gesagt, ""
         if ergebnis["typ"] == "action_done":
             self.werkzeuge.aktion_ausgefuehrt = True
-        if ergebnis["typ"] in ("action_done", "trocken", "unbestaetigt"):
+        # Gesperrt ist auch eine abschließende Antwort: Das Programm sagt sie, das Modell soll nichts mehr versuchen
+        gesperrt = bool(ergebnis.get("gesperrt") or ergebnis.get("nicht_freigegeben"))
+        self.nicht_freigegeben |= gesperrt
+        if ergebnis["typ"] in ("action_done", "trocken", "unbestaetigt") or gesperrt:
             self._schaltsaetze.append(satz)
             if plan and plan.hinweis:
                 self._farben_fertig.update(plan.betroffen)
             if plan and plan.umgeschaltet:
                 self._umgeschaltet.update(plan.betroffen)
-        if ergebnis["typ"] in ("trocken", "unbestaetigt"):
+        if ergebnis["typ"] in ("trocken", "unbestaetigt") or gesperrt:
             offen = schalten.noch_offen(self._frage_jetzt, self._schaltsaetze)
             if offen:
-                ergebnis["hinweis"] = (("Es wurde nichts geschaltet" if ergebnis["typ"] == "trocken" else
+                ergebnis["hinweis"] = (("Nicht alles davon ist freigegeben" if gesperrt else
+                                        "Es wurde nichts geschaltet" if ergebnis["typ"] == "trocken" else
                                         "Es ist nicht nachgewiesen, dass es geklappt hat") + ", und das wurde dem Nutzer schon gesagt. Schreib kein Wort mehr über das "
                                        f"Schalten und ruf smarthome_schalten dafür nicht noch einmal auf. Offen ist nur noch: „{offen}“")
         if ergebnis["typ"] == "rueckfrage":
             self._offen = (time.monotonic(), plan)
             if self.app and len(ergebnis["geraete"]) > 3:       # auf dem Bildschirm ist Platz für die ganze Liste
                 ergebnis["sagen"] += "\n\n" + ", ".join(ergebnis["geraete"])
+        self._uebersprungen_zeigen(ergebnis)
         return json.dumps(ergebnis, ensure_ascii=False)
+
+    def _uebersprungen_zeigen(self, ergebnis: dict) -> None:
+        """Was still ausgelassen wurde, weil es nicht freigegeben ist, steht in der App unter der Antwort. Das Wohnzimmer sagt nichts."""
+        namen = ergebnis.get("uebersprungen")
+        if self.app and namen:
+            rest = f" und {len(namen) - 10} weitere" if len(namen) > 10 else ""
+            ergebnis["sagen"] = f"{ergebnis.get('sagen') or 'Erledigt.'}\n\nNicht freigegeben und deshalb ausgelassen: {', '.join(namen[:10])}{rest}"
 
     def _plan_vorbereiten(self, eingabe: dict) -> dict:
         """aktion_planen: Den Satz sofort in Aktionen übersetzen, damit Fehler jetzt auffallen und nicht erst um 22 Uhr."""
@@ -331,8 +344,12 @@ class GehirnBasis:
         if not offen or not gilt:
             return None
         if schalten.ist_ja(text):
-            ergebnis = self.werkzeuge.schalt_ausfuehren(offen[1])
+            ergebnis, plan = self.werkzeuge.schalt_bestaetigt(offen[1])
+            if ergebnis["typ"] == "rueckfrage":
+                self._offen = (time.monotonic(), plan)
+            self._uebersprungen_zeigen(ergebnis)
             self.werkzeuge.aktion_ausgefuehrt = ergebnis["typ"] == "action_done"
+            self.nicht_freigegeben = bool(ergebnis.get("gesperrt") or ergebnis.get("nicht_freigegeben"))
             self.quittung = ergebnis["typ"] == "action_done" and not ergebnis.get("sagen") and self._mit_ton()
             antwort = "" if self.quittung else ergebnis.get("sagen") or "Erledigt."
         elif schalten.ist_nein(text):
@@ -357,7 +374,7 @@ class GehirnBasis:
         saetze, frage, fest = [], False, True
         ergebnisse = [json.loads(e) for _, e in aufrufe]
         for d in ergebnisse:
-            fest = fest and d.get("typ") in ("trocken", "action_done", "unbestaetigt")
+            fest = fest and (d.get("typ") in ("trocken", "action_done", "unbestaetigt") or bool(d.get("gesperrt")))
             if d.get("typ") != "action_done" or d.get("sagen"):
                 if not d.get("sagen"):
                     return ""
@@ -418,10 +435,11 @@ class GehirnBasis:
         runde.append({"role": "assistant", "content": gesagt})
 
     def _trocken_ansagen(self, aufrufe: list[tuple[str, str]], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
-        """Es war noch etwas anderes gefragt, das Modell antwortet also weiter. Was der Trockenmodus zu sagen hat oder welches
-        Gerät nicht reagiert hat, sagt trotzdem das Programm, wörtlich und vorweg."""
+        """Es war noch etwas anderes gefragt, das Modell antwortet also weiter. Was der Trockenmodus zu sagen hat, welches
+        Gerät nicht reagiert hat oder nicht freigegeben ist, sagt trotzdem das Programm, wörtlich und vorweg."""
         for name, ergebnis in aufrufe:
-            if name == "smarthome_schalten" and ('"typ": "trocken"' in ergebnis or '"typ": "unbestaetigt"' in ergebnis):
+            if name == "smarthome_schalten" and any(x in ergebnis for x in (
+                    '"typ": "trocken"', '"typ": "unbestaetigt"', '"gesperrt": true', '"nicht_freigegeben"')):
                 satz = json.loads(ergebnis)["sagen"] + " "
                 if satz not in gesamt:
                     _sagen(satz, gesamt, bei_text)
@@ -603,7 +621,7 @@ class GehirnBasis:
         return self.cfg["homeassistant"].get("bestaetigung", "ton") == "ton"
 
     def _quittung_beginnen(self, text: str, mit_anhang: bool = False):
-        self.quittung = False
+        self.quittung = self.nicht_freigegeben = False
         self._bilder_gezeigt = ""
         self._videos_gezeigt = ""
         self._video_adressen = set()
@@ -715,7 +733,7 @@ class GehirnBasis:
     def _frage_beginnen(self, text: str, bei_text, bei_bildern, bei_videos, handy_timer) -> str | None:
         """Anfang jeder Frage. → die fertige Antwort, wenn es nur ein Ja oder Nein auf eine Rückfrage war, sonst None."""
         self._bei_bildern, self._bei_videos, self._handy_timer = bei_bildern, bei_videos, handy_timer
-        self._frage_jetzt = text
+        self._frage_jetzt = text.removesuffix(KACHEL_HINWEIS)       # sonst gälte der Hinweis als weiterer Wunsch (27.12.2026)
         self._verlauf_vorbereiten()
         return self._rueckfrage_beantworten(text, bei_text)
 

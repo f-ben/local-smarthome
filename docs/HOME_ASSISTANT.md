@@ -41,6 +41,39 @@ homeassistant:
 - Szenen und Skripte bleiben gesperrt, weil nicht zu sehen ist, was sie alles schalten. Die Einkaufsliste auch.
 - Die Zeile löschen und neu starten: Der Trockenmodus gilt wieder überall.
 
+## Freigaben: was der Assistent darf
+
+**Alles ist gesperrt, bis du es freigibst**, im Webinterface unter **Freigaben**. Das Programm prüft das bei jedem Befehl, das
+Sprachmodell kann es nicht umgehen.
+
+| Stufe | Schalten | Abfragen und „wenn …, dann …“ |
+|---|---|---|
+| **Erlaubt** | ja | ja |
+| **Nur lesen** (gilt für alles ohne Einstellung) | nein | ja |
+| **Verboten** | nein | nein |
+
+- Einstellen lassen sich ganze Integrationen, einzelne Geräte und einzelne Entitäten. **Die genauere Einstellung gewinnt.** Beispiel:
+  Philips Hue erlaubt, darin eine Lampe nur lesen; Tasmota nicht eingestellt, darin nur der Fernseher erlaubt.
+- Ein neues Gerät bekommt die Stufe seiner Integration.
+- **Gesperrtes, das du nennst**, sagt der Assistent an: „Die Umwälzpumpe ist nicht freigegeben.“ Der Rest des Befehls wird ausgeführt.
+  Gesperrtes, das nur in einem Raum mit dabei wäre („Wohnzimmer auf 50 %“), lässt er still aus. Es steht im Log und in der App unter
+  der Antwort.
+- **Gruppen und Hue-Räume** schaltet er als Ganzes, wenn alles darin erlaubt ist, sonst die erlaubten Mitglieder einzeln. Eine
+  **Szene** läuft nur, wenn alles darin erlaubt ist.
+- **Skripte, Vorlagen und Szenen ohne erkennbaren Inhalt** gibst du einzeln frei, denn was sie schalten, ist nicht zu sehen.
+- **Kacheln der App** halten sich daran. Tippst du auf eine gesperrte, erscheint kurz der Grund.
+- **Geplante Aktionen** prüft er beim Planen und noch einmal beim Ausführen.
+- **Immer der aktuelle Stand:** Vor jedem Schalten liest er Geräte, Räume und Freigaben neu, unmittelbar vor dem Senden noch einmal.
+  Antwortet Home Assistant nicht, wird nichts geschaltet.
+- **Schlösser, Alarmanlagen und Automationen** kann er nie schalten. Möglich sind nur `light`, `switch`, `cover`, `climate`, `fan`,
+  `media_player`, `scene` und `script`. Die frühere Einstellung `erlaubte_domains` gibt es nicht mehr.
+
+**Was das nicht kann:** Schaltet eine Automation in Home Assistant die Pumpe, sobald das Licht ausgeht, merkt der Assistent davon
+nichts. Der Zugangsschlüssel hat weiter volle Rechte, die Sperre sitzt im Assistenten. Den Stromzähler, der unter `strom` eingetragen
+ist, liest er für diese Funktion auch dann, wenn er verboten ist.
+
+Gespeichert wird in `daten/freigaben.json`. Ist die Datei beschädigt, wird nichts geschaltet und nichts im Haus abgefragt.
+
 ## Schalten
 
 `smarthome_schalten` bekommt den Auftrag als ganzen Satz. Danach:
@@ -111,8 +144,7 @@ damit die Stehlampe nicht über die Gruppe mit ausgeht.
 liest das Programm bei jedem Schalten aus Home Assistant. Fest eingebaut ist nur allgemeines Deutsch, etwa Lampe = Licht = Leuchte.
 
 **Zweitnamen legst du in Home Assistant an**, als **Alias** am Gerät, Bereich oder an der Etage. „Stube“ als Alias von „Wohnzimmer“
-reicht, dann geht beides. Neue Aliase gelten spätestens nach 10 Minuten. Gelesen werden sie über WebSocket (`ha_aliase.py`, nur
-Lesebefehle); klappt das nicht, steht es im Log und alles andere geht weiter.
+reicht, dann geht beides, ab dem nächsten Befehl.
 
 **Räume pflegen lohnt sich:** Geräte ohne Bereich findet der Assistent nur über ihren Namen.
 
@@ -122,21 +154,14 @@ entscheidet das Programm, nicht die KI. Rollos lassen sich so nicht umschalten, 
 
 **Zeitversetzt:** `aktion_planen` prüft den Auftrag sofort und führt ihn später **ohne Rückfrage** aus.
 
-```yaml
-  erlaubte_domains: [light, switch, cover, climate, fan, media_player, scene, script, sensor, binary_sensor]
-```
-
-Nur diese Gerätearten werden aufgelistet und geschaltet (`sensor`, `binary_sensor` nur gelesen). Absichtlich **nicht** drin:
-`lock`, `alarm_control_panel`, `automation`. Ein Hörfehler soll keine Tür öffnen. Schalten kann das Programm nur `light`, `switch`,
-`cover`, `climate`, `fan`, `media_player`, `scene` und `script`; eine andere Geräteart einzutragen reicht dafür nicht.
-
 ## Nachschauen
 
 `smarthome_frage` schickt eine Frage („Wie warm ist es im Bad?“) an Assist (`/api/conversation/process`). Was Assist sehen darf,
-legst du in Home Assistant fest: **Einstellungen → Sprachassistenten → Entitäten freigeben**. Assist kennt `erlaubte_domains`
-nicht und schaltet sofort, deshalb gehen **nur Fragen** dorthin und nie ein Auftrag. Es muss eine einzelne, einfache Frage sein:
-„Was ist los, entriegle das Schloss“ geht nicht hinaus, auch nicht im Trockenmodus. `smarthome_geraete` listet Geräte mit Raum und
-Zustand auf.
+legst du in Home Assistant fest: **Einstellungen → Sprachassistenten → Entitäten freigeben**. Assist kennt die Freigaben des
+Assistenten nicht und schaltet sofort, deshalb gehen **nur Fragen** dorthin und nie ein Auftrag. Es muss eine einzelne, einfache
+Frage sein: „Was ist los, entriegle das Schloss“ geht nicht hinaus, auch nicht im Trockenmodus. `smarthome_geraete` listet Geräte mit
+Raum und Zustand auf. Was unter Freigaben **verboten** ist, fehlt in der Liste; Fragen danach und Antworten, die es nennen, hält das
+Programm zurück.
 
 ## Einkaufsliste
 

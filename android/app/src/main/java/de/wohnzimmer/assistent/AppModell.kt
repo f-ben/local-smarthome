@@ -49,6 +49,7 @@ import de.wohnzimmer.assistent.sprache.SatzStrom
 import de.wohnzimmer.assistent.sprache.Sprachausgabe
 import de.wohnzimmer.assistent.sprache.Spracheingabe
 import de.wohnzimmer.assistent.sprache.Vorleser
+import de.wohnzimmer.assistent.ui.hinweisZeigen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -767,6 +768,7 @@ class AppModell(app: Application) : AndroidViewModel(app) {
             } catch (f: ApiFehler) {
                 KachelAusfuehrung.Ergebnis(fehlerBehandeln(f), fehler = true)
             }
+            hinweisZeigen(getApplication(), e)
             _befehle.update { s ->
                 // Gerät geschaltet: den neuen Zustand gleich auf den Kacheln zeigen, nicht erst mit dem nächsten Status
                 val status = if (e.geraet == null) s.status

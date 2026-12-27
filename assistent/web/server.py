@@ -24,6 +24,7 @@ from ..anhaenge import MAX_ANHAENGE, MAX_KOERPER_BYTES as MAX_ANHANG_KOERPER
 from ..config import BASIS, STANDARD, laden, yaml_laden
 from ..hilfen import json_dict
 from ..protokoll import unterschiede
+from ..freigaben import Freigaben
 from ..radio import Senderliste
 from ..videos import EINBETT_HOSTS
 from . import aktualisieren, qr, schnellzugriff
@@ -44,6 +45,14 @@ ENV_BEKANNT = ["ANTHROPIC_API_KEY", "LOKAL_API_KEY", "GROQ_API_KEY", "OPENAI_API
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 MAX_AUDIO = 2_000_000          # Spracheingabe „Remote“ der App (WAV), wie in steuerung.MAX_AUDIO_BYTES
 GEHEIM = {"passwort", "wert", "token", "code"}   # landen nie im Log
+
+
+def freigaben_text(d: dict) -> str:
+    """„3 erlaubt, 1 verboten“."""
+    e = d.get("einstellungen")
+    stufen = [x.get("stufe") for ebene in e.values() if isinstance(ebene, dict) for x in ebene.values() if isinstance(x, dict)] \
+        if isinstance(e, dict) else []
+    return ", ".join(f"{stufen.count(s)} {s}" for s in ("erlaubt", "lesen", "verboten"))
 
 
 def aktion_beschreiben(pfad: str, d: dict) -> str:
@@ -72,6 +81,7 @@ def aktion_beschreiben(pfad: str, d: dict) -> str:
         "/api/schnellzugriff": ("Schnellzugriff: Standard-Kacheln" if d.get("standard") else
                                 f"Schnellzugriff speichern: {len(d.get('befehle') or [])} Kacheln"),
         "/api/radio": f"Radiostationen speichern: {len(d['sender']) if isinstance(d.get('sender'), list) else 0} Sender",
+        "/api/freigaben": "Freigaben speichern: " + freigaben_text(d),
         "/api/regler": "Regler speichern: " + ", ".join(f"{k}={v}" for k, v in (d.get("werte") or {}).items()),
     }
     if pfad == "/api/ausgabe":
@@ -197,6 +207,7 @@ class App:
                                           env=lambda: env_lesen(self.basis / ".env"))
         self.geraete = Geraete(self.basis / "daten" / "app_geraete.json")
         self.radio = Senderliste(self.basis / "daten" / "radio.json")
+        self.freigaben = Freigaben(self.basis / "daten" / "freigaben.json")
         self.sitzungen: dict[str, float] = {}
         self.fehlversuche: list[float] = []
         self._lock = threading.Lock()
@@ -695,6 +706,10 @@ def handler_fuer(app: App):
                 return self._json(200, app.musik_einstellungen())
             if p == "/api/radio":
                 return self._json(200, app.radio.uebersicht())
+            if p == "/api/freigaben":
+                return self._json(200, app.freigaben.uebersicht())
+            if p == "/api/freigaben/live":
+                return self._durchreichen("/freigaben/live", None, 60)
             if p == "/api/modelle/fortschritt":
                 return self._json(200, app.modelle.fortschritt())
             if p == "/api/modelle/probe":
@@ -824,8 +839,12 @@ def handler_fuer(app: App):
                 daten["handy_timer"] = handy_timer[:20]
             if anhaenge:                     # Dateien der App; der Assistent liest und prüft sie (anhaenge.py)
                 daten["anhaenge"] = anhaenge[:MAX_ANHAENGE]
+            self._durchreichen("/fragen", daten, FRAGE_TIMEOUT_S)
+
+        def _durchreichen(self, pfad: str, daten: dict | None, timeout: float):
+            """Laufende Antwort des Assistenten (Server-Sent Events) unverändert weitergeben."""
             try:
-                antwort = urllib.request.urlopen(app.steuerung_request("/fragen", daten), timeout=FRAGE_TIMEOUT_S)
+                antwort = urllib.request.urlopen(app.steuerung_request(pfad, daten), timeout=timeout)
             except HTTPError as e:
                 try:
                     return self._json(e.code, json.loads(e.read()))
@@ -841,10 +860,9 @@ def handler_fuer(app: App):
                         if zeile == b"\n":
                             self.wfile.flush()
                 except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                    log.debug("App hat die Verbindung getrennt")
+                    log.debug("App oder Webseite hat die Verbindung getrennt")
                 except TimeoutError:
-                    log.warning("Assistent hat %d s lang nichts geschickt – Antwort an die App abgebrochen",
-                                FRAGE_TIMEOUT_S)
+                    log.warning("Assistent hat %d s lang nichts geschickt – %s abgebrochen", timeout, pfad)
 
         def _app_sprechen_strom(self, text: str):
             """Ton des Assistenten sofort Stück für Stück durchreichen (PCM, „chunked“)."""
@@ -1014,6 +1032,11 @@ def handler_fuer(app: App):
                 e = app.radio.speichern(d.get("sender"), str(d.get("stand") or ""))
                 if "fehler" not in e:
                     e["hinweis"] = "Radiostationen gespeichert."
+                return self._ergebnis(e)
+            if p == "/api/freigaben":
+                e = app.freigaben.speichern(d.get("einstellungen"), str(d.get("stand") or ""))
+                if "fehler" not in e:
+                    e["hinweis"] = "Freigaben gespeichert. Sie gelten ab sofort."
                 return self._ergebnis(e)
             if p == "/api/musik":
                 aktion = str(d.get("aktion", ""))

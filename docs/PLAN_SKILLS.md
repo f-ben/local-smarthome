@@ -169,7 +169,7 @@ App dieselbe Klasse benutzt.
 | **Langsamer.** Ein Skill braucht mindestens eine Modellrunde für den Aufruf und eine für die Antwort, mit weiteren Bausteinen mehr | Live-Werte sparen Runden; Licht, Musik und Timer bleiben direkte Bausteine ohne Umweg |
 | **Ungenauer**, vor allem bei kleinen Modellen und mehreren Schritten | Alten Code erst entfernen, wenn der Skill im Vergleich gleich gut ist |
 | **Zu viele Werkzeuge.** Heute sind es bis zu 27 am Lautsprecher (rund 12.400 Zeichen), jeder Skill kommt dazu | Skills abschaltbar, Länge begrenzen, Zähler auf der Webseite |
-| **Ein Text löst etwas Ungewolltes aus** | „Darf benutzen“ und `erlaubte_domains` prüft das Programm, nicht das Modell. „Vorher nachfragen“ ebenso: Vor dem Ja wird nichts Schaltendes ausgeführt |
+| **Ein Text löst etwas Ungewolltes aus** | „Darf benutzen“ und die Freigaben ([HOME_ASSISTANT.md](HOME_ASSISTANT.md)) prüft das Programm, nicht das Modell. „Vorher nachfragen“ ebenso: Vor dem Ja wird nichts Schaltendes ausgeführt |
 | **Rückfragen am Lautsprecher.** Mit `nachfrage_modus: aus` ist nach der Frage das Mikro aus, die Antwort braucht wieder das Wake Word | Fragt ein Skill nach, für diese eine Antwort weiter zuhören |
 | **Bestätigungston.** Nach einem Skill würde heute gesprochen statt nur gepiept | Skills, die nur schalten, in die Ton-Regel aufnehmen |
 | **Fremder Zugriff** | Bearbeiten nur mit Webinterface-Passwort, nicht über die Handy-App |

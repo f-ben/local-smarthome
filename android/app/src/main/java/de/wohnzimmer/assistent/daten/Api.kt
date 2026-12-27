@@ -41,7 +41,7 @@ sealed class ApiFehler(nachricht: String) : Exception(nachricht) {
     class NichtGekoppelt : ApiFehler("Dieses Handy ist nicht (mehr) gekoppelt.")
 
     /** Antwort mit Fehlermeldung vom Pi, z. B. falscher Kopplungscode oder Assistent aus. */
-    class Server(val status: Int, nachricht: String) : ApiFehler(nachricht)
+    class Server(val status: Int, nachricht: String, val nichtFreigegeben: Boolean = false) : ApiFehler(nachricht)
 }
 
 /**
@@ -456,7 +456,14 @@ class Api(
 
     private fun fehler(status: Int, text: String, pfad: String): ApiFehler =
         if (status == 401 && pfad != "/api/app/koppeln") ApiFehler.NichtGekoppelt()
-        else ApiFehler.Server(status, fehlertext(text) ?: "Fehler $status")
+        else ApiFehler.Server(status, fehlertext(text) ?: "Fehler $status", nichtFreigegeben(text))
+
+    /** Der Pi schaltet das Gerät nicht, weil es im Webinterface unter „Freigaben“ nicht erlaubt ist. */
+    private fun nichtFreigegeben(text: String): Boolean = try {
+        json.parseToJsonElement(text).jsonObject["nicht_freigegeben"]?.jsonPrimitive?.content == "true"
+    } catch (e: Exception) {
+        false
+    }
 
     private fun fehlertext(text: String): String? = try {
         json.parseToJsonElement(text).jsonObject["fehler"]?.jsonPrimitive?.content

@@ -510,9 +510,9 @@ def test_kachel_bekommt_hinweis_keine_rueckfragen(tmp_path):
 class HaLicht(FakeWerkzeuge):
     """Ein Licht in Home Assistant, das auf turn_on/turn_off reagiert."""
 
-    def __init__(self, zustand="on", helligkeit=153, domains=("light", "switch")):
+    def __init__(self, zustand="on", helligkeit=153):
         super().__init__(None)
-        self.cfg = _mischen(STANDARD, {"homeassistant": {"erlaubte_domains": list(domains)}})
+        self.cfg = _mischen(STANDARD, {})
         self.ha_aktiv = True
         self.zustand, self.helligkeit, self.aufrufe = zustand, helligkeit, []
 
@@ -524,10 +524,14 @@ class HaLicht(FakeWerkzeuge):
         attrs = {"brightness": self.helligkeit} if self.zustand == "on" else {}
         return {"state": self.zustand, "attributes": attrs}
 
-    def _alle_geraete(self):
-        return [{"entity_id": "light.wohnzimmer", "name": "Wohnzimmer", "bereich": "Wohnzimmer"},
-                {"entity_id": "switch.kaffee", "name": "Kaffeemaschine", "bereich": "Küche"},
-                {"entity_id": "sensor.temperatur", "name": "Temperatur", "bereich": ""}]
+    def lesbar(self, ids):
+        return ids
+
+    def schaltgeraete(self):
+        return [{"entity_id": "light.wohnzimmer", "name": "Wohnzimmer", "bereich": "Wohnzimmer", "darf": True},
+                {"entity_id": "switch.kaffee", "name": "Kaffeemaschine", "bereich": "Küche", "darf": True},
+                {"entity_id": "switch.pumpe", "name": "Pumpe", "bereich": "Keller", "darf": False},
+                {"entity_id": "cover.rollo", "name": "Rollo", "bereich": "", "darf": True}]
 
 
 def test_licht_an_wird_aus_aus_wird_an_ohne_helligkeit():
@@ -545,8 +549,6 @@ def test_umschalten_nur_lichter_und_schalter():
     for falsch in ("lock.haustuer", "light.", "light.a/../../x", "cover.rollladen"):
         with pytest.raises(ValueError):
             steuerung.umschalten(HaLicht(), falsch)
-    with pytest.raises(ValueError):
-        steuerung.umschalten(HaLicht(domains=("light",)), "switch.kaffee")   # Domain nicht freigegeben
 
 
 def test_schalten_und_geraete_ueber_http(tmp_path, server):
@@ -558,7 +560,7 @@ def test_schalten_und_geraete_ueber_http(tmp_path, server):
     assert _post(basis + "/schalten", {"entity": "lock.haustuer"})[0] == 400
     with urllib.request.urlopen(basis + "/geraete") as r:
         g = json.loads(r.read())["geraete"]
-    assert [x["entity"] for x in g] == ["switch.kaffee", "light.wohnzimmer"]       # nach Raum sortiert, kein Sensor
+    assert [x["entity"] for x in g] == ["switch.kaffee", "light.wohnzimmer"]       # nach Raum sortiert, nur Freigegebenes
     with urllib.request.urlopen(basis + "/appstatus?geraete=light.wohnzimmer,lock.haustuer") as r:
         z = json.loads(r.read())
     assert z["geraete"] == {"light.wohnzimmer": {"zustand": "on", "helligkeit": 60}}
