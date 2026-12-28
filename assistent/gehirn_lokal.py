@@ -7,6 +7,7 @@ import os
 import re
 import threading
 import time
+from itertools import combinations
 from typing import Callable
 
 import httpx
@@ -62,6 +63,11 @@ def kompakt_fuer(c: dict) -> bool:
     return groesse is not None and groesse <= float(c.get("kompakt_bis_b", 8))
 
 
+def _nur_gedacht(inhalt: str) -> bool:
+    """Leere Antwort, auch wenn Denktext dasteht (mit oder ohne Ende, falls die Tokens ausgingen)."""
+    return not re.sub(r"<think>.*?(?:</think>|\Z)", "", inhalt, flags=re.DOTALL).strip()
+
+
 class GehirnLokal(GehirnBasis):
     """Lokales Sprachmodell über eine OpenAI-kompatible Schnittstelle (Basalt, llama.cpp, Ollama, vLLM …)."""
 
@@ -100,7 +106,8 @@ class GehirnLokal(GehirnBasis):
         self._weggelassen = 0            # so viele Aufrufe der letzten Antwort wurden nicht ausgeführt
         self._verworfen = False          # letzte Antwort enthielt einen Aufruf, der nicht zum Schema passte
         self._denken_aus = False         # nach einer leeren Antwort: Denkphase dauerhaft aus (siehe fragen)
-        self._denk_felder = True         # False, wenn der Server die Felder für die Denkphase ablehnt
+        self._denk_abgelehnt: set[str] = set()   # Felder für die Denkphase, die der Server ablehnt (_mit_denkfeldern)
+        self._json_mehr_platz = False    # _ki_json: Das Modell denkt trotzdem, die Antwort braucht mehr Tokens
         self._jetzt_denken = False       # denken: websuche – diese Anfrage mit Denkphase (siehe fragen)
 
     def _tools(self) -> list[dict]:
@@ -117,6 +124,57 @@ class GehirnLokal(GehirnBasis):
         kwargs = dict(anfrage.get("chat_template_kwargs") or {})
         kwargs.update(felder)
         anfrage["chat_template_kwargs"] = kwargs
+
+    def _mit_denkfeldern(self, anfrage: dict, felder: dict, senden: Callable[[dict], object], ersetzen: bool = False,
+                         wiederholen: bool = True):
+        """Die eine Stelle, die Felder für die Denkphase (OHNE_DENKEN, MIT_DENKEN) in eine Anfrage setzt. → Ergebnis von senden,
+        das Ablehnungen als httpx.HTTPStatusError melden muss. anfrage selbst bleibt unverändert.
+
+        Lehnt der Server ab, geht dieselbe Anfrage ohne das störende Feld noch einmal raus: OVH kennt chat_template_kwargs nicht,
+        reasoning_effort aber schon (28.12.2026). Was geholfen hat, gilt bis zum Neustart für alle Anfragen. Half nichts, lag es
+        nicht an den Feldern, dann wird auch nichts gemerkt.
+        ersetzen: Angaben aus lokal.extra überstimmen. wiederholen: False, wenn die Ablehnung einen anderen Grund haben kann."""
+        def bauen(ohne) -> tuple[dict, list[str]]:
+            voll, dazu = dict(anfrage), []
+            for k, v in felder.items():
+                if k in ohne:
+                    continue
+                if isinstance(v, dict):
+                    alt = voll.get(k) or {}
+                    neu = {kk: vv for kk, vv in v.items() if ersetzen or kk not in alt}
+                    if neu:
+                        voll[k] = {**alt, **neu}
+                        dazu.append(k)
+                elif k not in voll:
+                    voll[k] = v
+                    dazu.append(k)
+            return voll, dazu
+
+        def am_inhalt(e: httpx.HTTPStatusError) -> bool:      # nicht: Schlüssel, Adresse, Modellname, zu viele Anfragen
+            return 400 <= e.response.status_code < 500 and e.response.status_code not in (401, 403, 404, 429)
+
+        bekannt = set(self._denk_abgelehnt)
+        voll, dazu = bauen(bekannt)
+        try:
+            return senden(voll)
+        except httpx.HTTPStatusError as e:
+            if not dazu or not wiederholen or not am_inhalt(e):
+                raise
+            grund = fehler = e
+        genannt = {k for k in dazu if any(n in str(grund) for n in (k, *(felder[k] if isinstance(felder[k], dict) else ())))}
+        wege = [set(w) for n in range(1, len(dazu) + 1) for w in combinations(dazu, n)]
+        for weg in sorted(wege, key=lambda w: w != genannt):       # nennt der Server das Feld, das zuerst weglassen
+            try:
+                ergebnis = senden(bauen(bekannt | weg)[0])
+            except httpx.HTTPStatusError as e:
+                if not am_inhalt(e):
+                    raise
+                fehler = e
+                continue
+            log.warning("Server lehnt %s ab (%s) – ab jetzt ohne", ", ".join(sorted(weg)), grund)
+            self._denk_abgelehnt |= weg
+            return ergebnis
+        raise fehler
 
     def denken_websuche(self) -> bool:
         """lokal.denken: websuche – sonst aus, aber bei Websuche-Fragen und sobald gesucht wurde mit Denkphase. Test am
@@ -199,23 +257,41 @@ class GehirnLokal(GehirnBasis):
         wahl = self._werkzeug_waehlen(text, [d for d in super()._definitionen() if d["name"] in auftrag])
         return wahl if isinstance(wahl, tuple) else None
 
+    def _senden(self, anfrage: dict) -> httpx.Response:
+        """Anfrage ohne Datenstrom. Bei einer Ablehnung steht der Grund des Servers in der Ausnahme und damit im Log."""
+        r = self.http.post(self.url, json=anfrage)
+        if r.status_code >= 400:
+            raise httpx.HTTPStatusError(f"{r.status_code}: {r.text[:300]}", request=r.request, response=r)
+        return r
+
     def _inhalt_holen(self, anfrage: dict) -> str:
         """Kurze Anfrage ohne Datenstrom → Text der Antwort. Jeder Fehler kommt als Ausnahme zum Aufrufer."""
-        r = self.http.post(self.url, json=anfrage)
-        r.raise_for_status()
-        return r.json()["choices"][0]["message"].get("content") or ""
+        return self._senden(anfrage).json()["choices"][0]["message"].get("content") or ""
 
     def _ki_json(self, system: str, *verlauf: str) -> dict | None:
-        anfrage = {"model": self.c["modell"], "stream": False, self.TOKEN_FELD: 700,
-                   "messages": [{"role": "system", "content": system}, *_abwechselnd(verlauf)],
-                   **(self.c.get("extra") or {})}
-        if self._denk_felder:       # immer ohne Denkphase: Mit ihr dauerte dieser Schritt 1,5 statt 0,4 s (23.12.2026)
-            self._vorlage_setzen(anfrage, **self.OHNE_DENKEN.get("chat_template_kwargs", {}))
-            anfrage.update({k: v for k, v in self.OHNE_DENKEN.items() if k != "chat_template_kwargs" and k not in anfrage})
+        def fragen(mehr_platz: bool) -> str:
+            anfrage = {"model": self.c["modell"], "stream": False, self.TOKEN_FELD: 700 * (4 if mehr_platz else 1),
+                       "messages": [{"role": "system", "content": system + ("\n/no_think" if mehr_platz and self.OHNE_DENKEN else "")},
+                                    *_abwechselnd(verlauf)],
+                       **(self.c.get("extra") or {})}
+            # immer ohne Denkphase: Mit ihr dauerte dieser Schritt 1,5 statt 0,4 s (23.12.2026)
+            return self._mit_denkfeldern(anfrage, self.OHNE_DENKEN, self._inhalt_holen, ersetzen=True)
+
+        self._ki_fehler = ""
         try:
-            return _json_objekt(self._inhalt_holen(anfrage))
+            inhalt = fragen(self._json_mehr_platz)
+            if _nur_gedacht(inhalt) and not self._json_mehr_platz:
+                # Der Server lässt die Denkphase nicht abschalten, und sie hat alle Tokens verbraucht
+                log.warning("Leere Antwort auf die JSON-Anfrage – frage einmal mit mehr Platz nach")
+                inhalt = fragen(True)
+                self._json_mehr_platz = not _nur_gedacht(inhalt)      # hat geholfen: ab jetzt gleich so
+            if _nur_gedacht(inhalt):
+                log.warning("JSON-Anfrage: %s hat nichts geantwortet", self.beschreibung)
+                self._ki_fehler = "stumm"
+                return None
+            return _json_objekt(inhalt)
         except Exception as e:  # noqa: BLE001
-            log.warning("JSON-Anfrage nicht möglich: %s", e)
+            self._ki_fehler_merken(e)
             return None
 
     def _direkt_schalten(self, text: str) -> list[dict] | None:
@@ -255,10 +331,8 @@ class GehirnLokal(GehirnBasis):
                                  "content": "Du schreibst nur JSON." + ("\n/no_think" if self.denken_aus() else "")},
                                 {"role": "user", "content": werkzeugwahl_frage(text, kandidaten)}],
                    **(self.c.get("extra") or {})}
-        if self.denken_aus() and self._denk_felder:
-            self._vorlage_setzen(anfrage, **self.OHNE_DENKEN.get("chat_template_kwargs", {}))
         try:
-            inhalt = self._inhalt_holen(anfrage)
+            inhalt = self._mit_denkfeldern(anfrage, self.OHNE_DENKEN if self.denken_aus() else {}, self._inhalt_holen, ersetzen=True)
         except Exception as e:  # noqa: BLE001
             log.warning("Werkzeugwahl nicht möglich: %s", e)
             return None
@@ -378,20 +452,10 @@ class GehirnLokal(GehirnBasis):
                          "aus" if self.denken_aus() else "wie vom Server vorgegeben")
         return self._modus
 
-    def _kurz_anfragen(self, anfrage: dict):
+    def _kurz_anfragen(self, anfrage: dict) -> httpx.Response:
         """Anfrage mit nur 1 Token Antwort (Werkzeugprüfung, Aufwärmen), immer ohne Denkphase: Sonst meldet Basalt
-        jedes Mal „max tokens reached while thinking, no answer“ (21.12.2026). Lehnt der Server die Felder dafür ab,
-        geht dieselbe Anfrage noch einmal ohne sie raus."""
-        ohne = dict(anfrage)
-        for k, v in self.OHNE_DENKEN.items() if self._denk_felder else ():
-            if isinstance(v, dict):
-                self._vorlage_setzen(ohne, **{kk: vv for kk, vv in v.items() if kk not in (ohne.get(k) or {})})
-            else:
-                ohne.setdefault(k, v)
-        r = self.http.post(self.url, json=ohne)
-        if ohne != anfrage and 400 <= r.status_code < 500 and r.status_code not in (401, 403, 404, 429):
-            r = self.http.post(self.url, json=anfrage)
-        return r
+        jedes Mal „max tokens reached while thinking, no answer“ (21.12.2026)."""
+        return self._mit_denkfeldern(anfrage, self.OHNE_DENKEN, self._senden)
 
     def _werkzeuge_pruefen(self) -> str:
         """Dieselbe kurze Anfrage mit und ohne Werkzeugliste: Rechnet der Server gleich viele Eingabe-Tokens,
@@ -403,9 +467,7 @@ class GehirnLokal(GehirnBasis):
                 self._vorlage_setzen(anfrage, **{feld: self._vorlage_werkzeuge()})
             elif mit:
                 anfrage["tools"] = self._tools()
-            r = self._kurz_anfragen(anfrage)
-            r.raise_for_status()
-            return (r.json().get("usage") or {}).get("prompt_tokens")
+            return (self._kurz_anfragen(anfrage).json().get("usage") or {}).get("prompt_tokens")
         try:
             ohne, mit = tokens(False), tokens(True)
         except Exception as e:  # noqa: BLE001
@@ -451,9 +513,7 @@ class GehirnLokal(GehirnBasis):
                 anfrage = {"model": anfrage.pop("model"), "tools": self._tools(), **anfrage}
             elif self._modus == "vorlage":
                 self._vorlage_setzen(anfrage, **{self._vorlage_feld: self._vorlage_werkzeuge()})
-            r = self._kurz_anfragen(anfrage)
-            if r.status_code >= 400:
-                raise RuntimeError(f"{r.status_code}: {r.text[:200]}")
+            self._kurz_anfragen(anfrage)
             log.info("Gehirn %s aufgewärmt in %.1fs", self.beschreibung, time.monotonic() - t)
         except Exception as e:  # noqa: BLE001  (nur ein Vorteil, kein Fehler)
             log.warning("Gehirn ließ sich nicht aufwärmen (%s) – die erste Frage dauert dann etwas länger", e)
@@ -852,31 +912,10 @@ class GehirnLokal(GehirnBasis):
             anfrage["tools"] = self._tools()
         elif modus == "vorlage":
             self._vorlage_setzen(anfrage, **{self._vorlage_feld: self._vorlage_werkzeuge()})
-        vorher = dict(anfrage.get("chat_template_kwargs") or {}) if "chat_template_kwargs" in anfrage else None
-        zusatz = []
         felder = self.OHNE_DENKEN if ohne_denken else self.MIT_DENKEN if mit_denken else {}
-        if felder and self._denk_felder:
-            for k, v in felder.items():
-                if isinstance(v, dict) and isinstance(anfrage.get(k), dict):
-                    neu = {kk: vv for kk, vv in v.items() if kk not in anfrage[k]}
-                    if neu:
-                        self._vorlage_setzen(anfrage, **neu)
-                        zusatz.append(k)
-                elif k not in anfrage:
-                    anfrage[k] = v
-                    zusatz.append(k)
-        try:
-            return self._strom(anfrage, bei_text, gesamt, abbruch, halten)
-        except httpx.HTTPStatusError as e:
-            if not zusatz or e.response.status_code >= 500 or (self._bild_nachrichten and not self._blind):
-                raise
-            log.warning("Server lehnt %s ab (%s) – ab jetzt ohne", ", ".join(zusatz), e)
-            self._denk_felder = False
-            for k in zusatz:
-                anfrage.pop(k)
-            if vorher is not None:
-                anfrage["chat_template_kwargs"] = vorher
-            return self._strom(anfrage, bei_text, gesamt, abbruch, halten)
+        # Mit einem gefundenen Bild kann die Ablehnung auch am Bild liegen, darum kümmert sich _ein_aufruf
+        return self._mit_denkfeldern(anfrage, felder, lambda a: self._strom(a, bei_text, gesamt, abbruch, halten),
+                                     wiederholen=not self._bild_nachrichten or self._blind)
 
     def _strom(self, anfrage, bei_text, gesamt, abbruch, halten):
         self._verworfen = False

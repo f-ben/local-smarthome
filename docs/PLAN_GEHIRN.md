@@ -203,7 +203,7 @@ Zufall hinaus. Basalt nehme ich nur zum Ausprobieren.
 |---|---|
 | `GehirnBasis._schalten` (59 Zeilen) | Genau dort greifen die Sperrlisten ein. Erst danach lohnt sich ein Blick. |
 | `AufrufFilter._weiter` (73 Zeilen) | Liest Zeichen für Zeichen mit und hängt an vielen Eigenheiten kleiner Modelle. Gut getestet, Zerlegen macht es nicht klarer. |
-| Vier Stellen, die „ohne Denken“ setzen (`_ki_json`, `_werkzeug_waehlen`, `_kurz_anfragen`, `_anfragen`) | Sehen gleich aus, schicken aber Verschiedenes: `_werkzeug_waehlen` lässt `reasoning_effort` weg, `_ki_json` überschreibt Angaben aus `lokal.extra`. Zusammenlegen würde die Anfragen ändern. |
+| Vier Stellen, die „ohne Denken“ setzen (`_ki_json`, `_werkzeug_waehlen`, `_kurz_anfragen`, `_anfragen`) | Überholt: seit dem 28.12.2026 zusammengelegt in `_mit_denkfeldern`, weil nur eine der vier mit einer Ablehnung richtig umging. Dabei geändert: `_werkzeug_waehlen` schickt jetzt auch `reasoning_effort`. `_ki_json` und `_werkzeug_waehlen` überstimmen `enable_thinking` aus `lokal.extra` weiterhin. |
 | Bilder und Videos in `GehirnBasis` (rund 150 Zeilen) | Teilen sich fünf Merker mit dem Rest. Herauslösen verteilt den Zusammenhang nur auf zwei Dateien. |
 | Texte an das Modell, `AUFTRAEGE`, alle Suchmuster | Durch Messungen entstanden. |
 

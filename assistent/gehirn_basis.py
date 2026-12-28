@@ -98,6 +98,12 @@ def _abwechselnd(verlauf) -> list[dict]:
     return [{"role": "assistant" if i % 2 else "user", "content": t} for i, t in enumerate(verlauf)]
 
 
+# Warum aus einer kurzen Anfrage (_ki_json) nichts wurde. Vorher hieß es dann „In „Licht im Büro aus“ steht nichts, was sich
+# schalten lässt“, und das Modell behauptete danach, das Licht sei aus (28.12.2026)
+KI_FEHLER = {"abgelehnt": "Mein KI-Server hat die Anfrage abgelehnt", "kaputt": "Mein KI-Server meldet gerade einen Fehler",
+             "stumm": "Mein KI-Server hat nicht geantwortet"}
+
+
 class GehirnBasis:
     """Gemeinsames: System-Prompt, Gesprächsverlauf."""
 
@@ -127,6 +133,7 @@ class GehirnBasis:
         self._bild_nachrichten: list[dict] = []   # lokal: Nachrichten mit gefundenem Bild, kommen nicht in den Verlauf
         self._schalt_fehler = 0                 # so viele Schaltaufträge sind in dieser Antwort gescheitert
         self.nicht_freigegeben = False          # die letzte Antwort sagt, dass etwas nicht freigegeben ist (Hinweis in der App)
+        self._ki_fehler = ""                    # Schlüssel aus KI_FEHLER, wenn die letzte kurze Anfrage scheiterte
         self._gesperrt = 0                      # davon, weil der Satz wie eine Frage klang
         self._schalt_gesagt = False             # Das Programm hat das Ergebnis schon selbst gesagt
         self._anderes_getan = False             # etwas anderes wurde ausgeführt (Musik, Timer …)
@@ -272,6 +279,8 @@ class GehirnBasis:
         self._anderes_getan = self._anderes_getan or name in HANDELN
         if name == "aktion_planen":
             eingabe = self._plan_vorbereiten(eingabe or {})
+            if isinstance(eingabe, str):
+                return eingabe
         ausgabe = self.werkzeuge.ausfuehren(name, eingabe)
         if name in ("websuche", "webseite_lesen"):
             self._adressen.merken_ergebnis(ausgabe, getattr(self.werkzeuge, "seiten_links", lambda ausgabe: ())(ausgabe))
@@ -294,6 +303,21 @@ class GehirnBasis:
         """Kurze Anfrage ohne Werkzeuge und ohne Denkphase, die nur JSON zurückgibt. None: nicht lesbar.
         verlauf: abwechselnd Nutzer, Modell, Nutzer …"""
         raise NotImplementedError
+
+    def _ki_fehler_merken(self, e: Exception) -> None:
+        status = getattr(getattr(e, "response", None), "status_code", 0)      # httpx und anthropic
+        if status:
+            self._ki_fehler = "kaputt" if status >= 500 else "abgelehnt"
+        elif not isinstance(e, (ValueError, LookupError, TypeError)):       # die kommen vom Lesen: Antwort da, aber unbrauchbar
+            self._ki_fehler = "stumm"
+        log.warning("JSON-Anfrage nicht möglich: %s", e)
+
+    def _ki_ausgefallen(self) -> dict:
+        """Ergebnis für smarthome_schalten, wenn der KI-Server die Schaltabsicht gar nicht geliefert hat: Den Satz sagt das Programm,
+        und das Modell soll es nicht noch fünfmal versuchen."""
+        satz = f"{KI_FEHLER[self._ki_fehler]}, deshalb habe ich nichts geschaltet."
+        return {"typ": "error", "fehler": satz, "sagen": satz, "ki_fehler": True, "hinweis": (
+            "Das wurde dem Nutzer schon gesagt. Schreib kein Wort mehr über das Schalten und ruf smarthome_schalten dafür nicht noch einmal auf.")}
 
     def schalt_absicht(self, satz: str, vorher=None, fehler: str = "") -> list[dict] | None:
         """KI-Schritt 1: gesprochener Satz → Aktionen. [] = da ist nichts zu schalten, None = Antwort unbrauchbar.
@@ -330,6 +354,11 @@ class GehirnBasis:
             if not satz:
                 return json.dumps({"typ": "error", "fehler": "Der Auftrag fehlt (satz)."}, ensure_ascii=False)
             aktionen = self.schalt_absicht(satz)
+            if aktionen is None and self._ki_fehler:
+                return json.dumps(self._ki_ausgefallen(), ensure_ascii=False)
+            if aktionen is None:
+                return json.dumps({"typ": "error", "fehler": f"Aus „{satz}“ ließ sich kein Schaltbefehl machen, die Antwort der KI war "
+                                                             "unbrauchbar. Es wurde nichts geschaltet."}, ensure_ascii=False)
             if not aktionen:
                 return json.dumps({"typ": "error", "fehler": f"In „{satz}“ steht nichts, was sich schalten lässt. Es wurde nichts "
                                                              "geschaltet."}, ensure_ascii=False)
@@ -349,6 +378,9 @@ class GehirnBasis:
                                        "Sie werden auf die Lampen verteilt.")
             # Stammen die Angaben aus einem Bild oder Suchergebnis, stehen sie nur in satz und nicht im Gesagten (24.12.2026)
             neu = self.schalt_absicht(satz if self._nachgesehen else gesagt or satz, aktionen, ergebnis["fehler"]) if versuch == 1 else None
+            if neu is None and versuch == 1 and self._ki_fehler:
+                ergebnis = self._ki_ausgefallen()
+                break
             if not neu:
                 ergebnis["sagen"] = ergebnis.pop("sonst_sagen", "") or ("Das habe ich nicht sicher verstanden, deshalb habe ich "
                                                                         "nichts geschaltet.")
@@ -388,8 +420,9 @@ class GehirnBasis:
             rest = f" und {len(namen) - 10} weitere" if len(namen) > 10 else ""
             ergebnis["sagen"] = f"{ergebnis.get('sagen') or 'Erledigt.'}\n\nNicht freigegeben und deshalb ausgelassen: {', '.join(namen[:10])}{rest}"
 
-    def _plan_vorbereiten(self, eingabe: dict) -> dict:
-        """aktion_planen: Den Satz sofort in Aktionen übersetzen, damit Fehler jetzt auffallen und nicht erst um 22 Uhr."""
+    def _plan_vorbereiten(self, eingabe: dict) -> dict | str:
+        """aktion_planen: Den Satz sofort in Aktionen übersetzen, damit Fehler jetzt auffallen und nicht erst um 22 Uhr.
+        Text statt Eingabe: Der KI-Server hat nicht mitgemacht, es wird nichts geplant."""
         aktionen = eingabe.get("aktionen")
         if not isinstance(aktionen, list):
             return eingabe
@@ -397,7 +430,10 @@ class GehirnBasis:
         for a in aktionen:
             e = a.get("eingabe") if isinstance(a, dict) else None
             if isinstance(e, dict) and a.get("werkzeug") == "smarthome_schalten" and e.get("satz") and not e.get("aktionen"):
-                a = {**a, "eingabe": {"satz": e["satz"], "aktionen": self.schalt_absicht(str(e["satz"])) or []}}
+                absicht = self.schalt_absicht(str(e["satz"]))
+                if absicht is None and self._ki_fehler:
+                    return f"Nicht geplant: {KI_FEHLER[self._ki_fehler]}."
+                a = {**a, "eingabe": {"satz": e["satz"], "aktionen": absicht or []}}
             neu.append(a)
         return {**eingabe, "aktionen": neu}
 
@@ -543,8 +579,9 @@ class GehirnBasis:
         Gerät nicht reagiert hat oder nicht freigegeben ist, sagt trotzdem das Programm, wörtlich und vorweg."""
         for name, ergebnis in aufrufe:
             if name == "smarthome_schalten" and any(x in ergebnis for x in (
-                    '"typ": "trocken"', '"typ": "unbestaetigt"', '"gesperrt": true', '"nicht_freigegeben"')):
+                    '"typ": "trocken"', '"typ": "unbestaetigt"', '"gesperrt": true', '"nicht_freigegeben"', '"ki_fehler": true')):
                 satz = json.loads(ergebnis)["sagen"] + " "
+                self._schalt_gesagt = self._schalt_gesagt or '"ki_fehler": true' in ergebnis
                 if satz not in gesamt:
                     _sagen(satz, gesamt, bei_text)
 

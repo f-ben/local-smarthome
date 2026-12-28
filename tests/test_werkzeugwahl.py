@@ -566,9 +566,13 @@ def test_probeanfragen_ohne_denkphase(cfg, lehnt_ab):
     g.http = httpx.Client(transport=httpx.MockTransport(antwort))
     g.aufwaermen()
     assert g._modus == "nativ"
-    mit = [a for a in anfragen if a.get("reasoning_effort") == "none"]
-    assert len(mit) == 3 and all(a["chat_template_kwargs"] == {"enable_thinking": False} for a in mit)
-    assert len(anfragen) == (6 if lehnt_ab else 3)       # abgelehnt: dieselbe Anfrage noch einmal ohne die Felder
+    if not lehnt_ab:
+        assert len(anfragen) == 3 and all(a["reasoning_effort"] == "none" for a in anfragen)
+        assert all(a["chat_template_kwargs"] == {"enable_thinking": False} for a in anfragen)
+        return
+    # Ohne Hinweis, welches Feld stört: einzeln weglassen. Danach gemerkt, das andere Feld bleibt
+    felder = [("chat_template_kwargs" in a, "reasoning_effort" in a) for a in anfragen]
+    assert felder == [(True, True), (False, True), (True, False), (True, False), (True, False)]
 
 
 @pytest.mark.parametrize("wert", ["unbekannt", "nicht angegeben", "", "null", "aktueller Standort"])

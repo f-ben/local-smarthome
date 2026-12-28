@@ -118,6 +118,15 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   Modell kein Werkzeug aufruft. Den Filter braucht höchstens ein sehr schwaches Modell wie SmolLM3.
 - **Kurze Probeanfragen** beim Start (Werkzeugprüfung, Aufwärmen; 1 Token Antwort) schalten die Denkphase immer ab,
   sonst meldet Basalt „max tokens reached while thinking, no answer“.
+- **Server, die die Felder für die Denkphase nicht kennen** (`_mit_denkfeldern`, die eine Stelle für alle Anfragen): Lehnt der
+  Server ab, geht dieselbe Anfrage ohne das störende Feld noch einmal raus. Nennt er es, fällt genau dieses weg, sonst wird
+  einzeln probiert. Gemerkt bis zum Neustart, meist schon beim Aufwärmen. OVH lehnt `chat_template_kwargs` ab, nimmt aber
+  `reasoning_effort: none` (Qwen3.5-9B, 28.12.2026: 0 Denk-Tokens, richtiger Schaltbefehl in 1,0 s). Vorher scheiterte dort
+  jede Schaltabsicht. Ignoriert ein Server die Felder stillschweigend, denkt das Modell trotzdem: Bleibt die Schaltabsicht
+  deshalb leer, fragt der Assistent einmal mit vierfachem Token-Budget nach und bleibt dabei, wenn es geholfen hat.
+- **KI-Server fällt beim Schalten aus** (`KI_FEHLER`): Lehnt er ab, meldet er einen Fehler oder schweigt er, sagt das Programm
+  das selbst („Mein KI-Server hat die Anfrage abgelehnt, deshalb habe ich nichts geschaltet.“). Das Modell behauptete sonst,
+  das Licht sei aus.
 - **Denkmodelle**: Kommt eine leere Antwort (alle Tokens fürs Denken verbraucht), fragt es einmal ohne Denkphase
   nach (`chat_template_kwargs: {enable_thinking: false}`, `/no_think`, vierfaches Token-Budget). Hilft das, bleibt
   es für dieses Modell dabei.

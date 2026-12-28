@@ -24,6 +24,7 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 | `test_ablauf.py` | Hauptschleife mit nachgebautem Mikro/STT/Gehirn: Wake Word, Halbduplex, Vorlauf, Nachfrage, Unterbrechen |
 | `test_lokal.py` | lokales Gehirn (Streaming, Tool-Calls, Denkfilter), Vorab-Suche, `faktenfrage`, Websuche-Fallback, Uhrzeiten/Daten |
 | `test_kleine_modelle.py` | andere/kleine Modelle: Werkzeuge als Text, Prüfung des Servers, Denkmodelle, Aufträge mit Erinnerung und Notweg, Kompaktmodus (große Modelle unverändert) |
+| `test_denkfelder.py` | Server kennt die Felder für die Denkphase nicht (OVH), leere Antwort beim Schalten, ehrliche Meldung, wenn die KI ausfällt |
 | `test_lautsprecher.py` | Wiederverbinden, Wachhalten (nachgebautes sounddevice) |
 | `test_waehrung.py` | Währungsfragen, Kursabfrage, kurzer erster Satz |
 | `test_strom.py` | Schwellen-Check (Alexa-Port) und Prognose |

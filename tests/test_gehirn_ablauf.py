@@ -257,7 +257,8 @@ def _gut(text="Gut."):
 ])
 def test_server_lehnt_die_denkfelder_ab(cfg, extra, danach):
     cfg["lokal"]["extra"] = extra
-    g, anfragen = _server(cfg, httpx.Response(400, text="unknown field"), _gut(), _gut("Auch gut."), denken="aus")
+    grund = "unknown fields: chat_template_kwargs, reasoning_effort"
+    g, anfragen = _server(cfg, httpx.Response(400, text=grund), _gut(), _gut("Auch gut."), denken="aus")
     assert _fragen(g, "Wie geht es dir?") == "Gut."
     erste, zweite = anfragen
     assert erste["chat_template_kwargs"] == {**(danach or {}), "enable_thinking": False} and erste["reasoning_effort"] == "none"

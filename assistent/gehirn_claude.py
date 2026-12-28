@@ -34,12 +34,13 @@ class Gehirn(GehirnBasis):
         self.beschreibung = f"Claude (Anthropic Cloud) → {ziel('https://api.anthropic.com')}, Modell {self.c['modell']}"
 
     def _ki_json(self, system: str, *verlauf: str) -> dict | None:
+        self._ki_fehler = ""
         try:
             antwort = self.client.messages.create(model=self.c["modell"], max_tokens=700, system=system,
                                                   messages=_abwechselnd(verlauf))
             return _json_objekt("".join(b.text for b in antwort.content if b.type == "text"))
         except Exception as e:  # noqa: BLE001
-            log.warning("JSON-Anfrage nicht möglich: %s", e)
+            self._ki_fehler_merken(e)
             return None
 
     def _system(self) -> list[dict]:

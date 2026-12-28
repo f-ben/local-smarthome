@@ -31,6 +31,9 @@ Ohne SSH, z. B. vom PC oder per VPN von unterwegs: mit dem Schlüssel eines geko
 |---|---|
 | Assistent schweigt, im Log `Gehirn … erstes Wort nach –` | ältere Fassung: Fehler des KI-Servers im Datenstrom wurde übergangen. Jetzt steht `KI-Server meldet einen Fehler: …` im Log und er sagt es an |
 | `KI-Server meldet einen Fehler: RAM low (… free < 2048 MiB guard)` | Basalt bricht ab, wenn der PC unter 2 GB RAM frei hat → Programme auf dem KI-PC schließen (z. B. Android-Emulator, Gradle: `gradlew --stop`) |
+| „Mein KI-Server hat die Anfrage abgelehnt, deshalb habe ich nichts geschaltet.“ | Grund im Log bei `JSON-Anfrage nicht möglich: …`: 401/403 Schlüssel, 404 Modellname, 429 zu viele Anfragen, 400 ein Feld, das der Server nicht kennt (dann `lokal.extra` prüfen) |
+| `Server lehnt chat_template_kwargs ab (…) – ab jetzt ohne` | kein Fehler: Der Server (z. B. OVH) kennt das Feld für die Denkphase nicht, der Assistent lässt es bis zum Neustart weg |
+| `Leere Antwort auf die JSON-Anfrage – frage einmal mit mehr Platz nach` | Das Modell denkt, obwohl es nicht soll, und hat dabei alle Tokens verbraucht. Schalten dauert dann länger → anderes Modell nehmen |
 | „Damit bin ich leider nicht fertig geworden.“ | Das Modell hat 8-mal Werkzeuge aufgerufen oder nur noch dasselbe wiederholt, ohne zu antworten. Welche, steht im Log darüber, am Ende `Keine Antwort nach … Nachrichten` |
 | Wake Word steht noch in der Frage („herr jahres …“) | Nach dem Wake Word werden die ersten 1–3 Wörter entfernt, wenn sie ihm zu mindestens 50 % ähneln (`UNSCHARF_AB`), im Log `Wake Word als '…' erkannt und entfernt`. Feste Schreibweisen: `WAKEWORD_VARIANTEN` in `assistent/__main__.py` |
 | Falsche Fakten, keine Suche im Log | Frage passt nicht auf `faktenfrage()` → Regex in `gehirn_saetze.py` erweitern |
