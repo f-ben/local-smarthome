@@ -258,9 +258,9 @@ def test_openweathermap_waehlen_erinnert_an_den_schluessel(tmp_path, monkeypatch
 
     monkeypatch.delenv("OPENWEATHERMAP_API_KEY", raising=False)
     m, _ = _modelle(tmp_path, text="wetter:\n  dienst: dwd\n")
-    assert "OPENWEATHERMAP_API_KEY" in m.regler_speichern({"wetter.dienst": "openweathermap"})["hinweis"]
+    assert "OPENWEATHERMAP_API_KEY" in m.regler_speichern({"wetter.dienst": "openweathermap"})["warnung"]
     m._env = lambda: {"OPENWEATHERMAP_API_KEY": "x"}
-    assert "OPENWEATHERMAP_API_KEY" not in m.regler_speichern({"wetter.dienst": "openweathermap"})["hinweis"]
+    assert "warnung" not in m.regler_speichern({"wetter.dienst": "openweathermap"})
 
 
 def test_schluessel_kommt_aus_der_env(tmp_path, monkeypatch):

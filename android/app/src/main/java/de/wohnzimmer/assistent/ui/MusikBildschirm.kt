@@ -6,10 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,12 +25,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,12 +48,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -169,12 +176,13 @@ private fun Spieler(s: MusikStatus?, z: MusikZustand, modell: MusikModell) {
     Column(
         Modifier.fillMaxWidth().clip(form).background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, form).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val titel = s?.titel?.takeIf { s.hatTitel || s.zustand == "gestoppt" }
         val radio = s?.radio == true
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(titel?.anzeige ?: "Es läuft nichts", Modifier.weight(1f, fill = false), fontSize = 18.sp,
-                 fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (radio && s?.spielt == true) Text(
                 "LIVE", Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp, vertical = 2.dp),
                 fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = MaterialTheme.colorScheme.primary,
@@ -183,59 +191,94 @@ private fun Spieler(s: MusikStatus?, z: MusikZustand, modell: MusikModell) {
         val unter = listOfNotNull(titel?.kuenstler?.takeIf { it.isNotBlank() }, titel?.album?.takeIf { it.isNotBlank() })
         Text(
             if (radio) s?.laeuft.orEmpty().ifBlank { "Radio" } else if (titel != null) unter.joinToString(" · ") else "Such unten etwas aus oder sag „Alexa, spiel …“",
-            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            fontSize = 13.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         if (s != null && s.hatTitel) {
-            val dauer = s.dauerS ?: 0.0
-            if (dauer > 0) {
-                LinearProgressIndicator(
-                    progress = { ((s.zeitS ?: 0.0) / dauer).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(3.dp).clip(CircleShape),
-                )
-                Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
-                    Text(MusikLogik.zeit(s.zeitS), fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                    Spacer(Modifier.weight(1f))
-                    Text(MusikLogik.zeit(dauer), fontSize = 11.sp, color = MaterialTheme.colorScheme.outline)
-                }
-            }
             MusikLogik.warteschlange(s).takeIf { it.isNotBlank() }?.let {
                 Text(it, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis,
                      modifier = Modifier.padding(top = 2.dp))
             }
         }
         val aktiv = s != null && (s.hatTitel || s.zustand == "gestoppt")
-        Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RunderKnopf(R.drawable.ic_vorheriger, if (radio) "Vorheriger Sender" else "Vorheriger Titel", aktiv && s?.hatTitel == true) { modell.aktion("vorheriges") }
-            RunderKnopf(R.drawable.ic_stopp, "Stopp", s?.hatTitel == true) { modell.aktion("stopp") }
-            RunderKnopf(
-                if (s?.spielt == true) R.drawable.ic_pause else R.drawable.ic_abspielen,
-                if (s?.spielt == true) "Pause" else "Abspielen", aktiv, gross = true,
-            ) { modell.aktion(if (s?.spielt == true) "pause" else "weiter") }
-            RunderKnopf(R.drawable.ic_naechster, if (radio) "Nächster Sender" else "Nächster Titel", s?.hatTitel == true) { modell.aktion("naechstes") }
-            RunderKnopf(R.drawable.ic_zufall, "Rest mischen", s?.hatTitel == true && !radio) { modell.aktion("mischen") }
+        val laeuft = s?.hatTitel == true
+        val dauer = if (laeuft) s.dauerS ?: 0.0 else 0.0
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            val klein = minOf(44.dp, (maxWidth - 56.dp) / 6)          // schmale Handys: alle sieben Knöpfe passen nebeneinander
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                SpulKnopf(R.drawable.ic_zurueck_15, "15 Sekunden zurück", dauer > 0, klein) { modell.spulen(-15) }
+                RunderKnopf(R.drawable.ic_vorheriger, if (radio) "Vorheriger Sender" else "Vorheriger Titel", laeuft, klein) { modell.aktion("vorheriges") }
+                RunderKnopf(R.drawable.ic_stopp, "Stopp", laeuft, klein) { modell.aktion("stopp") }
+                RunderKnopf(
+                    if (s?.spielt == true) R.drawable.ic_pause else R.drawable.ic_abspielen,
+                    if (s?.spielt == true) "Pause" else "Abspielen", aktiv, 56.dp, gross = true,
+                ) { modell.aktion(if (s?.spielt == true) "pause" else "weiter") }
+                RunderKnopf(R.drawable.ic_zufall, "Rest mischen", laeuft && !radio, klein) { modell.aktion("mischen") }
+                RunderKnopf(R.drawable.ic_naechster, if (radio) "Nächster Sender" else "Nächster Titel", laeuft, klein) { modell.aktion("naechstes") }
+                SpulKnopf(R.drawable.ic_vor_15, "15 Sekunden vor", dauer > 0, klein) { modell.spulen(15) }
+            }
+        }
+        if (dauer > 0) {
+            val stelle = MusikLogik.stelle(z)
+            Balkenzeile(
+                links = { Text(MusikLogik.zeit(stelle), fontSize = 12.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                rechts = MusikLogik.rest(stelle, dauer), wert = stelle.toFloat(), hoechstens = dauer.toFloat(),
+                name = "Stelle im Titel", ansage = MusikLogik.zeit(stelle),
+                onZiehen = { modell.stelleZiehen(it.toDouble()) }, onLoslassen = modell::stelleLoslassen,
+            )
         }
         if (s != null) {
             val wert = z.lautstaerkeZiehen ?: s.lautstaerke
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_lautsprecher), "Lautstärke", Modifier.size(18.dp),
-                     tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = wert.toFloat(), onValueChange = { modell.lautstaerkeZiehen(it.toInt()) },
-                    onValueChangeFinished = modell::lautstaerkeLoslassen, valueRange = 0f..100f,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                )
-                Text("$wert %", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(40.dp))
-            }
+            Balkenzeile(
+                links = { Icon(painterResource(R.drawable.ic_lautsprecher), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                rechts = "$wert %", wert = wert.toFloat(), hoechstens = 100f, name = "Lautstärke", ansage = "$wert %",
+                onZiehen = { modell.lautstaerkeZiehen(it.toInt()) }, onLoslassen = modell::lautstaerkeLoslassen,
+            )
         }
     }
 }
 
+/**
+ * Fortschritt und Lautstärke: dieselbe Zeile, links und rechts gleich breit – so sind beide Balken gleich lang und bündig.
+ * Schmaler Balken mit rundem Griff: ziehen oder antippen, losgelassen wird gesendet.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RunderKnopf(@DrawableRes symbol: Int, text: String, aktiv: Boolean, gross: Boolean = false, onKlick: () -> Unit) {
-    val groesse = if (gross) 56.dp else 44.dp
+private fun Balkenzeile(links: @Composable () -> Unit, rechts: String, wert: Float, hoechstens: Float, name: String, ansage: String,
+                        onZiehen: (Float) -> Unit, onLoslassen: () -> Unit) {
+    val anteil = (wert / hoechstens).coerceIn(0f, 1f)
+    val zustand = remember(hoechstens) { SliderState(value = wert, trackRange = 0f..hoechstens) }
+    zustand.value = wert                                    // der Wert kommt immer aus dem Modell, auch beim Ziehen
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(52.dp)) { links() }
+        Slider(
+            state = zustand, onValueChange = onZiehen, onValueChangeFinished = onLoslassen,
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = name
+                stateDescription = ansage
+            },
+            thumb = { Box(Modifier.size(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) },
+            track = {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outlineVariant)) {
+                    Box(Modifier.fillMaxWidth(anteil).height(4.dp).background(MaterialTheme.colorScheme.primary))
+                }
+            },
+        )
+        Text(rechts, Modifier.width(52.dp), fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SpulKnopf(@DrawableRes symbol: Int, text: String, aktiv: Boolean, groesse: Dp, onKlick: () -> Unit) {
+    Box(
+        Modifier.size(groesse).clip(CircleShape).clickable(enabled = aktiv, onClick = onKlick).then(if (aktiv) Modifier else Modifier.alpha(0.35f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(symbol), text, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun RunderKnopf(@DrawableRes symbol: Int, text: String, aktiv: Boolean, groesse: Dp, gross: Boolean = false, onKlick: () -> Unit) {
     Box(
         Modifier.size(groesse).clip(CircleShape)
             .background(if (gross) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)

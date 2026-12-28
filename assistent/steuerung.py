@@ -441,8 +441,15 @@ def musik_lesen(a, pfad: str, q: dict) -> tuple[int, dict]:
         return 502, {"fehler": "Musik gerade nicht erreichbar"}
 
 
+def musik_hinweis(text: str) -> str:
+    """Rückmeldung für App und Webinterface: nur, was nicht ging. Hat es geklappt, zeigt es die Anzeige."""
+    from .musik import ERLEDIGT
+
+    return "" if text.startswith((*ERLEDIGT, "Spiele ", "Das ist der erste Titel")) else text
+
+
 def musik_aendern(a, daten: dict) -> tuple[int, dict]:
-    """POST /musik: {"aktion", "wert"} steuern · {"suche", "art", "mischen"} abspielen wie per Sprache ·
+    """POST /musik: {"aktion", "wert"} steuern (auch „springen“ und „spulen“, wert in Sekunden) · {"suche", "art", "mischen"} abspielen wie per Sprache ·
     {"album", "kuenstler"} bzw. {"kuenstler"} bzw. {"liste"} genau das aus der Suche ·
     {"pfade": [...], "start"} diese Titel ab Nummer start · {"radio": Kennung} einen Radiosender · {"einlesen": true}."""
     w = a.werkzeuge
@@ -459,7 +466,7 @@ def musik_aendern(a, daten: dict) -> tuple[int, dict]:
             if sender is None:
                 return 404, {"fehler": "Den Sender gibt es nicht mehr."}
             ok, text = musik.radio_abspielen(sender["id"])
-            return (200, {"text": text, **musik.status(), "eingerichtet": True}) if ok else (502, {"fehler": text})
+            return (200, {"text": "", **musik.status(), "eingerichtet": True}) if ok else (502, {"fehler": text})
         auswahl = None
         if isinstance(daten.get("pfade"), list):
             pfade = [str(p) for p in daten["pfade"][:MAX_MUSIK_EINTRAEGE]]
@@ -474,15 +481,15 @@ def musik_aendern(a, daten: dict) -> tuple[int, dict]:
                 return 404, {"fehler": "Nichts davon in der Sammlung gefunden"}
             status = musik.eintraege_abspielen(auswahl["titel"], int(daten.get("start") or 0), auswahl["name"])
             log.info("Musik (App): %s ab Titel %s", status.get("name"), daten.get("start") or 0)
-            return 200, {"text": f"Spiele {status.get('name', '')}.", **status}
+            return 200, {"text": "", **status}
         if "suche" in daten or daten.get("art") == "alles":
             text = musik.abspielen(str(daten.get("suche", ""))[:200], str(daten.get("art") or "auto"),
                                    bool(daten.get("mischen")))
         else:
             wert = daten.get("wert")
             text = musik.steuern(str(daten.get("aktion", "")), None if wert in (None, "") else int(wert))
-        log.info("Musik (App): %s", text)
-        return 200, {"text": text, **musik.status()}
+        log.info("Musik (App): %s", text or f"{daten.get('aktion')} {daten.get('wert')} s")
+        return 200, {"text": musik_hinweis(text), **musik.status()}
     except (TypeError, ValueError) as e:
         return 400, {"fehler": f"Ungültige Angabe: {e}"}
     except Exception as e:  # noqa: BLE001

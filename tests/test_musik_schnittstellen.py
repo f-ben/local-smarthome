@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import sys
 import threading
 import urllib.request
@@ -186,14 +187,14 @@ def test_steuerung_spielen_wie_in_der_app(steuer):
     code, e = _schicke(url + "/musik", {"album": "Greatest Hits", "kuenstler": "Queen"})
     assert code == 200 and e["zustand"] == "spielt" and e["name"] == "Greatest Hits von Queen"
     code, e = _schicke(url + "/musik", {"aktion": "pause"})
-    assert e["text"] == "Musik pausiert." and e["zustand"] == "pause"
+    assert e["text"] == "" and e["zustand"] == "pause"
     pfade = [t["pfad"] for t in _hole(url + "/musik/suche?q=bestie")["titel"]]
     code, e = _schicke(url + "/musik", {"pfade": pfade + ["../../etc/passwd"], "start": 1, "name": "Bestie"})
     assert code == 200 and e["anzahl"] == 3 and e["titel"]["titel"] == "Schrei nach Liebe"
     code, e = _schicke(url + "/musik", {"pfade": ["../../etc/passwd"]})
     assert code == 404
     code, e = _schicke(url + "/musik", {"suche": "", "art": "alles"})
-    assert e["text"].startswith("Spiele Zufallsmusik") and e["anzahl"] == 9
+    assert e["text"] == "" and e["anzahl"] == 9
     code, e = _schicke(url + "/musik", {"liste": "gibtsnicht"})
     assert code == 404
     code, e = _schicke(url + "/musik", {"aktion": "lautstaerke", "wert": "laut"})
@@ -289,7 +290,7 @@ def test_web_einstellungen_und_probe(web):
     assert code == 200 and e["helfer"] and e["mpv"] and e["musik"]["bibliothek"]["titel"] == 9
     assert "passwort" not in json.dumps(e).lower()
     code, e = c("/api/musik", {"suche": "Queen"})
-    assert code == 200 and e["text"].startswith("Spiele Musik von Queen")
+    assert code == 200 and e["text"] == ""
 
 
 def test_web_ohne_helfer(tmp_path):
@@ -319,7 +320,19 @@ def test_app_routen(web):
     code, e = anfrage(c.basis, "/api/app/musik", {"kuenstler": "Die Ärzte"}, token=token)
     assert code == 200 and e["zustand"] == "spielt" and e["anzahl"] == 5
     code, e = anfrage(c.basis, "/api/app/musik", {"aktion": "naechstes"}, token=token)
-    assert code == 200 and e["text"].startswith("Nächster Titel") and e["position"] == 1
+    assert code == 200 and e["text"] == "" and e["position"] == 1
+
+
+def test_app_meldet_nur_was_nicht_ging(web):
+    """Bens Wunsch: keine Meldungen wie „Musik pausiert.“ mehr. Was nicht ging, muss weiter zu lesen sein."""
+    c, *_ = web
+    assert c("/api/musik", {"suche": "gibtesnicht"})[1]["text"].startswith("Zu 'gibtesnicht' habe ich")
+    assert c("/api/musik", {"aktion": "pause"})[1]["text"] == "Es läuft gerade keine Musik."
+    assert c("/api/musik", {"kuenstler": "Queen"})[1]["text"] == ""
+    for aktion in ("pause", "weiter", "mischen", "naechstes", "vorheriges", "vorheriges", "nochmal", "lauter", "stopp", "weiter"):
+        assert c("/api/musik", {"aktion": aktion})[1]["text"] == "", aktion
+    n = c("/api/musik/stand")[1]["anzahl"]
+    assert [c("/api/musik", {"aktion": "naechstes"})[1]["text"] for _ in range(n)][-1] == "Das war der letzte Titel."
 
 
 def test_hauptprogramm_stoppwort_haelt_musik_an(tmp_path):
@@ -528,7 +541,49 @@ def test_web_musiksteuerung_wie_in_der_app(web):
     assert code == 200 and m["anzahl"] == 9
     # Eingetipptes Lied mit „Spielen“: das Passendste, wie per Sprache
     code, m = c("/api/musik", {"suche": "Bohemian Rhapsody"})
-    assert code == 200 and m["titel"]["titel"] == "Bohemian Rhapsody" and m["text"].startswith("Spiele")
+    assert code == 200 and m["titel"]["titel"] == "Bohemian Rhapsody" and m["text"] == ""
+
+
+def test_web_und_app_spulen(web):
+    from test_app_api import anfrage, koppeln
+
+    c, app, eingabe, a, _ = web
+    c("/api/musik", {"kuenstler": "Queen"})
+    code, m = c("/api/musik", {"aktion": "springen", "wert": 90})
+    assert code == 200 and m["zeit_s"] == 90.0 and m["text"] == ""        # nichts zu melden: der Balken zeigt es
+    assert c("/api/musik", {"aktion": "springen", "wert": 0})[1]["zeit_s"] == 0.0
+    token = koppeln(c.basis, c)
+    code, m = anfrage(c.basis, "/api/app/musik", {"aktion": "springen", "wert": 60}, token=token)
+    assert code == 200 and m["zeit_s"] == 60.0
+    code, m = anfrage(c.basis, "/api/app/musik", {"aktion": "spulen", "wert": -15}, token=token)
+    assert code == 200 and m["zeit_s"] == 45.0
+
+
+def test_seite_hat_ziehbaren_balken_und_15_sekunden_tasten():
+    seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
+    assert '<input type="range" class="spbalken" id="spbalken"' in seite
+    assert 'spSpulen("spulen", -15)' in seite and 'spSpulen("spulen", 15)' in seite
+    assert 'spSpulen("springen", Number($("spbalken").value))' in seite
+
+
+def test_seite_musiksteuerung_symmetrisch():
+    """Bens Wunsch: 15 Sekunden außen neben Zurück/Weiter, darunter Fortschritt und Lautstärke als zwei gleiche Zeilen."""
+    seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
+    spieler = seite.split('id="karte-spieler"')[1].split('id="karte-radio"')[0]
+    knoepfe = re.findall(r'class="spknopf[^"]*" id="(\w+)"', spieler)
+    assert knoepfe == ["spminus", "spzurueck", "spstopp", "spspielen", "spmischen", "spweiter", "spplus"]
+    # Reihenfolge: Knöpfe, Fortschritt, Lautstärke; beide Zeilen und Balken mit derselben Klasse, also gleich groß
+    assert spieler.index('id="spplus"') < spieler.index('id="spbalken"') < spieler.index('id="splaut"')
+    assert 'spKnopf("spmischen", "mischen", "Rest mischen", laeuft && !radio)' in seite
+    assert spieler.count('class="spzeile"') == 2 and spieler.count('type="range" class="spbalken"') == 2
+    assert re.search(r"\.spzeile \{[^}]*grid-template-columns: 56px minmax\(0, 1fr\) 56px", seite)
+    assert re.search(r"\.sptitel, #spunter, #spliste \{ text-align: center", seite)
+
+
+def test_spulen_steht_nicht_im_werkzeug(tmp_path):
+    """Die Werkzeugbeschreibung ist mit den Modellen gemessen; gespult wird nur in App und Webinterface."""
+    d = json.dumps([x for x in _werkzeuge_mit_musik(tmp_path).definitionen() if x["name"] == "musik_steuern"])
+    assert "spulen" not in d and "springen" not in d and "naechstes" in d
 
 
 def test_web_musikstand_fragt_die_freigabe_nicht_ab(web):

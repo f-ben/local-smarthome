@@ -239,6 +239,7 @@ def test_steuern(radio):
     radio.radio_abspielen(radio.ids[0])
     assert radio.steuern("lauter") == "Radio auf 50 Prozent." and radio.mpv.volume == mpv_lautstaerke(50)
     assert radio.steuern("mischen") == radio.steuern("nochmal") == "Das geht beim Radio nicht."
+    assert radio.steuern("spulen", 15) == radio.steuern("springen", 60) == "Das geht beim Radio nicht."
     assert radio.steuern("pause") == "Radio pausiert." and radio.status()["zustand"] == "pause"
     assert radio.steuern("weiter") == "Radio läuft weiter." and radio.mpv.geladen == [SWR3]   # kurz: nicht neu verbunden
     assert radio.steuern("stopp") == "Radio gestoppt." and not radio.mpv.an
@@ -355,7 +356,7 @@ def test_steuerung_spielt_sender(radio):
     url = f"http://127.0.0.1:{s.server_port}/musik"
     try:
         code, e = _schicke(url, {"radio": radio.ids[0]})
-        assert code == 200 and e["text"] == "Radio: SWR3." and e["zustand"] == "spielt" and e["eingerichtet"]
+        assert code == 200 and e["text"] == "" and e["zustand"] == "spielt" and e["eingerichtet"]
         assert _schicke(url, {"radio": "ffffffff"})[0] == 404
         radio.mpv.tot.add(DLF)
         code, e = _schicke(url, {"radio": radio.ids[2]})
@@ -388,7 +389,7 @@ def test_web_und_app_teilen_eine_liste(web):  # noqa: F811
     # sofort abspielbar, ohne Neustart
     code, s = anfrage(c.basis, "/api/app/musik", {"radio": kennung}, token=token)
     assert code == 200 and s["art"] == "radio" and s["sender"]["name"] == "1LIVE"
-    assert c("/api/musik", {"radio": kennung})[1]["text"] == "Radio: 1LIVE."
+    assert c("/api/musik", {"radio": kennung})[1]["sender"]["name"] == "1LIVE"
     code, e = anfrage(c.basis, "/api/app/radio", {"loeschen": kennung}, token=token)
     assert code == 200 and [x["name"] for x in e["sender"]] == ["SWR3"]
 

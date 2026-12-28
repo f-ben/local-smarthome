@@ -28,6 +28,8 @@ log = logging.getLogger(__name__)
 
 AKTIONEN = ("pause", "weiter", "stopp", "naechstes", "vorheriges", "nochmal", "lauter", "leiser", "lautstaerke",
             "mischen", "info")
+# Nur für App und Webinterface, nicht fürs Sprachmodell: springen = zur Sekunde wert, spulen = um wert Sekunden (± möglich)
+SPUL_AKTIONEN = ("springen", "spulen")
 # So beginnen die Antworten von steuern(), wenn es geklappt hat und ein Bestätigungston reicht
 ERLEDIGT = ("Musik pausiert.", "Musik gestoppt.", "Musik läuft weiter.", "Weiter mit ", "Nächster Titel: ",
             "Noch einmal", "Musik auf ", "Die nächsten Titel sind gemischt.",
@@ -41,6 +43,7 @@ RADIO_WARTEN_S = 8.0          # so lange darf ein Sender brauchen, bis er sich m
 RADIO_LIVE_S = 10.0           # nach einer längeren Pause neu verbinden, damit wieder das laufende Programm kommt
 RADIO_VERSUCHE = 8            # Abbruch: so oft neu verbinden (nach 5, 10, 20, 40, dann je 60 s), dann aufgeben
 WACHHUND_S = 5.0
+SPRUNG_S = 1.0                # so lange nach dem Spulen gilt das Ziel als Stelle: mpv meldet anfangs noch die alte
 
 
 def mpv_lautstaerke(prozent: float) -> float:
@@ -219,6 +222,7 @@ class Musik:
         self.liste: list[dict] = []
         self.name = ""
         self._pos = 0                      # gemerkte Stelle nach „stopp“
+        self._sprung: tuple[str, float, float] | None = None     # gerade gespult: Titel, Ziel in Sekunden, wann
         self._gespraech = False            # Assistent hört zu oder spricht
         self._vom_assistenten = False      # danach weiterspielen
         self._geduckt = False
@@ -262,6 +266,17 @@ class Musik:
         pos = self.mpv.lesen("playlist-pos") if self.mpv.laeuft() else None
         return pos if isinstance(pos, int) and pos >= 0 else None
 
+    def _stelle(self, e: dict) -> float | None:
+        """Sekunden im laufenden Titel e. Kurz nach dem Spulen das Ziel, sonst spränge die Anzeige zurück und
+        schnelles mehrfaches Antippen von „15 Sekunden vor“ zählte nur einmal."""
+        if self._sprung is not None:
+            pfad, ziel, wann = self._sprung
+            if pfad == e["pfad"] and self._zeit() - wann < SPRUNG_S:
+                return ziel
+            self._sprung = None
+        zeit = self.mpv.lesen("time-pos")
+        return float(zeit) if isinstance(zeit, (int, float)) else None
+
     def _radio_an(self) -> bool:
         """Ein Sender ist eingeschaltet – auch pausiert oder während neu verbunden wird."""
         return self._radio is not None and self.mpv.laeuft()
@@ -303,14 +318,14 @@ class Musik:
                 zustand = "pause" if self.mpv.lesen("pause", False) or self._vom_assistenten else "spielt"
             elif self.liste and self._pos < len(self.liste):
                 zustand = "gestoppt"
-            zeit = self.mpv.lesen("time-pos") if e is not None else None
+            zeit = self._stelle(e) if e is not None else None
             dauer = self.mpv.lesen("duration") if e is not None else None
             return {
                 "art": "sammlung", "sammlung": self.hat_sammlung(), "sender": None, "laeuft": "",
                 "zustand": zustand, "name": self.name, "position": pos if pos is not None else self._pos,
                 "anzahl": len(self.liste), "lautstaerke": self.lautstaerke,
                 "titel": e or (self.liste[self._pos] if zustand == "gestoppt" else None),
-                "zeit_s": round(float(zeit), 1) if isinstance(zeit, (int, float)) else None,
+                "zeit_s": round(zeit, 1) if zeit is not None else None,
                 "dauer_s": round(float(dauer), 1) if isinstance(dauer, (int, float)) else None,
                 "bibliothek": self.bibliothek.info(),
             }
@@ -638,7 +653,7 @@ class Musik:
         if not laeuft:
             return "Es läuft gerade keine Musik."
         if radio:
-            return "Das geht beim Radio nicht." if aktion in AKTIONEN else f"Unbekannte Aktion '{aktion}'."
+            return "Das geht beim Radio nicht." if aktion in AKTIONEN + SPUL_AKTIONEN else f"Unbekannte Aktion '{aktion}'."
         pos = self._position() or 0
         if aktion == "naechstes":
             if pos + 1 >= len(self.liste):
@@ -648,14 +663,16 @@ class Musik:
             return f"Nächster Titel: {_titel_text(self.liste[pos + 1])}."
         if aktion == "vorheriges":
             if pos == 0:
-                self.mpv.befehl("seek", 0, "absolute")
+                self._springen(self.liste[pos], 0)
                 self._abspielen_lassen()
                 return "Das ist der erste Titel, ich fange ihn von vorn an."
             self.mpv.befehl("playlist-prev", "force")
             self._abspielen_lassen()
             return f"Noch einmal: {_titel_text(self.liste[pos - 1])}."
+        if aktion in SPUL_AKTIONEN:
+            return self._spulen(self.liste[pos], aktion, wert)
         if aktion == "nochmal":
-            self.mpv.befehl("seek", 0, "absolute")
+            self._springen(self.liste[pos], 0)
             self._abspielen_lassen()
             return f"Noch einmal von vorn: {_titel_text(self.liste[pos])}."
         if aktion == "mischen":
@@ -670,6 +687,23 @@ class Musik:
             self.liste = neu
             return "Die nächsten Titel sind gemischt."
         return f"Unbekannte Aktion '{aktion}'. Möglich: {', '.join(AKTIONEN)}."
+
+    def _spulen(self, e: dict, aktion: str, wert) -> str:
+        """Im laufenden Titel an eine andere Stelle; pausiert bleibt pausiert. Leere Antwort = hat geklappt (die Anzeige
+        zeigt es schon). Über das Ende hinaus geht es bis zur letzten Sekunde, danach kommt von selbst der nächste Titel."""
+        if wert is None:
+            return "Zum Spulen fehlt die Angabe in Sekunden."
+        jetzt = self._stelle(e) or 0.0
+        ziel = float(wert) if aktion == "springen" else jetzt + float(wert)
+        dauer = self.mpv.lesen("duration")
+        if isinstance(dauer, (int, float)) and ziel > dauer - 1:
+            ziel = max(dauer - 1, min(jetzt, dauer))       # „vor“ in der letzten Sekunde darf nicht zurückspringen
+        self._springen(e, round(max(0.0, ziel), 1))
+        return ""
+
+    def _springen(self, e: dict, sekunde: float):
+        self.mpv.befehl("seek", sekunde, "absolute")
+        self._sprung = (e["pfad"], float(sekunde), self._zeit())
 
     def _abspielen_lassen(self):
         """Weiterspielen – im Gespräch erst, wenn der Assistent fertig ist."""

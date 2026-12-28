@@ -51,7 +51,7 @@ data class MusikStatus(
     val sender: LaufenderSender? = null,
     /** Beim Radio: was der Sender gerade spielt, falls er es mitschickt. */
     val laeuft: String = "",
-    /** Kurze Rückmeldung des Pi auf einen Befehl („Nächster Titel: …“). */
+    /** Was an einem Befehl nicht ging („Das war der letzte Titel.“); leer, wenn er geklappt hat. */
     val text: String = "",
 ) {
     val spielt: Boolean get() = zustand == "spielt"
@@ -111,6 +111,9 @@ data class SenderDialog(val sender: RadioSender, val fehler: String? = null, val
     val vollstaendig: Boolean get() = sender.name.isNotBlank() && sender.url.isNotBlank()
 }
 
+/** Der Finger zieht am Fortschrittsbalken: Ziel in Sekunden im Titel [pfad]. */
+data class Stelle(val pfad: String, val sekunden: Double)
+
 data class MusikZustand(
     val status: MusikStatus? = null,
     val laedt: Boolean = false,
@@ -124,6 +127,8 @@ data class MusikZustand(
     val sucht: Boolean = false,
     /** Während der Finger auf dem Regler ist: diese Lautstärke zeigen, nicht die vom Pi. */
     val lautstaerkeZiehen: Int? = null,
+    /** Während der Finger auf dem Fortschrittsbalken ist: diese Stelle zeigen, nicht die vom Pi. */
+    val stelleZiehen: Stelle? = null,
     /** Radiostationen; null = noch nicht geladen. */
     val sender: List<RadioSender>? = null,
     /** Kennung des Senders, auf den der Pi gerade noch wartet (bis etwa 8 s). */
@@ -157,6 +162,10 @@ object MusikLogik {
     fun rechner(url: String): String =
         url.substringAfter("://").takeWhile { it !in "/?#" }.substringAfterLast('@').substringBefore(':').ifBlank { url }
 
+    /** Stelle im laufenden Titel in Sekunden: die gezogene, sonst die vom Pi. */
+    fun stelle(z: MusikZustand): Double =
+        z.stelleZiehen?.takeIf { it.pfad == z.status?.titel?.pfad }?.sekunden ?: z.status?.zeitS ?: 0.0
+
     /** 185.4 → „3:05“, 3725 → „1:02:05“. */
     fun zeit(sekunden: Double?): String {
         val s = (sekunden ?: 0.0).toLong().coerceAtLeast(0)
@@ -165,6 +174,9 @@ object MusikLogik {
         val r = s % 60
         return if (h > 0) "%d:%02d:%02d".format(h, m, r) else "%d:%02d".format(m, r)
     }
+
+    /** Verbleibende Zeit: 185.4 von 200 → „−0:15“. Ganze Sekunden, damit sie mit der vergangenen zusammen die Länge ergibt. */
+    fun rest(stelle: Double, dauer: Double): String = "−" + zeit((dauer.toLong() - stelle.toLong()).toDouble())
 
     /** Unterzeile im Kopf. */
     fun unterzeile(z: MusikZustand, offline: Boolean): String {
@@ -207,6 +219,8 @@ class MusikModell(
     private val _zustand = MutableStateFlow(MusikZustand())
     val zustand: StateFlow<MusikZustand> = _zustand.asStateFlow()
     private var suchJob: Job? = null
+    /** Zählt Befehle: Eine Abfrage, die ein Befehl überholt hat, darf den neuen Stand nicht zurückdrehen. */
+    private var befehlNr = 0
 
     fun verbinden(v: Verbindung) {
         api = { Api(v.adresse, v.schluessel) }
@@ -216,9 +230,10 @@ class MusikModell(
     suspend fun laden() {
         val a = api() ?: return
         _zustand.update { it.copy(laedt = it.status == null) }
+        val nr = befehlNr
         try {
             val s = a.musik()
-            _zustand.update { it.copy(status = s, laedt = false, ladeFehler = null) }
+            _zustand.update { it.copy(status = if (nr == befehlNr) s else it.status, laedt = false, ladeFehler = null) }
         } catch (e: ApiFehler) {
             _zustand.update { it.copy(laedt = false, ladeFehler = e.message) }
         }
@@ -226,9 +241,11 @@ class MusikModell(
 
     fun senden(befehl: MusikBefehl) {
         val a = api() ?: return
+        befehlNr++
         bereich.launch {
             try {
                 val s = a.musikBefehl(befehl)
+                befehlNr++
                 _zustand.update { it.copy(status = s, fehler = null, meldung = s.text.ifBlank { null }, lautstaerkeZiehen = null) }
             } catch (e: ApiFehler) {
                 _zustand.update { it.copy(fehler = e.message, lautstaerkeZiehen = null) }
@@ -318,6 +335,28 @@ class MusikModell(
     // ------------------------------------------------------------ Steuern
 
     fun aktion(aktion: String, wert: Int? = null) = senden(MusikBefehl(aktion = aktion, wert = wert))
+
+    /** Um so viele Sekunden vor (oder mit Minus zurück). Die Anzeige springt sofort, damit mehrfaches Tippen zählt. */
+    fun spulen(sekunden: Int) = stelleSenden("spulen", sekunden) { it + sekunden }
+
+    fun stelleZiehen(sekunden: Double) = _zustand.update { z ->
+        val pfad = z.stelleZiehen?.pfad ?: z.status?.titel?.pfad
+        if (pfad == null) z else z.copy(stelleZiehen = Stelle(pfad, sekunden))
+    }
+
+    /** Losgelassen: dorthin springen – außer inzwischen läuft schon der nächste Titel. */
+    fun stelleLoslassen() {
+        val z = _zustand.value
+        val ziel = z.stelleZiehen ?: return
+        _zustand.update { it.copy(stelleZiehen = null) }
+        if (ziel.pfad == z.status?.titel?.pfad) stelleSenden("springen", ziel.sekunden.toInt()) { ziel.sekunden }
+    }
+
+    private fun stelleSenden(aktion: String, wert: Int, neu: (Double) -> Double) {
+        val dauer = _zustand.value.status?.dauerS ?: return
+        _zustand.update { z -> z.copy(status = z.status?.let { it.copy(zeitS = neu(it.zeitS ?: 0.0).coerceIn(0.0, dauer)) }) }
+        aktion(aktion, wert)
+    }
 
     fun lautstaerkeZiehen(wert: Int) = _zustand.update { it.copy(lautstaerkeZiehen = wert.coerceIn(0, 100)) }
 

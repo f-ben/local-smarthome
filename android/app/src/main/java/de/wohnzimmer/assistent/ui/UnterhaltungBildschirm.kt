@@ -154,7 +154,7 @@ fun UnterhaltungBildschirm(modell: AppModell) {
             if (z.nachrichten.isEmpty() && !offline) {
                 item {
                     Text(
-                        "Frag etwas – getippt oder gesprochen.\nZum Beispiel „Wie wird das Wetter morgen?“ oder „Stell einen Timer auf 12 Minuten“.",
+                        "Wie kann ich behilflich sein?",
                         Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
                     )

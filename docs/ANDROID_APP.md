@@ -123,8 +123,8 @@ Berechtigung, zeigt die App „Pi nicht erreichbar – VPN starten“ und öffne
 2. **Einkaufsliste** – offene Einträge (einzeilig, lange Texte seitlich wischen), Antippen = abhaken (wird
    `entfernen`, steht dann als erledigt), aufklappbar „Erledigte anzeigen“ mit Zurücklegen und ✕ = ganz löschen,
    Feld „Hinzufügen“ mit Spracheingabe; im Offline-Modus roter Balken „OFFLINE MODUS“ und „2 Änderungen warten“.
-3. **Musik** – was im Wohnzimmer läuft: Titel bzw. Sender, Fortschritt, Zurück/Stopp/Abspielen/Weiter/Mischen,
-   Lautstärke. Darunter der Schalter **Radio / Sammlung**: Radio = Senderliste (Antippen spielt, Stift bearbeitet, ✕
+3. **Musik** – was im Wohnzimmer läuft: Titel bzw. Sender,
+   15 Sekunden zurück/Zurück/Stopp/Abspielen/Mischen/Weiter/15 Sekunden vor, Fortschritt (ziehen = spulen), Lautstärke. Darunter der Schalter **Radio / Sammlung**: Radio = Senderliste (Antippen spielt, Stift bearbeitet, ✕
    löscht, „Sender hinzufügen“); Sammlung = Suche nach Künstlern, Alben, Playlists und Titeln, Antippen spielt ab,
    „Zufall aus der ganzen Sammlung“. Aktualisiert sich alle 2 s, solange der Reiter offen ist (siehe [MUSIK.md](MUSIK.md)).
 4. **Befehle** – Kacheln aus `app.befehle`, darunter letzte Antwort; langes Drücken = Satz bearbeiten (lokal).

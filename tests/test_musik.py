@@ -163,6 +163,7 @@ class MpvAttrappe:
         self.befehle: list[tuple] = []
         self.starts = 0
         self.ao = "pipewire"
+        self.zeit, self.dauer = 12.0, 180.0
 
     def laeuft(self):
         return self.an
@@ -191,7 +192,7 @@ class MpvAttrappe:
         if not self.an:
             return standard
         return {"playlist-pos": self.pos, "pause": self.pause, "idle-active": self.pos < 0,
-                "volume": self.volume, "time-pos": 12.0, "duration": 180.0, "current-ao": self.ao,
+                "volume": self.volume, "time-pos": self.zeit, "duration": self.dauer, "current-ao": self.ao,
                 "mute": False, "path": self.liste[self.pos] if 0 <= self.pos < len(self.liste) else None,
                 }.get(name, standard)
 
@@ -248,6 +249,49 @@ def test_naechstes_vorheriges_nochmal(musik):
     assert musik.mpv.befehle[-1] == ("seek", 0, "absolute")
     musik.mpv.pos = 0
     assert musik.steuern("vorheriges").startswith("Das ist der erste Titel")
+
+
+def _gespult(musik):
+    return [b[1:] for b in musik.mpv.befehle if b[0] == "seek"]
+
+
+def test_spulen_vor_zurueck_und_zur_stelle(musik):
+    uhr = [100.0]
+    musik._zeit = lambda: uhr[0]
+    assert musik.steuern("spulen", 15) == "Es läuft gerade keine Musik."
+    musik.abspielen("Planet Punk", "album")
+    assert musik.steuern("spulen", 15) == "" and _gespult(musik) == [(27.0, "absolute")]
+    # mpv meldet gleich danach noch die alte Stelle: Anzeige und zweites Antippen gehen vom Ziel aus
+    assert musik.status()["zeit_s"] == 27.0
+    assert musik.steuern("spulen", 15) == "" and _gespult(musik)[-1] == (42.0, "absolute")
+    uhr[0] += 5
+    musik.mpv.zeit = 46.5
+    assert musik.status()["zeit_s"] == 46.5
+    assert musik.steuern("springen", 90) == "" and _gespult(musik)[-1] == (90.0, "absolute")
+    uhr[0] += 5
+    musik.mpv.zeit = 4.0
+    assert musik.steuern("spulen", -15) == "" and _gespult(musik)[-1] == (0.0, "absolute")
+    assert musik.steuern("springen") == "Zum Spulen fehlt die Angabe in Sekunden."
+
+
+def test_spulen_ueber_das_ende_hinaus(musik):
+    musik.abspielen("Planet Punk", "album")
+    assert musik.steuern("springen", 999) == "" and _gespult(musik) == [(179.0, "absolute")]
+    musik._sprung = None
+    musik.mpv.zeit = 179.6                       # „vor“ in der letzten Sekunde springt nicht zurück
+    assert musik.steuern("spulen", 15) == "" and _gespult(musik)[-1] == (179.6, "absolute")
+    musik._sprung, musik.mpv.dauer = None, None  # Länge unbekannt: einfach spulen
+    assert musik.steuern("springen", 300) == "" and _gespult(musik)[-1] == (300.0, "absolute")
+
+
+def test_spulen_laesst_pause_und_gilt_nur_fuer_den_titel(musik):
+    musik.abspielen("Planet Punk", "album")
+    musik.steuern("pause")
+    assert musik.steuern("springen", 60) == "" and musik.mpv.pause is True
+    assert musik.status()["zustand"] == "pause" and musik.status()["zeit_s"] == 60.0
+    musik.steuern("naechstes")
+    musik.mpv.zeit = 0.2
+    assert musik.status()["zeit_s"] == 0.2
 
 
 def test_lauter_leiser_wird_gemerkt(musik, tmp_path):

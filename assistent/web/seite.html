@@ -21,8 +21,9 @@
   :root[data-theme="dark"] { color-scheme: dark; --bg: #151614; --karte: #1f211e; --text: #ecebe7; --leise: #9a978f; --linie: #30332e;
           --akzent: #6fc2a6; --akzent-hell: #1f3a32; --warn: #e48a62; --warn-hell: #3d2419; }
   .kopf .rechts { display: flex; gap: 8px; align-items: center; }
-  #thema { padding: 7px 9px; line-height: 0; }
-  #thema svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  /* Genauso hoch wie „Abmelden“: gleicher Rand oben und unten, das Symbol so hoch wie dessen Textzeile (1.45em) */
+  #thema { padding: 9px 11.5px; line-height: 0; }
+  #thema svg { width: 1.45em; height: 1.45em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #thema .mond { display: none; }
   :root[data-theme="dark"] #thema .sonne { display: none; }
   :root[data-theme="dark"] #thema .mond { display: inline; }
@@ -146,16 +147,25 @@
   .blase.fehler { background: var(--warn-hell); color: var(--warn); border-color: transparent; }
   /* „...“ von links nach rechts, bis das erste Zeichen kommt. Alle drei Punkte stehen immer da (nur unsichtbar),
      so behält die Blase ihre Größe. */
-  .blase .punkte { display: none; color: var(--leise); font-weight: 700; letter-spacing: 1px; }
+  .punkte { color: var(--leise); font-weight: 700; letter-spacing: 1px; }
+  .blase .punkte { display: none; }
   .blase.tippt .text:empty + .punkte { display: inline; }
-  .blase .punkte i { font-style: normal; opacity: 0; animation: 1.6s steps(1, end) infinite; }
-  .blase .punkte i:nth-child(1) { animation-name: punkt1; }
-  .blase .punkte i:nth-child(2) { animation-name: punkt2; }
-  .blase .punkte i:nth-child(3) { animation-name: punkt3; }
+  .punkte i { font-style: normal; opacity: 0; animation: 1.6s steps(1, end) infinite; }
+  .punkte i:nth-child(1) { animation-name: punkt1; }
+  .punkte i:nth-child(2) { animation-name: punkt2; }
+  .punkte i:nth-child(3) { animation-name: punkt3; }
   @keyframes punkt1 { 0% { opacity: 0; } 25%, 100% { opacity: 1; } }
   @keyframes punkt2 { 0% { opacity: 0; } 50%, 100% { opacity: 1; } }
   @keyframes punkt3 { 0% { opacity: 0; } 75%, 100% { opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .blase .punkte i { animation: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .punkte i { animation: none; opacity: 1; } }
+  /* Sperre beim Speichern und Neustarten: liegt über der ganzen Seite. Kurz verzögert, damit schnelles Speichern nicht blitzt */
+  #sperre { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 6px; padding: 24px; text-align: center; background: color-mix(in srgb, var(--bg) 60%, transparent);
+            -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: sperre-ein .2s .15s both; }
+  #sperre[hidden], #sperrestopp[hidden] { display: none; }
+  #sperretext { font-size: 20px; font-weight: 650; }
+  #sperre .punkte { font-size: 40px; line-height: 1; letter-spacing: 4px; }
+  @keyframes sperre-ein { from { opacity: 0; } }
   .blase .text:empty ~ .chatbilder { margin-top: 0; }
   .chatbilder { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; margin-top: 8px; }
   .chatbilder img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
@@ -241,28 +251,32 @@
   .szvu { font-size: 12px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .szvk.leer { grid-column: 1 / -1; text-align: center; color: var(--leise); font-size: 13px; }
   /* Musiksteuerung */
-  .sptitel { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+  .sptitel { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+  .sptitel, #spunter, #spliste { text-align: center; }
   .sptitel .marke { flex: none; }
-  .spbalken { height: 4px; border-radius: 2px; background: var(--linie); overflow: hidden; margin-top: 12px; }
-  .spbalken > i { display: block; height: 100%; width: 0; background: var(--akzent); }
-  .spzeiten { display: flex; justify-content: space-between; font-size: 12px; color: var(--leise); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  /* Fortschritt und Lautstärke: dieselbe Zeile, links und rechts gleich breit – so sind beide Balken gleich lang und bündig */
+  .spzeile { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; margin-top: 14px;
+             font-size: 13px; color: var(--leise); font-variant-numeric: tabular-nums; }
+  .spzeile > :last-child { text-align: right; white-space: nowrap; }
+  .spbalken { display: block; width: 100%; margin: 0; cursor: pointer; }
+  .spbalken:disabled { cursor: default; }
   .spknoepfe { display: flex; justify-content: space-evenly; align-items: center; max-width: 420px; margin: 14px auto 0; }
-  .spknopf { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--akzent-hell); color: var(--akzent);
+  .spknopf { flex: 0 1 44px; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--akzent-hell); color: var(--akzent);
              display: grid; place-items: center; cursor: pointer; }
-  .spknopf.gross { width: 56px; height: 56px; background: var(--akzent); color: var(--karte); }
+  .spknopf.gross { flex: 0 0 56px; background: var(--akzent); color: var(--karte); }
   .spknopf:disabled { opacity: .35; cursor: default; }
-  .spknopf svg, .splaut svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .spknopf svg, .spzeile svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   .spknopf svg.voll { fill: currentColor; }
-  .splaut { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--leise); }
-  .splaut input { flex: 1 1 auto; min-width: 0; }
-  .splaut output { width: 46px; text-align: right; font-size: 13px; }
+  .spzeile svg { display: block; }
+  #spminus, #spplus { background: none; } #spminus:hover:enabled, #spplus:hover:enabled { background: var(--akzent-hell); }
+  #spminus svg, #spplus svg { width: 30px; height: 30px; stroke-width: 1.4; }
   .spgruppe { font-size: 13px; font-weight: 600; color: var(--akzent); margin: 12px 0 2px; }
   .sptreffer { display: block; width: 100%; padding: 9px 2px; border: 0; border-top: 1px solid var(--linie); background: none; color: inherit;
                font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sptreffer:hover { color: var(--akzent); }
   .sptreffer .klein { display: block; overflow: hidden; text-overflow: ellipsis; }
   #sptreffer { max-height: 420px; overflow-y: auto; }
-  #spsuchbereich[hidden], .spzeiten[hidden], .spbalken[hidden] { display: none; }
+  #spsuchbereich[hidden], .spzeile[hidden] { display: none; }
   /* Radiostationen */
   .rdzeile { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linie); }
   .rdzeile:first-child { border-top: 0; }
@@ -403,7 +417,7 @@
         <h2>Unterhaltung</h2>
         <button class="knopf zweit klein" id="chatneu" type="button">Neue Unterhaltung</button>
       </div>
-      <div id="chatverlauf"><div id="chatgedaechtnis" hidden></div><div class="klein" id="chatleer">Frag etwas – wie in der Handy-App.<br>Zum Beispiel „Wie wird das Wetter morgen?“ oder „Stell einen Timer auf 12 Minuten“.</div></div>
+      <div id="chatverlauf"><div id="chatgedaechtnis" hidden></div><div class="klein" id="chatleer">Wie kann ich behilflich sein?</div></div>
       <div class="chatanhaenge" id="chatanhaenge" hidden></div>
       <div class="klein" id="chatanhanghinweis" hidden></div>
       <form id="chatform" class="reihe">
@@ -524,18 +538,20 @@
       <h2>Musiksteuerung</h2>
       <div class="sptitel"><span id="sptitel">Es läuft nichts</span><span class="marke gut" id="splive" hidden>LIVE</span></div>
       <div class="klein" id="spunter"></div>
-      <div class="spbalken" id="spbalken" hidden><i></i></div>
-      <div class="spzeiten" id="spzeiten" hidden><span id="spzeit"></span><span id="spdauer"></span></div>
       <div class="klein" id="spliste"></div>
       <div class="spknoepfe">
+        <button class="spknopf" id="spminus" type="button"></button>
         <button class="spknopf" id="spzurueck" type="button"></button>
         <button class="spknopf" id="spstopp" type="button"></button>
         <button class="spknopf gross" id="spspielen" type="button"></button>
-        <button class="spknopf" id="spweiter" type="button"></button>
         <button class="spknopf" id="spmischen" type="button"></button>
+        <button class="spknopf" id="spweiter" type="button"></button>
+        <button class="spknopf" id="spplus" type="button"></button>
       </div>
-      <div class="splaut"><span id="splautsymbol"></span>
-        <input type="range" id="splaut" min="0" max="100" step="1" value="0" aria-label="Musiklautstärke" disabled><output id="splautwert"></output></div>
+      <div class="spzeile" id="spfortschritt" hidden><span id="spzeit"></span>
+        <input type="range" class="spbalken" id="spbalken" min="0" max="1" step="1" value="0" aria-label="Stelle im Titel"><span id="sprest"></span></div>
+      <div class="spzeile"><span id="splautsymbol"></span>
+        <input type="range" class="spbalken" id="splaut" min="0" max="100" step="1" value="0" aria-label="Musiklautstärke" disabled><output id="splautwert"></output></div>
       <div class="meldung" id="spmeldung"></div>
       <div id="spsuchbereich" hidden>
         <form class="reihe" id="spform" style="margin-top:14px">
@@ -815,6 +831,12 @@
     <div class="meldung" id="leistenmeldung"></div>
   </div>
 </footer>
+</div>
+<div id="sperre" hidden>
+  <div id="sperretext" role="status"></div>
+  <span class="punkte" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>
+  <div class="klein" id="sperreinfo"></div>
+  <button class="knopf zweit klein ladestopp" id="sperrestopp" hidden>Abbrechen</button>
 </div>
 
 <script>
@@ -1407,10 +1429,13 @@ const SP_PFADE = {
   zurueck: "M18,6v12l-8.5,-6zM6,6v12", weiter: "M6,6v12l8.5,-6zM18,6v12", spielen: "M8,5.5v13l10.5,-6.5z", pause: "M8,5.5v13M16,5.5v13",
   stopp: "M8,7h8a1,1 0 0 1 1,1v8a1,1 0 0 1 -1,1h-8a1,1 0 0 1 -1,-1v-8a1,1 0 0 1 1,-1z",
   mischen: "M3,7h3.5c2,0 3.2,1 4.3,2.6l2.4,3.8c1.1,1.6 2.3,2.6 4.3,2.6H21M18,13l3,3l-3,3M3,17h3.5c1.4,0 2.4,-0.5 3.3,-1.4M13.2,8.4c0.9,-0.9 1.9,-1.4 3.3,-1.4H21M18,4l3,3l-3,3",
+  minus15: "M3,12a9,9 0 1 0 3,-6.7L3,8M3,3v5h5M8.3,10.3l1.7,-1.3v6.5M15.8,9h-3l-0.3,3c1.6,-0.9 3.6,-0.2 3.6,1.6c0,2 -2.6,2.5 -3.8,1.1",
+  plus15: "M21,12a9,9 0 1 1 -3,-6.7L21,8M21,3v5h-5M8.3,10.3l1.7,-1.3v6.5M15.8,9h-3l-0.3,3c1.6,-0.9 3.6,-0.2 3.6,1.6c0,2 -2.6,2.5 -3.8,1.1",
   laut: "M4,9v6h4l5,4V5L8,9zM16.5,8.5a5,5 0 0 1 0,7",
 };
 // nr zählt die angezeigten Zustände: eine Abfrage, die ein Befehl überholt hat, darf den neuen Stand nicht zurückdrehen
-const spieler = { m: null, nr: 0, wartet: false, zieht: false, fragt: false, suchuhr: null, meldeuhr: null };
+// stelle: Titel, dessen Fortschrittsbalken gerade gezogen wird; spult: Spulbefehle, die noch unterwegs sind
+const spieler = { m: null, nr: 0, wartet: false, zieht: false, stelle: null, spult: 0, fragt: false, suchuhr: null, meldeuhr: null };
 const spSymbol = (name) => symbolAus(SP_PFADE[name], name === "stopp" || name === "spielen" ? "voll" : "");
 function spZeit(s) {
   s = Math.max(0, Math.floor(s || 0));
@@ -1434,11 +1459,11 @@ function zeigeSpieler() {
     : radio ? (m.laeuft || "Radio")
     : titel ? [titel.kuenstler, titel.album].filter(Boolean).join(" · ") : m.sammlung ? "Unten etwas aussuchen oder „Alexa, spiel …“ sagen." : "Unten einen Sender aussuchen.";
   const dauer = laeuft && m.dauer_s || 0;
-  $("spbalken").hidden = $("spzeiten").hidden = !dauer;
-  if (dauer) {
-    $("spbalken").firstChild.style.width = Math.min(100, 100 * (m.zeit_s || 0) / dauer) + "%";
-    $("spzeit").textContent = spZeit(m.zeit_s); $("spdauer").textContent = spZeit(dauer);
-  }
+  $("spfortschritt").hidden = !dauer;
+  if (!dauer || m.titel.pfad !== spieler.stelle) spieler.stelle = null;       // beim Ziehen kam der nächste Titel
+  if (dauer && spieler.stelle === null) { $("spbalken").max = Math.floor(dauer); $("spbalken").value = m.zeit_s || 0; spStelle(m.zeit_s); }
+  spKnopf("spminus", "minus15", "15 Sekunden zurück", !!dauer);
+  spKnopf("spplus", "plus15", "15 Sekunden vor", !!dauer);
   $("spliste").textContent = laeuft && !radio ? [m.anzahl > 1 ? `Titel ${m.position + 1} von ${m.anzahl}` : "", m.name].filter(Boolean).join(" · ") : "";
   spKnopf("spzurueck", "zurueck", radio ? "Vorheriger Sender" : "Vorheriger Titel", laeuft);
   spKnopf("spstopp", "stopp", "Stopp", laeuft);
@@ -1451,8 +1476,23 @@ function zeigeSpieler() {
   if (!m.fehler) $("spsuchbereich").hidden = !(da && m.sammlung);
   $("spsuchen").disabled = $("spzufall").disabled = spieler.wartet || !da;
 }
+function spStelle(s) {          // links vergangen, rechts verbleibend
+  $("spzeit").textContent = spZeit(s); $("sprest").textContent = "−" + spZeit($("spbalken").max - Math.floor(s || 0));
+  $("spbalken").setAttribute("aria-valuetext", spZeit(s));
+}
+/* Spulen: sofort anzeigen und die Tasten frei lassen, damit mehrfaches Antippen zählt. Erst die letzte Antwort gilt. */
+async function spSpulen(aktion, wert) {
+  const m = spieler.m || {};
+  if (!m.dauer_s || spieler.wartet) return;
+  m.zeit_s = Math.max(0, Math.min(m.dauer_s, aktion === "spulen" ? (m.zeit_s || 0) + wert : wert));
+  spieler.nr++; spieler.spult++; zeigeSpieler();
+  let j; try { j = await api("/api/musik", { aktion, wert }); } catch (_) { j = { fehler: "Der Pi antwortet gerade nicht." }; }
+  spieler.spult--;
+  if (j.fehler || j.text) meldung("spmeldung", j, j.text); else meldungWeg("spmeldung");
+  if (!j.fehler && !spieler.spult && !spieler.wartet) musikZustand(j);
+}
 async function ladeSpieler() {   // alle 2 s: Sprache und Handys steuern mit
-  if (spieler.fragt || spieler.wartet) return;
+  if (spieler.fragt || spieler.wartet || spieler.spult) return;
   spieler.fragt = true;
   const nr = spieler.nr;
   try { const j = await api("/api/musik/stand"); if (nr === spieler.nr) musikZustand(j); }
@@ -1468,7 +1508,7 @@ async function spSenden(befehl) {
     const j = await api("/api/musik", befehl);
     if (j.fehler) return meldung("spmeldung", j);
     musikZustand(j);
-    if (laut) return meldungWeg("spmeldung");
+    if (laut || !j.text) return meldungWeg("spmeldung");      // Text gibt es nur, wenn etwas nicht ging
     meldung("spmeldung", j, j.text);
     spieler.meldeuhr = setTimeout(() => meldungWeg("spmeldung"), 8000);
   } catch (_) { meldung("spmeldung", { fehler: "Der Pi antwortet gerade nicht." }); }
@@ -1480,6 +1520,20 @@ $("spstopp").onclick = () => spSenden({ aktion: "stopp" });
 $("spspielen").onclick = () => spSenden({ aktion: spieler.m && spieler.m.zustand === "spielt" ? "pause" : "weiter" });
 $("spweiter").onclick = () => spSenden({ aktion: "naechstes" });
 $("spmischen").onclick = () => spSenden({ aktion: "mischen" });
+$("spminus").onclick = () => spSpulen("spulen", -15);
+$("spplus").onclick = () => spSpulen("spulen", 15);
+let spGezogen = null;            // Titel beim Anfassen des Balkens: Kam inzwischen der nächste, wird dort nicht gespult
+$("spbalken").oninput = () => {
+  if (spGezogen === null) spGezogen = spieler.stelle = spieler.m.titel.pfad;
+  if (spieler.stelle !== null) spStelle(Number($("spbalken").value));
+};
+$("spbalken").onchange = () => {
+  const m = spieler.m || {}, gilt = !!m.titel && m.titel.pfad === spGezogen;
+  spGezogen = spieler.stelle = null;
+  if (gilt) spSpulen("springen", Number($("spbalken").value)); else zeigeSpieler();
+};
+// Zurück auf die alte Stelle gezogen: Dann meldet der Browser keine Änderung
+for (const e of ["pointerup", "pointercancel", "blur"]) $("spbalken").addEventListener(e, () => setTimeout(() => { spGezogen = spieler.stelle = null; }, 100));
 $("splaut").oninput = () => { spieler.zieht = true; $("splautwert").textContent = $("splaut").value + " %"; };
 $("splaut").onchange = () => { spieler.zieht = false; spSenden({ aktion: "lautstaerke", wert: Number($("splaut").value) }); };
 $("spzufall").onclick = () => spSenden({ art: "alles" });
@@ -1857,15 +1911,17 @@ function warteAufLaden() {
       box.hidden = false;
       const anteil = f.gesamt ? Math.min(100, Math.round(100 * f.geladen / f.gesamt)) : 0;
       box.querySelector(".balken i").style.width = anteil + "%";
-      box.querySelector(".ladetext").textContent = f.gesamt ? `${mb(f.geladen)} von ${mb(f.gesamt)} MB · ${anteil} %` : f.text || "Verbinde …";
-      if (f.fertig) { clearInterval(ladeUhr); box.hidden = true; fertig(f); }
+      box.querySelector(".ladetext").textContent = $("sperreinfo").textContent =
+        f.gesamt ? `${mb(f.geladen)} von ${mb(f.gesamt)} MB · ${anteil} %` : f.text || "Verbinde …";
+      $("sperrestopp").hidden = !!f.fertig;
+      if (f.fertig) { clearInterval(ladeUhr); box.hidden = true; $("sperreinfo").textContent = ""; fertig(f); }
     };
     schritt(); ladeUhr = setInterval(schritt, 500);
   });
 }
 function verfolgeLaden() {   // ein Vorgang lief schon, als die Seite geladen wurde
   warteAufLaden().then((f) => {
-    meldung({ stimme: "stimmemeldung", stt: "sttmeldung" }[f.art] || "wwmeldung", f.fehler ? f : { hinweis: f.hinweis });
+    speicherMeldung({ stimme: "stimmemeldung", stt: "sttmeldung" }[f.art] || "wwmeldung", f);
     ladeModelle(); ladeStt();
   });
 }
@@ -2029,11 +2085,15 @@ function zeigeAenderungen() {
   zeigeStand();
 }
 let speichertGerade = false;
+/* Hat es geklappt, steht nichts da (dass gespeichert wird, zeigt die Sperre) – nur Fehler und Warnungen. */
+function speicherMeldung(mid, j) {
+  if (j.fehler || j.warnung) meldung(mid, { fehler: j.fehler || j.warnung }); else meldungWeg(mid);
+}
 async function schrittAusfuehren(mid, anfrage) {
-  meldung(mid, { hinweis: "Speichere …" });
+  meldungWeg(mid);
   let j = await anfrage();
   if (!j.fehler && (j.laeuft || (j.ok && j.hinweis === undefined))) j = await warteAufLaden();
-  meldung(mid, j.fehler ? j : { hinweis: j.hinweis || "Gespeichert." });
+  speicherMeldung(mid, j);
   return !j.fehler;
 }
 /* ---------- Speichern: ein Knopf für die ganze Seite ---------- */
@@ -2076,7 +2136,7 @@ function offen() {
   if (namen.length) dazu(namen.length === 1 ? "Schlüssel " + namen[0] : namen.length + " Schlüssel", true, ladeEnv, async () => {
     const fehler = [];
     for (const n of namen) { const j = await api("/api/env", { name: n, wert: env.neu[n] }); if (j.fehler) fehler.push(`${n}: ${j.fehler}`); }
-    meldung("envmeldung", fehler.length ? { fehler: fehler.join("\n") } : { hinweis: "Schlüssel gespeichert." });
+    speicherMeldung("envmeldung", { fehler: fehler.join("\n") });
     return !fehler.length;
   }, "env");
   return liste;
@@ -2091,10 +2151,27 @@ function zeigeStand() {
     : liste.length ? "Ungespeichert: " + liste.map((x) => x.name).join(", ") + "." : "Keine Änderungen.";
   $("speichern").disabled = !liste.length || speichertGerade;
 }
+/* Sperre über der ganzen Seite: Was man währenddessen eintippt, ginge beim Neuladen der Felder verloren. */
+function sperre(text) {   // ohne Text: Seite wieder frei
+  if (text && $("sperre").hidden) { $("sperreinfo").textContent = ""; $("sperrestopp").hidden = true; }
+  $("sperre").hidden = !text; $("app").inert = !!text;
+  $("sperretext").textContent = text || "";
+}
+/* Nach dem Neustart: true, sobald der Assistent wieder antwortet, false, wenn er es nach hoechstens ms nicht tut. */
+async function warteAufAssistent(hoechstens = 90000) {
+  for (const bis = Date.now() + hoechstens; Date.now() < bis;) {
+    try {
+      if (!(await api("/api/assistent", undefined, { signal: AbortSignal.timeout(8000) })).fehler) return true;
+    } catch (e) { if (e.message === "abgemeldet") throw e; }   // sonst nur kurz keine Verbindung: weiter versuchen
+    await new Promise((weiter) => setTimeout(weiter, 1000));
+  }
+  return false;
+}
 $("speichern").onclick = async () => {
   const liste = offen(), gut = [], schlecht = [];
   if (!liste.length) return;
   speichertGerade = true; zeigeStand(); meldungWeg("leistenmeldung");
+  sperre("Änderungen werden gespeichert");
   try {
     for (const s of liste) ((await s.speichern().catch(() => false)) ? gut : schlecht).push(s);
     // Neu laden, was gespeichert wurde (Fehlgeschlagenes bleibt zum Korrigieren stehen). Nach einer von Hand
@@ -2108,17 +2185,20 @@ $("speichern").onclick = async () => {
     const noch = new Set(offen().map((x) => x.id));
     const nicht = gut.filter((s) => noch.has(s.id));
     const ok = gut.filter((s) => !noch.has(s.id));
-    let text = ok.length ? "Gespeichert: " + ok.map((s) => s.name).join(", ") + "." : "";
-    if (ok.some((s) => s.neustart)) {
-      const d = await api("/api/dienst", { aktion: "restart" });
-      text += d.ok ? " Der Assistent startet neu (etwa 30 Sekunden)." : " Neustart fehlgeschlagen: " + (d.ausgabe || d.fehler);
-    } else if (ok.length) text += " Kein Neustart nötig.";
-    if (nicht.length) text += (text ? "\n" : "") + "Nach dem Speichern trotzdem noch anders: " + nicht.map((s) => s.name).join(", ") + " – bitte prüfen.";
-    if (schlecht.length) text += (text ? "\n" : "") + "Nicht gespeichert: " + schlecht.map((s) => s.name).join(", ") + " – siehe Meldung auf der Seite.";
-    meldung("leistenmeldung", schlecht.length || nicht.length ? { fehler: text } : { hinweis: text });
+    const probleme = [], namen = (l) => l.map((s) => s.name).join(", "), neustart = ok.some((s) => s.neustart);
+    if (nicht.length) probleme.push("Nach dem Speichern trotzdem noch anders: " + namen(nicht) + " – bitte prüfen.");
+    if (schlecht.length) probleme.push("Nicht gespeichert: " + namen(schlecht) + " – siehe Meldung auf der Seite.");
+    if (neustart) {
+      sperre((probleme.length ? "Nicht alles gespeichert" : "Änderungen gespeichert") + " - Dienst startet neu.");
+      const d = await api("/api/dienst", { aktion: "restart" }).catch((e) => ({ fehler: e.message }));
+      if (!d.ok) probleme.push("Gespeichert, aber der Neustart ist fehlgeschlagen: " + (d.ausgabe || d.fehler));
+      else if (!await warteAufAssistent()) probleme.push("Gespeichert, aber der Assistent antwortet nach dem Neustart nicht. Der Grund steht im Reiter Logs.");
+    }
+    // Hat alles geklappt, bleibt die Leiste leer
+    if (probleme.length) meldung("leistenmeldung", { fehler: probleme.join("\n") });
   } finally {
-    speichertGerade = false; zeigeStand();
-    setTimeout(() => ladeStatus().catch(() => {}), 3000);
+    speichertGerade = false; sperre(""); zeigeStand();
+    ladeStatus().catch(() => {});
   }
 };
 const dienst = async (aktion, text) => {

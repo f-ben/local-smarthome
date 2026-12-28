@@ -68,10 +68,16 @@ ebenfalls.
 
 ![Entwurf des Reiters: Radio, Sender bearbeiten, Sammlung](android/mockup_radio.png)
 
-**Oben** steht, was gerade läuft: Titel, Künstler, Album, Fortschritt, „Titel 3 von 12“. Beim Radio sind es der
-Sender mit der Marke „LIVE“ und der laufende Titel, falls der Sender ihn mitschickt. Darunter liegen Zurück, Stopp,
-Abspielen/Pause, Weiter und Mischen sowie ein Lautstärkeregler. Beim Radio wechseln Zurück und Weiter den Sender, Mischen
-ist aus.
+**Oben** steht zentriert, was gerade läuft: Titel, Künstler, Album, „Titel 3 von 12“. Beim Radio sind es der
+Sender mit der Marke „LIVE“ und der laufende Titel, falls der Sender ihn mitschickt. Darunter liegen
+15 Sekunden zurück, Zurück, Stopp, Abspielen/Pause, Mischen, Weiter und 15 Sekunden vor, dann zwei gleich lange Balken:
+der Fortschritt (links die vergangene, rechts die verbleibende Zeit) und die Lautstärke. Beim Radio
+wechseln Zurück und Weiter den Sender. Mischen ist dort aus. Hat ein Befehl geklappt, gibt es
+keine Meldung – das zeigt die Anzeige; nur was nicht ging, steht als Text da.
+
+**Spulen:** Den Fortschrittsbalken ziehen oder antippen springt an diese Stelle, die beiden runden Pfeile mit der 15
+springen 15 Sekunden zurück oder vor (mehrfach antippen zählt mehrfach). Pausierte Musik bleibt dabei pausiert. Über das
+Ende hinaus geht es bis zur letzten Sekunde, dann folgt der nächste Titel. Beim Radio gibt es das nicht, es ist live.
 
 **Der Schalter Radio / Sammlung** darunter wählt, was man aussucht; die laufende Musik stört er nicht. Die App merkt
 sich die Stellung.

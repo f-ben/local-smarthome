@@ -21,7 +21,8 @@ class MusikTest {
     private lateinit var server: HttpServer
     private val anfragen: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
-    private val status = """{"eingerichtet": true, "zustand": "spielt", "name": "Planet Punk von Die Ärzte",
+    @Volatile
+    private var status = """{"eingerichtet": true, "zustand": "spielt", "name": "Planet Punk von Die Ärzte",
         "position": 1, "anzahl": 12, "lautstaerke": 40, "zeit_s": 65.2, "dauer_s": 185.0,
         "titel": {"pfad": "Die Ärzte/Planet Punk/02 Schunder-Song.mp3", "kuenstler": "Die Ärzte",
                   "album": "Planet Punk", "titel": "Schunder-Song", "nummer": 2, "cd": 0, "dauer": 185.0},
@@ -35,7 +36,7 @@ class MusikTest {
             anfragen += "${ex.requestMethod} ${ex.requestURI.rawPath}${ex.requestURI.rawQuery?.let { "?$it" } ?: ""} $koerper".trim()
             val text = when (ex.requestURI.path) {
                 "/api/app/musik" -> if (ex.requestMethod == "GET") status
-                                    else status.replaceFirst("{", """{"text": "Nächster Titel: Super drei von Die Ärzte.", """)
+                                    else status.replaceFirst("{", """{"text": "Das war der letzte Titel.", """)
                 "/api/app/musik/suche" -> """{"kuenstler": [{"name": "Queen", "titel": 3}],
                     "alben": [{"name": "Greatest Hits", "kuenstler": "Queen", "titel": 1}],
                     "titel": [{"pfad": "Queen/Greatest Hits/01 Bohemian Rhapsody.mp3", "titel": "Bohemian Rhapsody"},
@@ -62,6 +63,8 @@ class MusikTest {
         assertEquals("3:05", MusikLogik.zeit(185.4))
         assertEquals("0:00", MusikLogik.zeit(null))
         assertEquals("1:02:05", MusikLogik.zeit(3725.0))
+        assertEquals("−0:15", MusikLogik.rest(185.4, 200.9))
+        assertEquals("−0:00", MusikLogik.rest(201.0, 200.9))
         val s = MusikStatus(zustand = "spielt", lautstaerke = 40, bibliothek = MusikBibliothek(titel = 9))
         assertEquals("spielt · 40 %", MusikLogik.unterzeile(MusikZustand(status = s), offline = false))
         assertEquals("nur im Heimnetz", MusikLogik.unterzeile(MusikZustand(status = s), offline = true))
@@ -98,7 +101,7 @@ class MusikTest {
     @Test
     fun befehlSchicktNurGesetzteFelder() = runTest {
         val s = api.musikBefehl(MusikBefehl(aktion = "naechstes"))
-        assertEquals("Nächster Titel: Super drei von Die Ärzte.", s.text)
+        assertEquals("Das war der letzte Titel.", s.text)
         assertEquals("""POST /api/app/musik {"aktion":"naechstes"}""", anfragen.last())
         api.musikBefehl(MusikBefehl(album = "Greatest Hits", kuenstler = "Queen"))
         assertEquals("""POST /api/app/musik {"album":"Greatest Hits","kuenstler":"Queen"}""", anfragen.last())
@@ -123,7 +126,7 @@ class MusikTest {
         assertEquals("spielt", m.zustand.value.status?.zustand)
         m.aktion("naechstes")
         scope.bis { m.zustand.value.meldung != null }
-        assertEquals("Nächster Titel: Super drei von Die Ärzte.", m.zustand.value.meldung)
+        assertEquals("Das war der letzte Titel.", m.zustand.value.meldung)
 
         m.lautstaerkeZiehen(150)
         assertEquals(100, m.zustand.value.lautstaerkeZiehen)
@@ -142,6 +145,57 @@ class MusikTest {
         assertEquals("Queen", m.zustand.value.treffer?.kuenstler?.single()?.name)
         m.sucheAendern("")
         assertNull(m.zustand.value.treffer)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun spulenUndBalkenZiehen() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val m = MusikModell({ api }, scope)
+        m.spulen(15)                                          // läuft nichts: keine Anfrage
+        assertTrue(anfragen.isEmpty())
+        m.laden()
+
+        // Zweimal schnell getippt: Die Anzeige springt sofort, beide zählen
+        m.spulen(15)
+        m.spulen(15)
+        assertEquals(95.2, MusikLogik.stelle(m.zustand.value), 0.01)
+        scope.bis { anfragen.size == 3 }
+        assertEquals(2, anfragen.count { it.endsWith("""{"aktion":"spulen","wert":15}""") })
+        m.spulen(-500)
+        assertEquals(0.0, MusikLogik.stelle(m.zustand.value), 0.01)
+        scope.bis { anfragen.last().endsWith("""{"aktion":"spulen","wert":-500}""") }
+
+        // Beim Ziehen gilt der Finger, auch wenn zwischendurch der Stand vom Pi kommt; gesendet wird beim Loslassen
+        val vorher = anfragen.size
+        m.stelleZiehen(100.4)
+        m.stelleZiehen(120.7)
+        m.laden()
+        assertEquals(120.7, MusikLogik.stelle(m.zustand.value), 0.01)
+        assertEquals(vorher + 1, anfragen.size)
+        m.stelleLoslassen()
+        assertNull(m.zustand.value.stelleZiehen)
+        assertEquals(120.7, MusikLogik.stelle(m.zustand.value), 0.01)
+        scope.bis { anfragen.last().endsWith("""{"aktion":"springen","wert":120}""") }
+        assertTrue(anfragen.last().endsWith("""{"aktion":"springen","wert":120}"""))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun ziehenGiltNichtFuerDenNaechstenTitel() = runTest {
+        val scope = TestScope(StandardTestDispatcher(testScheduler))
+        val m = MusikModell({ api }, scope)
+        m.laden()
+        m.stelleZiehen(150.0)
+        status = status.replace("02 Schunder-Song", "03 Hurra")
+        m.laden()
+        assertEquals(65.2, MusikLogik.stelle(m.zustand.value), 0.01)
+        val vorher = anfragen.size
+        m.stelleZiehen(151.0)                                 // der Finger ist noch drauf
+        m.stelleLoslassen()
+        scope.advanceUntilIdle()
+        assertNull(m.zustand.value.stelleZiehen)
+        assertEquals(vorher, anfragen.size)
     }
 
     /** Die Api läuft auf Dispatchers.IO (echte Threads): virtuelle Zeit vorspulen und kurz echt warten. */

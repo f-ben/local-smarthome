@@ -322,6 +322,79 @@ def test_eine_speichern_leiste_fuer_die_ganze_seite(web):
     assert uebersicht.index('id="karte-chat"') > uebersicht.index('id="systemwerte"')
 
 
+def test_hell_dunkel_knopf_so_hoch_wie_abmelden():
+    seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
+    rand = re.search(r"\n  \.knopf \{[^}]*?padding: (\d+px)", seite) or re.search(r"\.knopf[^{}]*\{[^}]*?padding: (\d+px)", seite)
+    zeile = re.search(r"body \{[^}]*font: 15px/([\d.]+)", seite)
+    assert re.search(r"#thema \{ padding: " + rand[1] + " ", seite)
+    assert f"#thema svg {{ width: {zeile[1]}em; height: {zeile[1]}em;" in seite
+
+
+@pytest.mark.parametrize("antwort, erwartet", [
+    ('{ok: true, hinweis: "nemotron3-nano-30b gespeichert."}', [True, None]),          # Bens Wunsch: nichts melden
+    ('{ok: true, hinweis: "x gespeichert. Achtung", warnung: "Achtung"}', [True, "Achtung"]),
+    ('{fehler: "geht nicht"}', [False, "geht nicht"]),
+])
+def test_nach_dem_speichern_nur_fehler_und_warnungen(antwort, erwartet):
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("node fehlt")
+    seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
+    logik = "function speicherMeldung" + seite.split("function speicherMeldung")[1].split("/* ---------- Speichern: ein Knopf")[0]
+    skript = f"""
+        let da = "alt"; const meldung = (id, j) => {{ da = j.fehler || j.hinweis; }}, meldungWeg = () => {{ da = null; }};
+        {logik}
+        schrittAusfuehren("m", async () => ({antwort})).then((ok) => process.stdout.write(JSON.stringify([ok, da])));"""
+    aus = subprocess.run(["node", "-e", skript], capture_output=True, text=True, check=True, encoding="utf-8", timeout=20).stdout
+    assert json.loads(aus) == erwartet
+    assert "Schlüssel gespeichert." not in seite and "Speichere …" not in logik
+
+
+def test_sperre_beim_speichern():
+    """Regression: Was man beim Speichern weiter eintippte, ging beim Neuladen der Felder ohne Hinweis verloren."""
+    seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
+    # Außerhalb von #app: das wird gesperrt (inert), die Sperre selbst muss bedienbar bleiben (Download abbrechen)
+    assert seite.index('<div id="sperre" hidden>') > seite.index("</footer>\n</div>")
+    sperre = seite.split('<div id="sperre" hidden>')[1].split("<script>")[0]
+    assert sperre.count("<i>.</i>") == 3 and "ladestopp" in sperre
+    assert re.search(r"#sperre \{[^}]*position: fixed; inset: 0;[^}]*backdrop-filter: blur", seite)
+    assert '$("app").inert = !!text' in seite
+    speichern = seite.split('$("speichern").onclick = async () => {')[1].split("\n};")[0]
+    # Gesperrt vor dem ersten Speicherschritt, wieder frei auf jedem Weg (finally)
+    assert speichern.index('sperre("Änderungen werden gespeichert")') < speichern.index("await s.speichern()")
+    assert 'sperre("")' in speichern.split("} finally {")[1]
+    assert '"Änderungen gespeichert") + " - Dienst startet neu."' in speichern
+    # In der Leiste stehen danach nur noch Fehler
+    assert "Der Assistent startet neu" not in speichern and "Kein Neustart nötig" not in speichern
+    assert re.findall(r'meldung\("leistenmeldung", \{ (\w+)', speichern) == ["fehler"]
+
+
+@pytest.mark.parametrize("antworten, hoechstens, erwartet", [
+    ('[{fehler: "aus"}, new Error("Failed to fetch"), {zustand: "bereit"}]', 90000, [True, 3]),
+    ('[{fehler: "aus"}]', 5000, [False, 5]),
+    ('[new Error("abgemeldet")]', 90000, ["abgemeldet", 1]),        # Anmeldeseite zeigen, nicht weiter warten
+])
+def test_warten_bis_der_assistent_wieder_antwortet(antworten, hoechstens, erwartet):
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("node fehlt")
+    seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
+    funktion = "async function warteAufAssistent" + seite.split("async function warteAufAssistent")[1].split("\n}\n")[0] + "\n}\n"
+    skript = f"""
+        const antworten = {antworten}; let n = 0, jetzt = 0;
+        Date.now = () => jetzt; globalThis.setTimeout = (f, ms) => {{ jetzt += ms; queueMicrotask(f); }};
+        AbortSignal.timeout = () => undefined;
+        const api = async () => {{ const a = antworten[Math.min(n++, antworten.length - 1)]; if (a instanceof Error) throw a; return a; }};
+        {funktion}
+        warteAufAssistent({hoechstens}).catch((e) => e.message).then((e) => process.stdout.write(JSON.stringify([e, n])));"""
+    aus = subprocess.run(["node", "-e", skript], capture_output=True, text=True, check=True, encoding="utf-8", timeout=20).stdout
+    assert json.loads(aus) == erwartet
+
+
 class FakeAssistent(BaseHTTPRequestHandler):
     """Steuerschnittstelle des Assistenten: /fragen als Server-Sent Events, /vergessen."""
     anfragen: list = []
@@ -473,6 +546,7 @@ def test_uebersicht_sprachausgabe_testen(web):
     uebersicht = seite.split('<section id="uebersicht"')[1].split("</section>")[0]
     assert "<h2>Sprachausgabe</h2>" in uebersicht and "Hier kann die Sprachausgabe getestet werden." in uebersicht
     assert "Zuletzt" not in uebersicht and "Noch nichts gefragt" not in seite
+    assert "Wie kann ich behilflich sein?" in uebersicht and "wie in der Handy-App.<br>" not in seite
     form = uebersicht.split('<form id="sagenform"')[1].split("</form>")[0]
     assert form.index("<textarea") < form.index("</textarea>") < form.index(">Sprechen<")      # mehrzeilig, Knopf darunter
     assert "chatlaut" not in seite and "im Wohnzimmer vorlesen" not in seite

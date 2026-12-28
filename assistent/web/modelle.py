@@ -418,7 +418,8 @@ class Modelle:
             rechen, ton = (f"{z:.1f}".replace(".", ",") for z in zeiten)
             ergebnis["hinweis"] += f" Der Testsatz brauchte {rechen} s Rechenzeit für {ton} s Ton."
             if zeiten[0] > zeiten[1]:
-                ergebnis["hinweis"] += " Das ist langsamer als Echtzeit, Piper antwortet hier schneller."
+                warnung = "Phonon ist hier langsamer als Echtzeit, Piper antwortet schneller."
+                ergebnis.update(hinweis=f"{ergebnis['hinweis']} {warnung}", warnung=warnung)
         return ergebnis
 
     def _phonon_subprozess(self, name: str, text: str):
@@ -683,11 +684,13 @@ class Modelle:
         falsch = self.nachpruefen({s: pruefen(s, werte[s])[0] for s in gesetzt})
         if falsch:
             return {"fehler": f"Gespeichert, aber beim Nachlesen falsch: {falsch}"}
-        hinweis = f"{len(gesetzt)} Einstellung{'en' if len(gesetzt) != 1 else ''} gespeichert."
+        ergebnis = {"ok": True, "hinweis": f"{len(gesetzt)} Einstellung{'en' if len(gesetzt) != 1 else ''} gespeichert."}
         if werte.get("wetter.dienst") == "openweathermap" and not self._schluessel("OPENWEATHERMAP_API_KEY"):
-            hinweis += (" OpenWeatherMap braucht noch den OPENWEATHERMAP_API_KEY (System → Schlüssel), "
-                        "bis dahin kommt das Wetter von Open-Meteo.")
-        return {"ok": True, "hinweis": hinweis}
+            # warnung: Die Seite zeigt nach dem Speichern nur Fehler und Warnungen, nicht den hinweis
+            warnung = ("OpenWeatherMap braucht noch den OPENWEATHERMAP_API_KEY (System → Schlüssel), "
+                       "bis dahin kommt das Wetter von Open-Meteo.")
+            ergebnis.update(hinweis=f"{ergebnis['hinweis']} {warnung}", warnung=warnung)
+        return ergebnis
 
     # ------------------------------------------------------------ Spracherkennung
 
@@ -927,15 +930,15 @@ class Modelle:
             if url != eingestellt:
                 text = yaml_wert_setzen(text, "lokal", "url", url)
             if self._modell_liste("lokal", url)[1]:
-                warnung = " Achtung: Der Server hat gerade keine Modellliste geliefert – Adresse prüfen."
+                warnung = "Achtung: Der Server hat gerade keine Modellliste geliefert – Adresse prüfen."
         text = yaml_wert_setzen(text, gehirn, "modell", modell)
         text = yaml_oben_setzen(text, "gehirn", gehirn)
         erwartet = {"gehirn": gehirn, f"{gehirn}.modell": modell}
         if gehirn == "lokal":
             erwartet["lokal.url"] = url
         ergebnis = self._speichern_und_neustarten(text, modell, erwartet)
-        if "hinweis" in ergebnis:
-            ergebnis["hinweis"] += warnung
+        if warnung and "hinweis" in ergebnis:
+            ergebnis.update(hinweis=f"{ergebnis['hinweis']} {warnung}", warnung=warnung)
         return ergebnis
 
     # ------------------------------------------------------------ Probehören

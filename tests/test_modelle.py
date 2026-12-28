@@ -307,7 +307,7 @@ def test_sprachmodell_ungueltige_eingaben(tmp_path):
 def test_sprachmodell_server_aus_warnt_aber_speichert(tmp_path):
     m, neustarts, _ = _sprachmodell(tmp_path, FakeModellServer(online=False), "assistent:\n  name: Alexa\n")
     e = m.sprachmodell_anwenden("lokal", "qwen", "http://basalt:8080/v1")
-    assert e["ok"] and "Achtung" in e["hinweis"] and neustarts == [1]
+    assert e["ok"] and "Achtung" in e["hinweis"] and e["warnung"].startswith("Achtung") and neustarts == [1]
     cfg = laden(tmp_path / "config.yaml")
     assert cfg["gehirn"] == "lokal" and cfg["lokal"]["url"] == "http://basalt:8080/v1"
 
@@ -408,7 +408,7 @@ def test_phonon_testen_dann_umstellen(tmp_path):
     assert s["engine"] == "piper" and "phonon:Henrik" in [x["id"] for x in s["phonon"]["liste"]]
     assert m.laden_starten("stimme", "phonon:Nele", anwenden=True) == {"ok": True}
     f = _warten(m)
-    assert "3,0 s" in f["hinweis"] and "langsamer als Echtzeit" in f["hinweis"] and neustarts == [1]
+    assert "3,0 s" in f["hinweis"] and "langsamer als Echtzeit" in f["hinweis"] and "langsamer" in f["warnung"] and neustarts == [1]
     cfg = laden(tmp_path / "config.yaml")["tts"]
     assert cfg["engine"] == "phonon" and cfg["phonon_stimme"] == "Nele" and cfg["stimme"] == "de_DE-thorsten-medium"
     assert "# Piper" in (tmp_path / "config.yaml").read_text(encoding="utf-8")
