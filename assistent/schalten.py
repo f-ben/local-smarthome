@@ -674,6 +674,24 @@ _KLINGT_NACH_AUSNAHME = re.compile(r"\b(außer\w*|ausser\w*|bis auf|ausgenommen|
                                    r"|(da)?lass\w*|rest\w*|übrig\w*|ander\w*|abgesehen|statt|sonst)\b", re.IGNORECASE)
 
 
+_FELDNAMEN = {"bereich": "bereiche", "bereiche": "bereiche", "raum": "bereiche", "raume": "bereiche", "zimmer": "bereiche",     # nach _falten
+              "gerat": "geraete", "gerate": "geraete", "ausser": "ausser", "ausnahme": "ausser", "ausnahmen": "ausser"}
+
+
+def felder_angleichen(aktionen) -> list:
+    """Fast richtig geschriebene Felder zurechtrücken. Nemotron schrieb bei „Licht im Büro aus“ "bereich" statt "bereiche": Der Raum
+    fiel weg, und es wären 12 Lampen im ganzen Haus ausgegangen (28.12.2026)."""
+    def angleichen(a: dict) -> dict:
+        falsch = {k: feld for k in a if (feld := _FELDNAMEN.get(_falten(str(k)))) and k != feld}
+        neu = {k: v for k, v in a.items() if k not in falsch}
+        for k, feld in falsch.items():
+            log.info("Feld %r als %r gelesen", k, feld)
+            neu[feld] = list(dict.fromkeys(_liste(neu.get(feld)) + _liste(a[k])))
+        return neu
+    aktionen = [aktionen] if isinstance(aktionen, dict) else aktionen if isinstance(aktionen, list) else []
+    return [angleichen(a) if isinstance(a, dict) else a for a in aktionen]
+
+
 def _genannte_namen(aktionen: list[dict]) -> list[str]:
     """Alles, was die KI an Geräten, Ausnahmen und Räumen hingeschrieben hat."""
     return [x for a in aktionen for k in ("geraete", "ausser", "bereiche") for x in _liste(a.get(k))]
@@ -748,7 +766,9 @@ def _nichts_vergessen(satz: str, aktionen: list, fertig: list["_Aktion"], haus: 
     ids = set().union(*(a.ids | haus.einzeln(a.ids) | a.verschont for a in fertig))
     felder = [haus.w(_wie_gesagt(x, satz)) for x in _genannte_namen(aktionen)]
     genannt = set().union(*felder, *(haus.raumname(f) for f in felder))
-    da = _basen(genannt.union(*(haus.raum_weit[e] | haus.etage[e] | haus.worte[e] for e in ids)))
+    # Eine Aktion fürs ganze Haus trifft jeden Raum. Sie zählt nicht: „Licht im Büro aus“ ohne Raum wären alle Lampen (28.12.2026)
+    gezielt = set().union(*((set() if a.ueberall else a.ids | haus.einzeln(a.ids)) | a.verschont for a in fertig))
+    da = _basen(genannt.union(*(haus.raum_weit[e] | haus.etage[e] | haus.worte[e] for e in gezielt)))
     raeume = _basen(set().union(*haus.raum_weit.values())) - _basen(_ALLGEMEIN | _ETAGEN)
     mehrere = re.search(r"\bund\b|\bsowie\b|,", satz, re.IGNORECASE)
     for wort in re.findall(r"[^\W\d_]+", satz):
@@ -767,7 +787,7 @@ def gesagt_pruefen(gesagt: str, aktionen, satz: str | None = None) -> None:
         return
     if satz is not None and umschalten(gesagt) and not umschalten(satz) and not _UM_UND_RICHTUNG.search(gesagt):
         raise SchaltFehler("Gesagt wurde „umschalten“, das fehlt im Satz.", endgueltig=False)
-    aktionen = [a for a in ([aktionen] if isinstance(aktionen, dict) else aktionen or []) if isinstance(a, dict)]
+    aktionen = [a for a in felder_angleichen(aktionen) if isinstance(a, dict)]
     # „Licht“ ist keine Ausnahme: Damit umging Nemotron bei „Licht im Bad lieber nicht aus“ die Sperre (24.12.2026)
     echte_ausnahme = any(worte(str(x)) - _ALLGEMEIN for a in aktionen for x in _liste(a.get("ausser")))
     if _BLEIBT_SO.search(gesagt) or (_LIEBER_NICHT.search(gesagt) and not echte_ausnahme):
@@ -791,6 +811,7 @@ class _Aktion:
     verschont: set[str]
     alle: bool
     genannt: dict[str, set[str]] = field(default_factory=dict)      # gesprochener Name → gefundene Geräte
+    ueberall: bool = False      # ganzes Haus: weder Raum noch Gerät genannt
 
 
 def _genanntes_geraet(satz: str, haus: _Haus) -> str:
@@ -922,7 +943,7 @@ def _aktion_lesen(roh, haus: _Haus, satz: str, auswahl: Auswahl | None) -> _Akti
     rest = haus.ohne(ids, verschont)
     if wertfehler and (haus.frei(rest) or not rest):
         raise wertfehler
-    return _Aktion(domain, dienst, werte, rest, verschont, alle and not geraete, genannt)
+    return _Aktion(domain, dienst, werte, rest, verschont, alle and not geraete, genannt, ueberall=not geraete and not bereiche)
 
 
 def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, auswahl) -> set[str]:
@@ -1248,9 +1269,8 @@ def planen(aktionen, geraete: list[dict], satz: str = "", auswahl: Auswahl | Non
            rueckfrage_ab: int = 8, rueckfrage_arten=("climate",), rueckfrage_namen=()) -> Plan:
     """Absicht der KI → geprüfter Plan. geraete: [{"entity_id", "name", "zustand", "bereich", "etage", "klasse", "mitglieder"}].
     Wirft SchaltFehler, wenn irgendetwas nicht passt; dann darf nichts geschaltet werden, auch nicht der Rest."""
-    if isinstance(aktionen, dict):
-        aktionen = [aktionen]
-    if not isinstance(aktionen, list) or not aktionen:
+    aktionen = felder_angleichen(aktionen)
+    if not aktionen:
         raise SchaltFehler("Keine Aktion angegeben.", endgueltig=False)
     haus = _Haus([g for g in geraete if _art(g["entity_id"]) in DIENSTE])
     satz = haus.trennen(satz)

@@ -111,11 +111,37 @@ def test_ideal_deckt_alle_schaltsaetze_ab():
     ("Mach die Rollos in der Küche zu", A("cover", "set_cover_position", ["Küche"], alle=True, position=50), "kein Wert"),
     ("Licht im Büro aus", A("light", AUS, ["Badezimmer"], alle=True), "kommt in"),
     ("Mach unten alle Rollos zu", A("cover", ZU, alle=True), "Etage"),
+    ("Licht im Büro aus", A("light", AUS, alle=True), "Büro"),                    # wären alle Lampen im Haus (28.12.2026)
+    ("Licht im Büro aus", A("light", AUS, ["ganzes Haus"], alle=True), "Büro"),
+    ("Licht im Büro aus", {"domain": "light", "dienst": AUS, "ort": ["Büro"], "alle": True}, "Büro"),
 ])
 def test_erfundenes_und_vergessenes_wird_abgelehnt_und_neu_versucht(satz, aktion, grund):
     with pytest.raises(SchaltFehler, match=grund) as e:
         plane(Haus(), [aktion], satz)
     assert not e.value.endgueltig
+
+
+@pytest.mark.parametrize("felder", [
+    {"bereich": ["Büro"]}, {"bereich": "Büro"}, {"Bereiche": ["Büro"]}, {"raum": "Büro"}, {"Räume": ["Büro"]}, {"raeume": ["Büro"]},
+    {"bereiche": [], "bereich": ["Büro"]}, {"bereiche": ["Büro"], "raum": "Büro"}])
+def test_falsch_geschriebenes_feld_schaltet_nicht_das_ganze_haus(felder):
+    """Nemotron schrieb "bereich" statt "bereiche": „Soll ich wirklich 12 Lampen ausschalten?“ (28.12.2026)"""
+    plan = plane(Haus(), [{"domain": "light", "dienst": AUS, "alle": True, **felder}], "Licht im Büro aus")
+    assert set(plan.betroffen) == {"light.buro_deckenlampe", "light.schreibtisch"} and not plan.frage
+
+
+def test_feldnamen_angleichen():
+    richtig = A("light", AUS, ["Büro"], ["Lampe"], ausser=["Spiegel"], brightness_pct=5)
+    assert schalten.felder_angleichen(richtig) == [richtig] and schalten.felder_angleichen(None) == []
+    assert schalten.felder_angleichen([{"gerät": "Lampe", "außer": "Spiegel"}, "x"]) == [{"geraete": ["Lampe"], "ausser": ["Spiegel"]}, "x"]
+    schalten.gesagt_pruefen("Licht im Bad aus außer dem Spiegel", [{"domain": "light", "dienst": AUS, "außer": ["Spiegel"]}])
+
+
+def test_ganzes_haus_neben_einem_geraet_in_einem_raum():
+    """Die Schreibtischlampe steht im Büro, der Raum muss dafür nicht extra in bereiche stehen."""
+    plan = plane(Haus(), [A("light", AUS, geraete=["Schreibtischlampe"]), A("cover", ZU, alle=True)],
+                 "Schreibtischlampe im Büro aus und alle Rollos zu")
+    assert {s.dienst for s in plan.schritte} == {AUS, ZU}
 
 
 @pytest.mark.parametrize("satz, aktion, wort", [

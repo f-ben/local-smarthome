@@ -139,6 +139,9 @@ kurzen KI-Schritt. So bleibt die Werkzeugliste klein, und der Prompt zum Schalte
 - **`alle` muss ausdrücklich dastehen.** In der Messung hieß eine leere Geräteliste „alle“; eine überflüssige Aktion
   schaltete dadurch den ganzen Raum. Künftig gilt: weder `geraete` noch `alle` → nichts schalten.
 - Ganzes Haus = leere `bereiche`. Modelle schreiben auch „ganzes Haus“ oder „alle“; das Programm nimmt beides an.
+- Fast richtige Feldnamen (`bereich`, `raum`, `gerät`, `außer` …) rückt `felder_angleichen` zurecht. Nennt der Satz einen Raum, der in
+  einer Aktion fürs ganze Haus nicht vorkommt, wird nichts geschaltet und einmal neu gefragt. Nemotron schrieb bei „Licht im Büro aus“
+  `bereich`, und nur die Rückfrage hielt 12 Lampen auf (28.12.2026).
 - Der bessere Satz im Prompt: „Meist reicht eine Aktion; eine zweite nur, wenn der Satz wirklich zwei verschiedene Dinge
   verlangt. Was nur so bleiben soll, wie es ist, steht in "ausser" und bekommt keine Aktion.“
 
