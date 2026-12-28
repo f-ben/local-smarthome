@@ -395,13 +395,17 @@ def test_web_und_app_teilen_eine_liste(web):  # noqa: F811
 
 # ---------------------------------------------------------------- Webseite: Reiter „Musik“
 
-def test_reiter_musik_mit_radio_zuerst():
+def test_reiter_musik_mit_steuerung_zuerst():
     seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
     reiter = re.findall(r'<button data-ziel="(\w+)"', seite)
     assert reiter[:3] == ["uebersicht", "musik", "schnellzugriff"]
     assert set(reiter) == set(re.findall(r'<section id="(\w+)"', seite))
     musik = seite.split('<section id="musik">')[1].split("</section>")[0]
-    assert re.findall(r"<h2>(.*?)</h2>", musik) == ["Radiostationen", "Musik vom NAS"]
+    assert re.findall(r"<h2>(.*?)</h2>", musik) == ["Musiksteuerung", "Radiostationen", "Musik vom NAS"]
+    spieler = musik.split('id="karte-radio"')[0]
+    for k in ("sptitel", "spzurueck", "spstopp", "spspielen", "spweiter", "spmischen", "splaut", "spsuche", "sptreffer"):
+        assert f'id="{k}"' in spieler, k
+    assert "musiksuche" not in seite                          # das alte Probefeld bei der Freigabe ist weg
     # darunter die Regler der Gruppe „Musik“, samt eigener Meldung, falls Speichern scheitert
     assert musik.index("karte-musik") < musik.index('id="reglermusik"') < musik.index('id="reglermusikmeldung"')
     assert 'g.titel === "Musik" ? "reglermusik"' in seite

@@ -251,6 +251,7 @@ Anmeldung gesperrt.
 | `/api/regler` | Einstellungen als Regler (`art`: zahl, schalter, auswahl, adresse) | `{werte: {schluessel: wert}}`; wird nach dem Speichern nachgelesen |
 | `/api/schnellzugriff` | `{befehle, eigen, standard, symbole}` – Kacheln der App; `eigen`: steht `app.befehle` in `config.yaml` | `{befehle: [{titel, satz, entity, symbol}]}` speichern (geprüft, sofort wirksam) oder `{standard: true}` |
 | `/api/musik` | Freigabe, Benutzer, `helfer`/`mpv` (eingerichtet?), `einhaengen` (Status), `musik` (Zustand und Sammlung) | `{aktion: verbinden, freigabe, benutzer, passwort, smb_optionen}` · `{aktion: trennen}` · `{aktion: einlesen}` · sonst wie `POST /api/app/musik` |
+| `/api/musik/stand`, `/api/musik/suche?q=` | nur der Zustand (für die Musiksteuerung, alle 2 s) bzw. Treffer in der Sammlung, wie `GET /api/app/musik` und `GET /api/app/musik/suche` | – |
 | `/api/radio` | Radiostationen `{sender: [{id, name, url}], stand}` | `{sender: [...], stand}` ersetzt die ganze Liste; mit `stand` nur, wenn sie seit dem Laden niemand geändert hat (sonst `400`) |
 | `/api/freigaben` | Freigaben `{einstellungen: {integration, geraet, entitaet}, stand}`, je Ebene `{Kennung: {stufe: erlaubt\|lesen\|verboten, name}}` | `{einstellungen, stand}` ersetzt alles, gilt sofort; mit altem `stand` `400 {fehler, veraltet: true}` |
 | `/api/freigaben/live` | Server-Sent Events, solange die Seite offen ist: `einstellungen`, `liste` (Integrationen mit Geräten und Entitäten), `zustand` (`{entity_id: Zustand}`), `verbindung` (`{verbunden}`), `ping` | – |

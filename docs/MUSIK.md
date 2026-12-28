@@ -2,7 +2,7 @@
 
 Der Assistent spielt MP3, OGG und andere Audiodateien von einer Netzwerkfreigabe (SMB, also Windows-Freigabe oder
 NAS) und [Internetradio](#internetradio). Beides läuft über dieselbe Ausgabe wie die Stimme, also über USB oder eine
-Bluetooth-Box. Gesteuert wird es per Sprache, im Reiter „Musik“ der Handy-App oder zum Ausprobieren im Webinterface.
+Bluetooth-Box. Gesteuert wird es per Sprache, im Reiter „Musik“ der Handy-App oder im Webinterface.
 Man kann eins ohne das andere nutzen: Radio geht ohne NAS, die Sammlung ohne eingetragene Sender.
 
 YouTube und Spotify sind (noch) nicht eingebaut, siehe [OFFENE_PUNKTE.md](OFFENE_PUNKTE.md).
@@ -85,6 +85,15 @@ sich die Stellung.
 Die Anzeige aktualisiert sich alle 2 Sekunden, solange der Reiter offen ist, so sieht man auch, was per Sprache
 gesteuert wurde. Der Ton kommt immer aus dem Wohnzimmer, nicht aus dem Handy. Offline (außerhalb des Heimnetzes ohne
 Tunnel) gehen Musik und Radio nicht.
+
+## Webinterface: Reiter „Musik“
+
+Die erste Gruppe **Musiksteuerung** zeigt und kann dasselbe wie der obere Teil des App-Reiters. Sie aktualisiert sich alle
+2 Sekunden, solange der Reiter offen ist. Gibt es eine Sammlung, steht darunter ein Textfeld:
+
+- **Tippen** zeigt passende Titel, Künstler, Alben und Playlists; Antippen spielt genau diesen Treffer.
+- **„Spielen“** oder die Eingabetaste nimmt das Passendste, so wie „Alexa, spiel …“.
+- **„Zufall“** spielt gemischt aus der ganzen Sammlung.
 
 ## Sammlung und Suche
 

@@ -240,6 +240,29 @@
   .szvt { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .szvu { font-size: 12px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .szvk.leer { grid-column: 1 / -1; text-align: center; color: var(--leise); font-size: 13px; }
+  /* Musiksteuerung */
+  .sptitel { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+  .sptitel .marke { flex: none; }
+  .spbalken { height: 4px; border-radius: 2px; background: var(--linie); overflow: hidden; margin-top: 12px; }
+  .spbalken > i { display: block; height: 100%; width: 0; background: var(--akzent); }
+  .spzeiten { display: flex; justify-content: space-between; font-size: 12px; color: var(--leise); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .spknoepfe { display: flex; justify-content: space-evenly; align-items: center; max-width: 420px; margin: 14px auto 0; }
+  .spknopf { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--akzent-hell); color: var(--akzent);
+             display: grid; place-items: center; cursor: pointer; }
+  .spknopf.gross { width: 56px; height: 56px; background: var(--akzent); color: var(--karte); }
+  .spknopf:disabled { opacity: .35; cursor: default; }
+  .spknopf svg, .splaut svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .spknopf svg.voll { fill: currentColor; }
+  .splaut { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--leise); }
+  .splaut input { flex: 1 1 auto; min-width: 0; }
+  .splaut output { width: 46px; text-align: right; font-size: 13px; }
+  .spgruppe { font-size: 13px; font-weight: 600; color: var(--akzent); margin: 12px 0 2px; }
+  .sptreffer { display: block; width: 100%; padding: 9px 2px; border: 0; border-top: 1px solid var(--linie); background: none; color: inherit;
+               font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sptreffer:hover { color: var(--akzent); }
+  .sptreffer .klein { display: block; overflow: hidden; text-overflow: ellipsis; }
+  #sptreffer { max-height: 420px; overflow-y: auto; }
+  #spsuchbereich[hidden], .spzeiten[hidden], .spbalken[hidden] { display: none; }
   /* Radiostationen */
   .rdzeile { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--linie); }
   .rdzeile:first-child { border-top: 0; }
@@ -495,8 +518,35 @@
     <div class="meldung" id="reglermeldung"></div>
   </section>
 
-  <!-- Musik: Radiostationen, Freigabe auf dem NAS, Regler -->
+  <!-- Musik: Steuerung wie in der App, Radiostationen, Freigabe auf dem NAS, Regler -->
   <section id="musik">
+    <div class="karte" id="karte-spieler">
+      <h2>Musiksteuerung</h2>
+      <div class="sptitel"><span id="sptitel">Es läuft nichts</span><span class="marke gut" id="splive" hidden>LIVE</span></div>
+      <div class="klein" id="spunter"></div>
+      <div class="spbalken" id="spbalken" hidden><i></i></div>
+      <div class="spzeiten" id="spzeiten" hidden><span id="spzeit"></span><span id="spdauer"></span></div>
+      <div class="klein" id="spliste"></div>
+      <div class="spknoepfe">
+        <button class="spknopf" id="spzurueck" type="button"></button>
+        <button class="spknopf" id="spstopp" type="button"></button>
+        <button class="spknopf gross" id="spspielen" type="button"></button>
+        <button class="spknopf" id="spweiter" type="button"></button>
+        <button class="spknopf" id="spmischen" type="button"></button>
+      </div>
+      <div class="splaut"><span id="splautsymbol"></span>
+        <input type="range" id="splaut" min="0" max="100" step="1" value="0" aria-label="Musiklautstärke" disabled><output id="splautwert"></output></div>
+      <div class="meldung" id="spmeldung"></div>
+      <div id="spsuchbereich" hidden>
+        <form class="reihe" id="spform" style="margin-top:14px">
+          <input type="text" id="spsuche" placeholder="Lied, Künstler, Album oder Playlist" aria-label="Lied aus der Sammlung" maxlength="100"
+            autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="go" style="flex:1 1 200px;min-width:0">
+          <button class="knopf" id="spsuchen">Spielen</button>
+          <button class="knopf zweit" type="button" id="spzufall">Zufall</button>
+        </form>
+        <div id="sptreffer"></div>
+      </div>
+    </div>
     <div class="karte" id="karte-radio">
       <h2>Radiostationen</h2>
       <div class="klein" style="margin-bottom:10px">Name und Adresse (URL) des Senders eintragen, um Internetradio zu hören. ▶ spielt
@@ -530,13 +580,6 @@
         <button class="knopf zweit" id="musiktrennen">Trennen</button>
       </div>
       <div class="klein" id="musikstatus" style="margin-top:10px"></div>
-      <details style="margin-top:10px"><summary class="klein">Probe: etwas abspielen</summary>
-        <div class="reihe" style="margin-top:8px">
-          <input type="text" id="musiksuche" placeholder="Künstler, Album oder Titel" style="flex:1 1 200px;min-width:0">
-          <button class="knopf zweit" id="musikspielen">Spielen</button>
-          <button class="knopf zweit" id="musikstopp">Stopp</button>
-        </div>
-      </details>
       <div class="meldung" id="musikmeldung"></div>
     </div>
     <div id="reglermusik"></div>
@@ -649,14 +692,6 @@
           <button class="knopf zweit" type="button" id="wlanabbruch">Abbrechen</button></div>
       </form>
     </div>
-    <div class="karte">
-      <h2>Notfall-Hotspot</h2>
-      <div class="klein">Findet der Pi kein bekanntes WLAN, öffnet er nach einigen Minuten ein eigenes Netz (<span id="hotspotname"></span>). Damit verbinden und <b>http://10.42.0.1</b> öffnen.</div>
-      <div class="reihe" style="margin-top:10px">
-        <button class="knopf zweit" id="hotspotan">Hotspot jetzt starten</button>
-        <button class="knopf zweit" id="hotspotaus">Hotspot beenden</button>
-      </div>
-    </div>
     <div class="karte" id="ausgabekarte" hidden>
       <h2>Ausgabe – worüber Ton und Musik laufen</h2>
       <ul class="liste" id="ausgabeliste"></ul>
@@ -754,6 +789,16 @@
       <div class="meldung" id="updatemeldung"></div>
     </div>
     <div class="karte">
+      <h2>Notfall-Hotspot</h2>
+      <div class="klein">Findet der Pi kein bekanntes WLAN, öffnet er nach einigen Minuten ein eigenes Netz (<span id="hotspotname"></span>). Damit verbinden und <b>http://10.42.0.1</b> öffnen.</div>
+      <div class="reihe" style="margin-top:10px">
+        <button class="knopf zweit" id="hotspotan">Hotspot jetzt starten</button>
+        <button class="knopf zweit" id="hotspotaus">Hotspot beenden</button>
+        <span class="klein" id="hotspotstand"></span>
+      </div>
+      <div class="meldung" id="hotspotmeldung"></div>
+    </div>
+    <div class="karte">
       <h2>Pi</h2>
       <button class="knopf gefahr" id="pineustart">Pi neu starten</button>
       <div class="meldung" id="pimeldung"></div>
@@ -791,6 +836,10 @@ function meldung(id, j, okText) {
   const m = $(id);
   m.className = "meldung " + (j && j.fehler ? "fehler" : "ok");
   m.textContent = j && j.fehler ? j.fehler : (okText || (j && j.hinweis) || "Erledigt.");
+}
+function symbolAus(pfad, klasse = "") {
+  const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+  s.setAttribute("viewBox", "0 0 24 24"); if (klasse) s.setAttribute("class", klasse); p.setAttribute("d", pfad); s.append(p); return s;
 }
 const meldungWeg = (id) => { $(id).className = "meldung"; };
 const urlOhneStrich = (u) => u.trim().replace(/\/+$/, "");
@@ -830,7 +879,7 @@ document.querySelectorAll("#reiter button").forEach((b) => b.onclick = () => {
   if (reiter === "schnellzugriff" && szJson() === sz.geladen) ladeSchnellzugriff();   // Ungespeichertes nicht verwerfen
   if (reiter === "werkzeuge") ladeWerkzeuge();
   if (reiter === "netzwerk") { ladeWlan(); ladeAusgabe(); ladeBt(); }
-  if (reiter === "system") { ladeGeraete(); if (!configGeaendert()) ladeConfig(); if (!promptGeaendert()) ladePrompt(); if (!kleinGeaendert()) ladeKlein(); if (!Object.keys(env.neu).length) ladeEnv(); }
+  if (reiter === "system") { ladeGeraete(); ladeHotspot().catch(() => {}); if (!configGeaendert()) ladeConfig(); if (!promptGeaendert()) ladePrompt(); if (!kleinGeaendert()) ladeKlein(); if (!Object.keys(env.neu).length) ladeEnv(); }
 });
 
 /* ---------- Werkzeuge ---------- */
@@ -1316,8 +1365,6 @@ function musikStatusText(j) {
       + (b.eingelesen_um ? `, eingelesen ${new Date(b.eingelesen_um * 1000).toLocaleString("de-DE")}` : ""));
     if (b.fehler) teile.push("Einlesen: " + b.fehler);
   } else if (m.fehler) teile.push(m.fehler);
-  if (m.titel && m.zustand !== "aus" && m.art !== "radio") teile.push((m.zustand === "spielt" ? "▶ " : "⏸ ") + (m.titel.titel || m.titel.pfad)
-    + (m.titel.kuenstler ? " – " + m.titel.kuenstler : ""));
   return teile.join(" · ");
 }
 async function ladeMusik() {
@@ -1329,7 +1376,7 @@ async function ladeMusik() {
     if ($(id).value === (musikGeladen[k] || "")) $(id).value = j[k] || "";
   musikGeladen = j;
   $("musikstatus").textContent = musikStatusText(j);
-  radioZustand(j.musik);
+  musikZustand(j.musik);
   clearTimeout(musikUhr);
   if (j.musik && j.musik.bibliothek && j.musik.bibliothek.laeuft && reiter === "musik") musikUhr = setTimeout(ladeMusik, 3000);
 }
@@ -1354,11 +1401,109 @@ $("musiktrennen").onclick = async () => {
   meldung("musikmeldung", await api("/api/musik", { aktion: "trennen" }));
   musikGeladen = {}; ladeMusik();
 };
-$("musikspielen").onclick = async () => {
-  const j = await api("/api/musik", { suche: $("musiksuche").value });
-  meldung("musikmeldung", j, j.text); ladeMusik();
+
+/* ---------- Musiksteuerung (wie in der App) ---------- */
+const SP_PFADE = {
+  zurueck: "M18,6v12l-8.5,-6zM6,6v12", weiter: "M6,6v12l8.5,-6zM18,6v12", spielen: "M8,5.5v13l10.5,-6.5z", pause: "M8,5.5v13M16,5.5v13",
+  stopp: "M8,7h8a1,1 0 0 1 1,1v8a1,1 0 0 1 -1,1h-8a1,1 0 0 1 -1,-1v-8a1,1 0 0 1 1,-1z",
+  mischen: "M3,7h3.5c2,0 3.2,1 4.3,2.6l2.4,3.8c1.1,1.6 2.3,2.6 4.3,2.6H21M18,13l3,3l-3,3M3,17h3.5c1.4,0 2.4,-0.5 3.3,-1.4M13.2,8.4c0.9,-0.9 1.9,-1.4 3.3,-1.4H21M18,4l3,3l-3,3",
+  laut: "M4,9v6h4l5,4V5L8,9zM16.5,8.5a5,5 0 0 1 0,7",
 };
-$("musikstopp").onclick = async () => { const j = await api("/api/musik", { aktion: "stopp" }); meldung("musikmeldung", j, j.text); ladeMusik(); };
+// nr zählt die angezeigten Zustände: eine Abfrage, die ein Befehl überholt hat, darf den neuen Stand nicht zurückdrehen
+const spieler = { m: null, nr: 0, wartet: false, zieht: false, fragt: false, suchuhr: null, meldeuhr: null };
+const spSymbol = (name) => symbolAus(SP_PFADE[name], name === "stopp" || name === "spielen" ? "voll" : "");
+function spZeit(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+const spTitelText = (t) => t.titel || t.pfad.split("/").pop().replace(/\.[^.]*$/, "");
+function spKnopf(id, symbol, text, an) {
+  const k = $(id);
+  if (k.dataset.symbol !== symbol) { k.dataset.symbol = symbol; k.replaceChildren(spSymbol(symbol)); }
+  k.title = k.ariaLabel = text; k.disabled = !an || spieler.wartet;
+}
+function musikZustand(m) { spieler.nr++; spieler.m = m || {}; zeigeSpieler(); radioZustand(m); }
+function zeigeSpieler() {
+  const m = spieler.m || {}, da = !!m.zustand, radio = m.art === "radio" && !!m.sender, spielt = m.zustand === "spielt";
+  const laeuft = !!m.titel && (spielt || m.zustand === "pause"), titel = laeuft || m.zustand === "gestoppt" ? m.titel : null;
+  $("sptitel").textContent = titel ? spTitelText(titel) : "Es läuft nichts";
+  $("splive").hidden = !(radio && spielt);
+  $("spunter").textContent = m.fehler ? m.fehler
+    : !da ? (m.eingerichtet === false ? "Noch keine Musik eingerichtet: unten einen Radiosender eintragen oder die Freigabe verbinden." : "")
+    : radio ? (m.laeuft || "Radio")
+    : titel ? [titel.kuenstler, titel.album].filter(Boolean).join(" · ") : m.sammlung ? "Unten etwas aussuchen oder „Alexa, spiel …“ sagen." : "Unten einen Sender aussuchen.";
+  const dauer = laeuft && m.dauer_s || 0;
+  $("spbalken").hidden = $("spzeiten").hidden = !dauer;
+  if (dauer) {
+    $("spbalken").firstChild.style.width = Math.min(100, 100 * (m.zeit_s || 0) / dauer) + "%";
+    $("spzeit").textContent = spZeit(m.zeit_s); $("spdauer").textContent = spZeit(dauer);
+  }
+  $("spliste").textContent = laeuft && !radio ? [m.anzahl > 1 ? `Titel ${m.position + 1} von ${m.anzahl}` : "", m.name].filter(Boolean).join(" · ") : "";
+  spKnopf("spzurueck", "zurueck", radio ? "Vorheriger Sender" : "Vorheriger Titel", laeuft);
+  spKnopf("spstopp", "stopp", "Stopp", laeuft);
+  spKnopf("spspielen", spielt ? "pause" : "spielen", spielt ? "Pause" : "Abspielen", !!titel);
+  spKnopf("spweiter", "weiter", radio ? "Nächster Sender" : "Nächster Titel", laeuft);
+  spKnopf("spmischen", "mischen", "Rest mischen", laeuft && !radio);
+  $("splaut").disabled = !da;
+  if (!spieler.zieht) { $("splaut").value = m.lautstaerke || 0; $("splautwert").textContent = da ? m.lautstaerke + " %" : ""; }
+  // Ist der Assistent nur kurz weg, bleibt das Suchfeld samt Eingetipptem stehen
+  if (!m.fehler) $("spsuchbereich").hidden = !(da && m.sammlung);
+  $("spsuchen").disabled = $("spzufall").disabled = spieler.wartet || !da;
+}
+async function ladeSpieler() {   // alle 2 s: Sprache und Handys steuern mit
+  if (spieler.fragt || spieler.wartet) return;
+  spieler.fragt = true;
+  const nr = spieler.nr;
+  try { const j = await api("/api/musik/stand"); if (nr === spieler.nr) musikZustand(j); }
+  catch (_) { if (nr === spieler.nr) musikZustand({ fehler: "Der Pi antwortet gerade nicht." }); }
+  finally { spieler.fragt = false; }
+}
+setInterval(() => { if (reiter === "musik" && !document.hidden && $("anmeldung").hidden) ladeSpieler(); }, 2000);
+async function spSenden(befehl) {
+  const laut = befehl.aktion === "lautstaerke";        // geht auch, während ein Sender noch verbindet
+  if (!laut) { if (spieler.wartet) return; spieler.wartet = true; zeigeSpieler(); }
+  clearTimeout(spieler.meldeuhr);
+  try {
+    const j = await api("/api/musik", befehl);
+    if (j.fehler) return meldung("spmeldung", j);
+    musikZustand(j);
+    if (laut) return meldungWeg("spmeldung");
+    meldung("spmeldung", j, j.text);
+    spieler.meldeuhr = setTimeout(() => meldungWeg("spmeldung"), 8000);
+  } catch (_) { meldung("spmeldung", { fehler: "Der Pi antwortet gerade nicht." }); }
+  finally { if (!laut) spieler.wartet = false; zeigeSpieler(); }
+}
+$("splautsymbol").append(spSymbol("laut"));
+$("spzurueck").onclick = () => spSenden({ aktion: "vorheriges" });
+$("spstopp").onclick = () => spSenden({ aktion: "stopp" });
+$("spspielen").onclick = () => spSenden({ aktion: spieler.m && spieler.m.zustand === "spielt" ? "pause" : "weiter" });
+$("spweiter").onclick = () => spSenden({ aktion: "naechstes" });
+$("spmischen").onclick = () => spSenden({ aktion: "mischen" });
+$("splaut").oninput = () => { spieler.zieht = true; $("splautwert").textContent = $("splaut").value + " %"; };
+$("splaut").onchange = () => { spieler.zieht = false; spSenden({ aktion: "lautstaerke", wert: Number($("splaut").value) }); };
+$("spzufall").onclick = () => spSenden({ art: "alles" });
+// „Spielen“ oder Eingabetaste: das Passendste, wie per Sprache. Antippen eines Treffers: genau das
+$("spform").onsubmit = (e) => { e.preventDefault(); const suche = $("spsuche").value.trim(); if (suche) spSenden({ suche }); else $("spsuche").focus(); };
+$("spsuche").oninput = () => { clearTimeout(spieler.suchuhr); spieler.suchuhr = setTimeout(spSuchen, 350); };
+async function spSuchen() {
+  const suche = $("spsuche").value.trim();
+  if (!suche) return $("sptreffer").replaceChildren();
+  let j; try { j = await api("/api/musik/suche?q=" + encodeURIComponent(suche)); } catch (_) { j = { fehler: "Der Pi antwortet gerade nicht." }; }
+  if (suche !== $("spsuche").value.trim()) return;      // inzwischen weitergetippt
+  const teile = [], mit = (...x) => x.filter(Boolean).join(" · ");
+  const gruppe = (name, liste, oben, unten, befehl) => {
+    if (liste && liste.length) teile.push(el("div", { className: "spgruppe", textContent: name }), ...liste.map((x, i) => el("button",
+      { className: "sptreffer", type: "button", onclick: () => spSenden(befehl(x, i)) }, oben(x), el("span", { className: "klein", textContent: unten(x) }))));
+  };
+  gruppe("Titel", j.titel, spTitelText, (t) => mit(t.kuenstler, t.album),
+         (_, i) => ({ pfade: j.titel.map((t) => t.pfad), start: i, name: `Suche „${suche}“` }));
+  gruppe("Künstler", j.kuenstler, (k) => k.name, (k) => k.titel + " Titel", (k) => ({ kuenstler: k.name }));
+  gruppe("Alben", j.alben, (a) => a.name, (a) => mit(a.kuenstler, a.titel + " Titel"), (a) => ({ album: a.name, kuenstler: a.kuenstler }));
+  gruppe("Playlists", j.listen, (n) => n, () => "", (n) => ({ liste: n }));
+  if (!teile.length) teile.push(el("div", { className: "klein", style: "margin-top:10px", textContent: j.fehler || "Nichts gefunden." }));
+  $("sptreffer").replaceChildren(...teile);
+}
 
 /* ---------- Radiostationen ---------- */
 const RD_HOECHSTENS = 50;
@@ -1414,13 +1559,13 @@ async function radioSpielen(s) {
   try {
     const j = await api("/api/musik", { radio: s.id });
     if (j.fehler) { meldung("radiomeldung", j); return ladeMusik(); }   // was vorher lief, ist jetzt aus
-    meldungWeg("radiomeldung"); radioZustand(j);
+    meldungWeg("radiomeldung"); musikZustand(j);
   } finally { rd.wartet = ""; rdKnoepfe(); }
 }
 async function radioStopp() {
   const j = await api("/api/musik", { aktion: "stopp" });
   if (j.fehler) return meldung("radiomeldung", j);
-  meldungWeg("radiomeldung"); radioZustand(j);
+  meldungWeg("radiomeldung"); musikZustand(j);
 }
 async function radioSpeichern() {
   const j = await api("/api/radio", { sender: rdAusgabe(rd.liste), stand: rd.stand });
@@ -2012,11 +2157,10 @@ function signal(n) { const s = el("span", { className: "signal" }); [25, 50, 70,
 let wlanZiel = "", wlanWarten = null;
 async function ladeWlan() {
   const j = await api("/api/wlan");
-  $("hotspotname").textContent = j.hotspot_ssid || "";
   zeigeLan(j.lan || []);
   // j.verbunden gilt auch fürs Kabel, hier zählt nur das WLAN
   const zeilen = [["Status", j.wlan ? "verbunden" : "nicht verbunden"], ["Netz", j.wlan || "–"],
-                  ["Signal", j.signal != null ? j.signal + " %" : "–"], ["Hotspot", j.hotspot ? "an" : "aus"]];
+                  ["Signal", j.signal != null ? j.signal + " %" : "–"]];
   $("wlanwerte").replaceChildren(...zeilen.flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
   const v = j.vorgang || {};
   if (v.status === "läuft") { meldung("wlanmeldung", { hinweis: v.meldung }); planeWlan(); }
@@ -2045,8 +2189,18 @@ $("wlanform").onsubmit = async (e) => {
   meldung("wlanmeldung", { hinweis: "Verbinde mit " + wlanZiel + " … Wechselt der Pi das Netz, ist diese Seite kurz weg." });
   planeWlan();
 };
-$("hotspotan").onclick = async () => { if (confirm("Hotspot starten? Das normale WLAN wird dafür getrennt.")) meldung("wlanmeldung", await api("/api/wlan/hotspot", { an: true }), "Hotspot läuft."); };
-$("hotspotaus").onclick = async () => meldung("wlanmeldung", await api("/api/wlan/hotspot", { an: false }), "Hotspot beendet.");
+/* Notfall-Hotspot (Reiter System) */
+async function ladeHotspot() {
+  const j = await api("/api/wlan");
+  $("hotspotname").textContent = j.hotspot_ssid || "";
+  $("hotspotstand").textContent = j.hotspot === undefined ? "" : j.hotspot ? "Hotspot ist an." : "Hotspot ist aus.";
+}
+async function hotspotSchalten(an) {
+  meldung("hotspotmeldung", await api("/api/wlan/hotspot", { an }), an ? "Hotspot läuft." : "Hotspot beendet.");
+  ladeHotspot().catch(() => {});
+}
+$("hotspotan").onclick = () => { if (confirm("Hotspot starten? Das normale WLAN wird dafür getrennt.")) hotspotSchalten(true); };
+$("hotspotaus").onclick = () => hotspotSchalten(false);
 
 /* ---------- Bluetooth ---------- */
 let btUhr = null;
@@ -2174,10 +2328,7 @@ const SZ_PFADE = {
 const SZ_NAMEN = { "": "Symbol: neutral", licht: "Licht", mond: "Mond", timer: "Timer", wetter: "Wetter", sonne: "Sonne", musik: "Musik", einkauf: "Einkauf" };
 const SZ_HOECHSTENS = 24;
 const sz = { liste: [], geladen: "[]", eigen: false, geraete: [], standard: [], zumStandard: false };
-function szSymbol(name) {
-  const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
-  s.setAttribute("viewBox", "0 0 24 24"); p.setAttribute("d", SZ_PFADE[name] || SZ_PFADE[""]); s.append(p); return s;
-}
+const szSymbol = (name) => symbolAus(SZ_PFADE[name] || SZ_PFADE[""]);
 function szAusgabe() {   // so, wie es gespeichert wird
   return sz.liste.map((b) => b.art === "geraet" ? { titel: b.titel.trim(), entity: b.entity.trim().toLowerCase(), symbol: b.symbol }
                                                 : { titel: b.titel.trim(), satz: b.satz.trim(), symbol: b.symbol });

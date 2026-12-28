@@ -510,6 +510,38 @@ def test_web_zeigt_den_grund_des_assistenten(web):
     assert c("/api/sagen", {"text": " "}) == (200, {"fehler": "text fehlt"})
 
 
-def test_suche_nur_noch_fuer_die_app(web):
+def test_web_musiksteuerung_wie_in_der_app(web):
+    c, app, eingabe, a, _ = web
+    mpv = a.werkzeuge._musik.mpv
+    code, m = c("/api/musik/stand")
+    assert code == 200 and m["zustand"] == "aus" and m["sammlung"] and m["eingerichtet"]
+    code, t = c("/api/musik/suche?q=planet%20punk")
+    assert code == 200 and [x["name"] for x in t["alben"]] == ["Planet Punk"] and len(t["titel"]) > 1
+    # Antippen eines Treffers: die Trefferliste ab diesem Titel
+    code, m = c("/api/musik", {"pfade": [x["pfad"] for x in t["titel"]], "start": 1, "name": "Suche „planet punk“"})
+    assert code == 200 and m["zustand"] == "spielt" and m["position"] == 1 and m["titel"] == t["titel"][1]
+    assert c("/api/musik", {"aktion": "pause"})[1]["zustand"] == "pause"
+    assert c("/api/musik", {"aktion": "lautstaerke", "wert": 0})[1]["lautstaerke"] == 0      # 0 ist nicht „kein Wert“
+    assert c("/api/musik/stand")[1]["titel"] == t["titel"][1]
+    assert c("/api/musik", {"aktion": "stopp"})[0] == 200 and not mpv.an
+    code, m = c("/api/musik", {"art": "alles"})                                               # Knopf „Zufall“
+    assert code == 200 and m["anzahl"] == 9
+    # Eingetipptes Lied mit „Spielen“: das Passendste, wie per Sprache
+    code, m = c("/api/musik", {"suche": "Bohemian Rhapsody"})
+    assert code == 200 and m["titel"]["titel"] == "Bohemian Rhapsody" and m["text"].startswith("Spiele")
+
+
+def test_web_musikstand_fragt_die_freigabe_nicht_ab(web):
+    """Die Seite holt den Stand alle 2 s: dafür darf nicht jedes Mal sudo mit dem Einhäng-Helfer laufen."""
+    c, app, *_ = web
+    app.cfg.setdefault("musik", {})["freigabe"] = "//nas/Musik"
+    gefragt = []
+    app.musikquelle.status = lambda: gefragt.append(1) or {"ok": True, "text": ""}
+    assert c("/api/musik/stand")[0] == 200 and not gefragt
+    assert c("/api/musik")[0] == 200 and gefragt == [1]
+
+
+def test_web_musik_nur_angemeldet(web):
     c, *_ = web
-    assert c("/api/musik/suche?q=queen")[0] == 404
+    fremd = Client(c.basis)
+    assert fremd("/api/musik/stand")[0] == 401 and fremd("/api/musik/suche?q=queen")[0] == 401

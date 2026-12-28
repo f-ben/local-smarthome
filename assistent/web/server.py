@@ -341,6 +341,10 @@ class App:
         _, e["musik"] = self.steuerung_anfrage("/musik", timeout=5)
         return e
 
+    def musik_suche(self, q: dict) -> tuple[int, dict]:
+        """Künstler, Alben, Titel und Playlists zum Antippen (App und Webinterface)."""
+        return self.steuerung_anfrage(f"/musik/suche?q={quote(q.get('q', [''])[0].strip()[:100])}", timeout=10)
+
     def musik_verbinden(self, d: dict) -> dict:
         """Freigabe eintragen (config.yaml), einhängen (Helfer, Passwort über stdin) und die Sammlung einlesen."""
         freigabe = freigabe_normalisieren(str(d.get("freigabe", "")))
@@ -705,6 +709,11 @@ def handler_fuer(app: App):
                 return self._json(200, app.modelle.regler())
             if p == "/api/musik":
                 return self._json(200, app.musik_einstellungen())
+            # Musiksteuerung: nur der Zustand, alle 2 s (/api/musik fragt jedes Mal auch die Freigabe über sudo ab)
+            if p == "/api/musik/stand":
+                return self._json(*app.steuerung_anfrage("/musik", timeout=5))
+            if p == "/api/musik/suche":
+                return self._json(*app.musik_suche(q))
             if p == "/api/radio":
                 return self._json(200, app.radio.uebersicht())
             if p == "/api/freigaben":
@@ -755,8 +764,7 @@ def handler_fuer(app: App):
             if p == "/api/app/radio":
                 return self._json(200, app.radio.uebersicht())
             if p == "/api/app/musik/suche":
-                suche = quote(q.get("q", [""])[0].strip()[:100])
-                return self._json(*app.steuerung_anfrage(f"/musik/suche?q={suche}", timeout=10))
+                return self._json(*app.musik_suche(q))
             if p == "/api/app/logs":   # Fehlersuche von unterwegs: dasselbe Log wie System → Logs
                 suche = q.get("suche", [""])[0].strip()[:200]
                 try:
@@ -1049,7 +1057,7 @@ def handler_fuer(app: App):
                     e = app.musik_trennen()
                 elif aktion == "einlesen":
                     _, e = app.steuerung_anfrage("/musik", {"einlesen": True}, timeout=10)
-                else:   # Probe aus dem Webinterface: wie in der App
+                else:   # Musiksteuerung und Radiostationen: wie in der App
                     _, e = app.steuerung_anfrage("/musik", musik_befehl(d), timeout=15)
                 return self._ergebnis(e)
             if p == "/api/geraete":

@@ -443,14 +443,28 @@ def test_lan_nur_mit_kabel(web):
     assert c("/api/wlan")[1]["lan"][0]["status"] == "getrennt"
 
 
+def test_seite_vergibt_jeden_namen_nur_einmal():
+    """Ein zweites „const sp“ auf oberster Ebene ist ein Syntaxfehler: Dann läuft auf der ganzen Seite nichts mehr."""
+    seite = (Path(__file__).parent.parent / "assistent" / "web" / "seite.html").read_text(encoding="utf-8")
+    namen = [n for zeile in re.findall(r"^(?:const|let|(?:async )?function) .*", seite, re.M)
+             for n in re.findall(r"^(?:const|let|(?:async )?function) (\w+)", zeile)]
+    assert len(namen) > 100 and sorted({n for n in namen if namen.count(n) > 1}) == []
+    ids = re.findall(r'<[^>]* id="([\w-]+)"', seite)
+    assert sorted({i for i in ids if ids.count(i) > 1}) == []
+
+
 def test_netzwerk_fasst_lan_wlan_und_bluetooth_zusammen(web):
     seite = web[0]("/")[1]
     reiter = re.findall(r'<button data-ziel="(\w+)"', seite)
     assert "netzwerk" in reiter and "wlan" not in reiter and "bluetooth" not in reiter
     assert sorted(reiter) == sorted(re.findall(r'<section id="(\w+)"', seite))       # jeder Reiter hat seine Seite
     netzwerk = seite.split('<section id="netzwerk">')[1].split("</section>")[0]
-    stellen = [netzwerk.index(f'id="{k}"') for k in ("lankarte", "wlanwerte", "wlanliste", "hotspotan", "ausgabekarte", "btkoppeln", "btliste")]
+    stellen = [netzwerk.index(f'id="{k}"') for k in ("lankarte", "wlanwerte", "wlanliste", "ausgabekarte", "btkoppeln", "btliste")]
     assert stellen == sorted(stellen) and 'id="lankarte" hidden' in netzwerk
+    # Der Notfall-Hotspot steht im Reiter System, gleich unter „Update einspielen“, mit eigener Meldung
+    system = seite.split('<section id="system">')[1].split("</section>")[0]
+    assert re.findall(r"<h2[^>]*>([^<]+)</h2>", system)[-3:] == ["Update einspielen", "Notfall-Hotspot", "Pi"]
+    assert "hotspot" not in netzwerk.lower() and all(f'id="{k}"' in system for k in ("hotspotan", "hotspotaus", "hotspotname", "hotspotmeldung"))
     assert 'reiter === "wlan"' not in seite and 'reiter === "bluetooth"' not in seite
 
 
