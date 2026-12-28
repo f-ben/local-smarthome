@@ -496,6 +496,7 @@ class GehirnLokal(GehirnBasis):
             self._quittung_beginnen(text, bool(anhang))
             bei_text = puffer = self._ton_puffer(bei_text)
             runde: list[dict] = [{"role": "user", "content": anhang.openai(text + zusatz) if anhang else text + zusatz}]
+            self._adressen.merken_frage(runde[0]["content"])     # Anhänge und die Treffer der Vorab-Suche
             gesamt: list[str] = []
             gewaehlt = False
             ausgefuehrt: set[str] = set()   # läuft nicht noch einmal (Name + Argumente); große Modelle: nur NUR_EINMAL
@@ -742,6 +743,7 @@ class GehirnLokal(GehirnBasis):
 
             self._nichts_geschaltet_ansagen(runde, gesamt, bei_text)
             self._stummes_ende(runde, gesamt, bei_text, [*timer_saetze, musik_satz, *einmal_saetze])
+            self._seite_nennen(runde, gesamt, bei_text)
             self._nur_noch_bestaetigt(runde, gesamt, puffer)
             puffer.freigeben()
             runde = [m for m in runde if not any(m is b for b in self._bild_nachrichten)]   # Bilddaten nicht mitschleppen

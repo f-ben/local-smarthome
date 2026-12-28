@@ -14,6 +14,7 @@
 | `assistent/gehirn_saetze.py` | Gesprochene Sätze verstehen, ohne KI: `AUFTRAEGE`, `faktenfrage()`, `bedingt()`, `einwand()`, Radiosender, `WERKZEUG_GRUPPEN` |
 | `assistent/gehirn_aufrufe.py` | Antworten des Modells lesen: `DenkFilter`, `AufrufFilter`, Aufrufe aus Text, Angaben gegen das Schema prüfen, Werkzeugwahl |
 | `assistent/gehirn_angaben.py` | Angaben in Aufrufen ergänzen und berichtigen: Links, Videos, Platzhalter, Ort beim Wetter, Uhrzeit beim Timer |
+| `assistent/adressen.py` | `Adressen`: welche Internetadressen das Modell öffnen darf (nur unverändert übernommene), Links einer Seite |
 | `assistent/gehirn_basis.py` | `GehirnBasis`: was alle Gehirne gemeinsam haben (Systemprompt, Verlauf, Werkzeuge ausführen, Schalten, Bilder, Videos) |
 | `assistent/gehirn_claude.py` | `Gehirn`: Claude-SDK, Streaming, Anthropic-Websuche |
 | `assistent/gehirn_lokal.py` | `GehirnLokal` (OpenAI-kompatibel, Streaming, Tool-Calls, Kompaktmodus, Vorab-Suche) und `GehirnOpenAI` |

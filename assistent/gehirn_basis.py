@@ -9,16 +9,21 @@ import time
 from typing import Callable
 
 from . import radio, schalten
-from .gehirn_angaben import links_einsetzen, timer_zeit_pruefen, video_adresse_pruefen, videos_im_verlauf, wetter_ort_pruefen
+from .adressen import NICHT_ERLAUBT, Adressen, genannte_unterseite
+from .gehirn_angaben import (
+    links_einsetzen, platzhalter_fuellen, seite_genannt, seiten_satz, timer_zeit_pruefen, video_adresse_pruefen, videos_im_verlauf,
+    wetter_ort_pruefen,
+)
 from .gehirn_aufrufe import _abgeschrieben
 from .gehirn_saetze import (
-    AUFTRAEGE, _AUSKUNFT, _BEHAUPTET, _BILD_NUTZEN, _LAUTSTAERKE_FRAGE, _MEHRTEILIG, _RADIO_WOANDERS, VIDEO_WUNSCH,
-    _ZUGEGEBEN, bedingt, rueckfrage,
+    AUFTRAEGE, _AKTUELL, _AUSKUNFT, AUSKUNFT_GEFRAGT, _BEHAUPTET, _BILD_NUTZEN, _LAUTSTAERKE_FRAGE, _MEHRTEILIG,
+    _RADIO_WOANDERS, SEITE_GESUCHT, VIDEO_WUNSCH, _ZUGEGEBEN, bedingt, rueckfrage,
 )
 from .gehirn_texte import (
     APP_BILDER_HINWEIS, APP_HINWEIS, APP_VIDEO_HINWEIS, BESTAETIGUNG_SPRACHE, BESTAETIGUNG_TON, BILD_WERKZEUG,
     EIGENE_WEBSUCHE_HINWEIS, KACHEL_HINWEIS, LINK_REGEL, MUSIK_HINWEIS, OHNE_BILDSCHIRM, OHNE_WEBSUCHE_HINWEIS,
-    RADIO_HINWEIS, SMARTHOME_HINWEIS, VIDEO_WERKZEUG, WEBSUCHE_HINWEIS, _ort_text, video_werkzeug, vorlage_fuellen, vorlage_laden,
+    RADIO_HINWEIS, SEITE_PROMPT, SMARTHOME_HINWEIS, VIDEO_WERKZEUG, WEBSUCHE_HINWEIS, _ort_text, video_werkzeug,
+    vorlage_fuellen, vorlage_laden,
 )
 from .hilfen import json_dict
 from .timerliste import TIMER_WERKZEUGE
@@ -128,6 +133,9 @@ class GehirnBasis:
         self._nachgesehen = False               # Bild angehängt oder in dieser Antwort schon etwas nachgesehen
         self._zustand_unbekannt = False         # „wenn das Licht an ist …“, aber der Zustand ließ sich nicht abfragen
         self._blind = False                     # lokal: Der Server nimmt keine Bilder an
+        self._adressen = Adressen()             # was in diesem Gespräch geöffnet werden darf
+        self._unterseite_genommen = False       # siehe genannte_unterseite
+        self._treffer: list[dict] = []          # Treffer der Websuche in dieser Antwort
         self._bild: dict | None = None          # gefundenes Bild, das das Modell noch ansehen soll
         self._offen: tuple[float, schalten.Plan] | None = None   # wartet auf „Ja“: geprüfter Plan, noch nichts geschaltet
 
@@ -180,9 +188,46 @@ class GehirnBasis:
                 "smarthome_schalten.")}, ensure_ascii=False))
         if name == "wetter":
             return wetter_ort_pruefen(argumente, text, verlauf), None
-        if name == "video_zeigen" and getattr(self.werkzeuge, "bilder_aktiv", False):
-            return video_adresse_pruefen(argumente, text, verlauf), None
+        if name == "video_zeigen":
+            if getattr(self.werkzeuge, "bilder_aktiv", False):
+                argumente = video_adresse_pruefen(argumente, text, verlauf)
+            return self._video_adresse_erlaubt(argumente)
+        if name == "webseite_lesen" and not self._ist_videosuche(argumente):
+            url = str(argumente.get("url") or "")
+            # nur einmal je Antwort: Danach darf das Modell von dort aus auch auf die Startseite
+            if not self._unterseite_genommen and (genannt := genannte_unterseite(url, text)):
+                log.info("Der Nutzer hat %s genannt, das Modell wollte nur %s öffnen – nehme die genannte Adresse", genannt, url)
+                self._unterseite_genommen = True
+                url, argumente = genannt, {**argumente, "url": genannt}
+            return argumente, self._adresse_gesperrt(url)
         return argumente, None
+
+    def _adresse_gesperrt(self, url: str) -> str | None:
+        """Selbst zusammengebaute Adressen öffnet das Programm nicht, siehe adressen.py. Rückgabe: Fehler fürs Modell oder None."""
+        if self._adressen.erlaubt(url) or not url.startswith(("http://", "https://")):    # ohne http lehnt das Werkzeug selbst ab
+            return None
+        log.warning("Adresse nicht geöffnet, das Modell hat sie selbst zusammengesetzt: %s", url[:300])
+        return json.dumps({"fehler": NICHT_ERLAUBT}, ensure_ascii=False)     # ohne die Adresse: sonst stünde sie in einem Ergebnis
+
+    def _video_adresse_erlaubt(self, argumente: dict) -> tuple[dict, str | None]:
+        """Auch für eine Video-Karte wird die Seite geladen. Bekannte Videoportale sind frei, die bekommt kein Fremder zu sehen."""
+        from .videos import suche_aus_adresse, video_aus_adresse
+
+        url = str(argumente.get("url") or "").strip()
+        if not url or suche_aus_adresse(url) or video_aus_adresse(url) or not (fehler := self._adresse_gesperrt(url)):
+            return argumente, None
+        if str(argumente.get("anfrage") or "").strip():
+            return {k: v for k, v in argumente.items() if k != "url"}, None
+        return argumente, fehler
+
+    def _ist_videosuche(self, eingabe: dict) -> bool:
+        """webseite_lesen auf der Suchseite von YouTube, gewünscht sind Videos: Daraus wird eine Videosuche, geladen wird die Seite nicht."""
+        if not (self.app and VIDEO_WUNSCH.search(self._frage_jetzt or "") and getattr(self.werkzeuge, "bilder_aktiv", False)):
+            return False
+        from .videos import suche_aus_adresse
+
+        adresse = str(eingabe.get("url") or "")
+        return "youtube" in adresse and bool(suche_aus_adresse(adresse))
 
     def _zurueckstellen(self, namen: list[str]) -> set[int]:
         """→ Stellen in namen. Erst nachsehen, dann handeln: Diese Werkzeuge eines Schritts laufen noch nicht. Ornith rief Bildersuche und Schalten
@@ -216,15 +261,10 @@ class GehirnBasis:
             return self._videos_zeigen(eingabe or {})
         if self._handy_timer is not None and name in TIMER_WERKZEUGE:
             return self._handy_timer.ausfuehren(name, eingabe or {})
-        if name == "webseite_lesen" and self.app and VIDEO_WUNSCH.search(self._frage_jetzt or "") \
-                and getattr(self.werkzeuge, "bilder_aktiv", False):
-            from .videos import suche_aus_adresse
-
-            adresse = str((eingabe or {}).get("url") or "")
-            if "youtube" in adresse and suche_aus_adresse(adresse):   # auf der Suchseite selbst steht nichts Lesbares
-                ausgabe = self._videos_zeigen({"url": adresse})
-                self._videos_aus_suche = self._videos_aus_suche or '"gezeigt"' in ausgabe
-                return ausgabe
+        if name == "webseite_lesen" and self._ist_videosuche(eingabe or {}):   # auf der Suchseite selbst steht nichts Lesbares
+            ausgabe = self._videos_zeigen({"url": str(eingabe["url"])})
+            self._videos_aus_suche = self._videos_aus_suche or '"gezeigt"' in ausgabe
+            return ausgabe
         if name == "smarthome_schalten":
             ausgabe = self._schalten(eingabe or {})
             self._schalt_fehler += json.loads(ausgabe)["typ"] == "error"
@@ -233,12 +273,15 @@ class GehirnBasis:
         if name == "aktion_planen":
             eingabe = self._plan_vorbereiten(eingabe or {})
         ausgabe = self.werkzeuge.ausfuehren(name, eingabe)
+        if name in ("websuche", "webseite_lesen"):
+            self._adressen.merken_ergebnis(ausgabe, getattr(self.werkzeuge, "seiten_links", lambda ausgabe: ())(ausgabe))
         if name in ZUSTAND_WERKZEUGE and bedingt(self._frage_jetzt or ""):
             self._zustand_unbekannt = ausgabe.startswith(("Keine passenden", "Fehler")) or '"typ": "error"' in ausgabe
         if name == "webseite_lesen" and self.app:
             ausgabe = self._video_zur_seite(eingabe or {}, ausgabe)
         if name == "websuche":
             ausgabe = self._rezept_beilegen(eingabe or {}, ausgabe)
+            self._treffer += [t for t in (json_dict(ausgabe) or {}).get("treffer") or [] if isinstance(t, dict) and t.get("url")]
             if self.app:
                 ausgabe = self._videos_aus_websuche(ausgabe)
         return ausgabe
@@ -461,6 +504,40 @@ class GehirnBasis:
         log.warning("Keine Antwort nach %d Nachrichten – beende die Frage mit %r", len(runde), gesagt)
         runde.append({"role": "assistant", "content": gesagt})
 
+    def _seite_nennen(self, runde: list[dict], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
+        """„Such mir eine Webseite, die über Downhill informiert“: Nemotron suchte, antwortete dann aber nur „Möchtest du eine bestimmte
+        Seite lesen?“ oder gar nichts (28.12.2026). Nennt die Antwort keinen Treffer, nennt ihn das Programm."""
+        text = platzhalter_fuellen("".join(gesamt), runde)
+        gezeigt = self._videos_gezeigt or self._videos_aus_suche or self._bilder_gezeigt
+        if not self._treffer or gezeigt or seite_genannt(text, self._treffer, self.app):
+            return
+        if text.strip() and not self._seite_gewuenscht():
+            return
+        satz = seiten_satz(self._treffer, self.app)
+        log.info("Die Antwort nennt keine gefundene Seite (%r) – nenne sie selbst", text[:120])
+        satz = (("\n\n" if self.app else " ") if text.strip() else "") + satz
+        _sagen(satz, gesamt, bei_text)
+        letzte = runde[-1]
+        if letzte["role"] != "assistant":
+            runde.append({"role": "assistant", "content": satz})
+        elif isinstance(letzte.get("content"), list):       # Claude: Liste aus Blöcken
+            letzte["content"] = [*letzte["content"], {"type": "text", "text": satz}]
+        else:
+            letzte["content"] = (letzte.get("content") or "") + satz
+
+    def _seite_gewuenscht(self) -> bool:
+        """Will der Nutzer eine Seite genannt bekommen oder nur die Auskunft? Klare Wünsche erkennt das Programm, über alle anderen
+        Formulierungen entscheidet das Modell (kurze Anfrage, nur nach einer Websuche, deren Treffer die Antwort nicht nennt)."""
+        frage = self._frage_jetzt or ""
+        if self._anderes_getan:         # „such ein Rezept und setz den Link auf die Einkaufsliste“: Die Seite war nur Mittel zum Zweck
+            return False
+        if SEITE_GESUCHT.search(frage):
+            return True
+        # „Was gibt es Neues von der NASA?“: Hier wollte Nemotron manchmal trotzdem Seiten nennen
+        if _AKTUELL.search(frage) or AUSKUNFT_GEFRAGT.search(frage):
+            return False
+        return (self._ki_json(SEITE_PROMPT, frage) or {}).get("seite") is True
+
     def _trocken_ansagen(self, aufrufe: list[tuple[str, str]], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
         """Es war noch etwas anderes gefragt, das Modell antwortet also weiter. Was der Trockenmodus zu sagen hat, welches
         Gerät nicht reagiert hat oder nicht freigegeben ist, sagt trotzdem das Programm, wörtlich und vorweg."""
@@ -653,6 +730,8 @@ class GehirnBasis:
         self._videos_gezeigt = ""
         self._video_adressen = set()
         self._videos_aus_suche = False
+        self._treffer = []
+        self._unterseite_genommen = False
         self._frage = text
         self._geschaltet = self._unerledigt = 0
         self._schaltsaetze = []
@@ -776,6 +855,7 @@ class GehirnBasis:
     def _verlauf_vorbereiten(self):
         if time.monotonic() - self.letzte_aktivitaet > self.c["verlauf_minuten"] * 60:
             self.runden = []
+            self._adressen.leeren()
         n = int(self.c["max_runden"])
         self.runden = self.runden[-(n - 1):] if n > 1 else []
 
@@ -784,11 +864,13 @@ class GehirnBasis:
         self._bei_bildern, self._bei_videos, self._handy_timer = bei_bildern, bei_videos, handy_timer
         self._frage_jetzt = text.removesuffix(KACHEL_HINWEIS)       # sonst gälte der Hinweis als weiterer Wunsch (27.12.2026)
         self._verlauf_vorbereiten()
+        self._adressen.merken_frage(text)
         return self._rueckfrage_beantworten(text, bei_text)
 
     def vergessen(self):
         with self._lock:
             self.runden = []
+            self._adressen.leeren()
             self._offen = None
 
     def rueckfrage_verwerfen(self):

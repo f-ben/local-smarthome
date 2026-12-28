@@ -3,6 +3,7 @@ Dazu: Systemprompt im Webinterface bearbeiten (System → Systemprompt)."""
 from __future__ import annotations
 
 import json
+import time
 import sys
 from pathlib import Path
 
@@ -212,6 +213,8 @@ def test_mediathek_link_lesen_zeigt_das_video(cfg, monkeypatch):
     gefragt = []
     w.video_karte = lambda url, titel="": gefragt.append(titel) or dict(video_aus_adresse(url, titel), vorschau="https://img/x")
     videos = []
+    g.letzte_aktivitaet = time.monotonic()
+    g._adressen.merken_ergebnis(json.dumps({"treffer": [{"url": ARD}]}))       # aus der Suche davor, sonst bliebe sie gesperrt
     antwort = g.fragen("ja öffne doch mal so ein Link", lambda t: None, bei_bildern=lambda b: None,
                        bei_videos=videos.append)
     assert antwort == "Hier ist das Video von der Maus."

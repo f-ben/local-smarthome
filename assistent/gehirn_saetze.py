@@ -101,6 +101,25 @@ _VIDEO_WORT = (r"(videos?|clips?|filme?|film\b|dokus?\b|dokumentation\w*|reporta
 _VIDEO_AUFTRAG = r"(videos?|clips?|dokus?\b|dokumentation\w*|reportage\w*|tutorials?)"
 VIDEO_WUNSCH = re.compile(rf"\b{_VIDEO_WORT}", re.IGNORECASE)
 
+# „Kennst du eine gute Seite über Downhill?“, „Wo kann ich mich über Downhill informieren?“ – gewünscht ist eine Seite, nicht die Auskunft.
+# Was hier nicht passt, entscheidet nach der Suche das Modell (GehirnBasis._seite_gewuenscht)
+_SEITEN_WORT = (r"((web|internet)-?(seiten?|adressen?|auftritte?)|websites?|home-?pages?|links?|urls?|blogs?|(online-?|internet-?)?foren|"
+                r"(online-?|internet-?)?forum|(online-?|internet-?)portale?|(online|web)-?shops?|"
+                r"seiten?\s+(im\s+(internet|netz)|über|zu|zum|zur|für|mit|die|wo|auf\s+der))\b")
+_SEITE_VERB = r"\b(such|find|kenn|empfiehl|empfehl|zeig|nenn|gib|schick|hast|hätte|brauch|welche)\w*\b"
+_WO_NACHLESEN = (
+    r"\bwo\s+(kann|könnte|finde|find|gibt|erfahre|erfahr|lese|steht)\b.{0,60}\b(informier\w*|nachles\w*|infos?|informationen|mehr\s+(über|zu)|"
+    r"einlesen|schlau\w*\s*machen)\b"
+    # „Ich würde mich gern zum Thema Imkern einlesen“, „was zum Nachlesen“ – nicht „kannst du mich informieren, wenn …“
+    r"|\b(ich|man)\b.{0,60}\b(über|zu|zum|zur|in)\b.{0,40}\b(einlesen|nachlesen|informieren|schlau\s*machen)\b|\bzum\s+(nach|ein)lesen\b")
+SEITE_GESUCHT = re.compile(rf"{_SEITE_VERB}.{{0,60}}?\b{_SEITEN_WORT}|{_WO_NACHLESEN}", re.IGNORECASE)
+# „Google mal, wann die Sommerzeit beginnt“: Gewünscht ist die Auskunft. Ornith 9B hielt das für den Wunsch nach einer Seite (28.12.2026)
+AUSKUNFT_GEFRAGT = re.compile(r"\b(wann|warum|wieso|weshalb|wie\s+(viele?|hoch|alt|lange?|weit|groß|spät|teuer|schnell|schwer|tief|breit|warm|kalt|oft))\b",
+                              re.IGNORECASE)
+# Dafür muss gesucht werden. „Schick mir den Link“ meint dagegen meist einen, der schon im Gespräch steht
+_SEITE_SUCHEN = re.compile(rf"{_SEITE_VERB}.{{0,60}}?(?<!\bden )(?<!\bdie )(?<!\bder )(?<!\bzur )(?<!\bdiese )\b{_SEITEN_WORT}|{_WO_NACHLESEN}",
+                           re.IGNORECASE)
+
 AUFTRAEGE = [
     (re.compile(r"\b(auf|in|zur)\s+(die\s+|der\s+|meine\s+|unsere\s+)?einkaufsliste\b"
                 r"|\beinkaufsliste\b.{0,40}\b(setz|füg|schreib|pack|trag|nimm)\w*", re.IGNORECASE),
@@ -109,6 +128,7 @@ AUFTRAEGE = [
     (re.compile(r"\b(google\w*|recherchier\w*)\b|\bim (internet|netz)\b|^\W*(bitte\s+)?such\w*\b"
                 r"|\bsuch\w*\s+(mir|uns|mal|bitte|nach)\b|\bkannst du\b.*\bsuchen\b", re.IGNORECASE),
      ("websuche", "webseite_lesen"), True),
+    (_SEITE_SUCHEN, ("websuche", "webseite_lesen"), True),
     (re.compile(r"\b(licht\w*|lampe\w*|leuchte\w*|steckdose\w*|rollos?|roll?l(?:aden|äden))\b.*\b(an|aus|auf|zu|hoch|runter|ein|einschalten|ausschalten|anmachen"
                 r"|ausmachen|anschalten|dimm\w*|heller|dunkler)\b"
                 r"|\b(schalt\w*|mach\w*|dimm\w*)\b.*\b(licht\w*|lampe\w*|leuchte\w*)\b", re.IGNORECASE),

@@ -34,8 +34,14 @@ EIGENE_WEBSUCHE_HINWEIS = """- Mit "websuche" bekommst du Titel, Adresse und kur
 
 # In App und Web-Chat statt „lies keine Adressen vor“: Mit dem Verbot nannten Nemotron und Gemma auf „verlink mir das
 # erste Rezept“ keine Adresse, obwohl sie im Verlauf stand; SmolLM3 nahm den falschen Treffer (Test 21.12.2026)
-LINK_REGEL = ("Fragt der Nutzer nach einem Link, einer Adresse oder einer URL, schreib die vollständige Adresse aus den "
+LINK_REGEL = ("Fragt der Nutzer nach einer Webseite, einem Link, einer Adresse oder einer URL, schreib die vollständige Adresse aus den "
               "Suchergebnissen in den Text (z. B. https://…). Erfinde nie eine Adresse.")
+
+# Nach einer Websuche, wenn die Antwort keine gefundene Seite nennt (GehirnBasis._seite_gewuenscht)
+SEITE_PROMPT = ("Entscheide, was der Nutzer möchte. Antworte nur mit JSON.\n"
+                '{"seite": true} – er möchte wissen, wo er etwas im Internet findet: eine Webseite, ein Forum, einen Shop, einen Link oder eine '
+                "Anlaufstelle zum Nachlesen.\n"
+                '{"seite": false} – er möchte die Auskunft selbst: ein Ergebnis, einen Preis, eine Uhrzeit, eine Erklärung, Nachrichten.')
 
 OHNE_WEBSUCHE_HINWEIS = """- Du hast keinen Internetzugang. Bei Fragen nach aktuellen Ereignissen, Preisen oder Öffnungszeiten sag ehrlich, dass du das nicht nachschauen kannst, statt zu raten."""
 

@@ -1,6 +1,7 @@
 """Gehirn: Claude über die Anthropic-API (inkl. Websuche)."""
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -80,6 +81,7 @@ class Gehirn(GehirnBasis):
             self._quittung_beginnen(text, bool(anhang))
             bei_text = puffer = self._ton_puffer(bei_text)
             runde: list[dict] = [{"role": "user", "content": anhang.anthropic(text) if anhang else text}]
+            self._adressen.merken_frage(runde[0]["content"])     # auch die Anhänge
             gesamt = []
             mit_bild: list[tuple[dict, str]] = []   # Ergebnisse, an denen ein Bild hängt: im Verlauf bleibt nur der Text
 
@@ -116,6 +118,9 @@ class Gehirn(GehirnBasis):
                 runde.append({"role": "assistant", "content": nachricht.content})
                 if any(b.type == "server_tool_use" for b in nachricht.content):   # Websuche → Antwort sprechen
                     self._ton_moeglich = False
+                for b in nachricht.content:         # Treffer der Websuche von Anthropic
+                    if b.type == "web_search_tool_result" and isinstance(b.content, list):
+                        self._adressen.merken_ergebnis(json.dumps({"treffer": [{"url": t.url} for t in b.content if getattr(t, "url", None)]}))
 
                 if nachricht.stop_reason == "tool_use":
                     ergebnisse, aufrufe = [], []
@@ -166,6 +171,7 @@ class Gehirn(GehirnBasis):
 
             self._nichts_geschaltet_ansagen(runde, gesamt, bei_text)
             self._stummes_ende(runde, gesamt, bei_text, [])
+            self._seite_nennen(runde, gesamt, bei_text)
             self._nur_noch_bestaetigt(runde, gesamt, puffer)
             puffer.freigeben()
             for m, ausgabe in mit_bild:

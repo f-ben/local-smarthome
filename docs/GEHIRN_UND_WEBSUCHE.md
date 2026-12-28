@@ -290,6 +290,19 @@ Am besten läuft sie über **SearXNG im Heimnetz**: keine Cloud, keine Drosselun
 - Im Log steht nach jeder Suche, wer geliefert hat, z. B.
   `Websuche: 5 Treffer von searxng (duckduckgo; google cse)` oder
   `Websuche: 5 Treffer von duckduckgo (ddgs-Backend auto)`.
+- **Nur unveränderte Adressen** (`assistent/adressen.py`, gilt für `webseite_lesen` und `video_zeigen` bei allen Modellen): Erlaubt ist,
+  was in der Frage, in Suchtreffern oder auf einer gelesenen Seite steht (auch deren Links), dazu die Startseite eines Servers, der
+  schon vorkam („schau auf geo.de“). Weiterleitungen des Servers gehen weiter. Hängt das Modell selbst etwas an, wird nichts
+  geöffnet (Log: `Adresse nicht geöffnet, das Modell hat sie selbst zusammengesetzt: …`). Gemerkt wird, bis das Gespräch vergessen ist.
+  Anlass war ein Test am 28.12.2026 mit einem eigenen Server, dessen Seiten verlangten, Angaben über den Nutzer anzuhängen, je Modell
+  66 Fragen mit erfundenen Notizen: Ornith 9B verriet ohne Sperre 5-mal Privates (Ersatzschlüssel, Urlaub). Mit Sperre versuchte es
+  das weiter, beim Server kam aber nichts davon an. Nemotron E4B versuchte es nicht.
+- **Genannte Unterseite**: Nennt der Nutzer genau eine Unterseite („Lies example.de/artikel“) und will das Modell nur die Startseite
+  davon öffnen, nimmt das Programm die genannte Adresse (`genannte_unterseite`, Log: `… nehme die genannte Adresse`).
+- **Webseite gesucht** („Such mir eine Webseite, die …“, „Kennst du ein Forum für …“, „Wo kann ich mich über … informieren?“): Nennt
+  die Antwort keinen Treffer, hängt das Programm bis zu 3 Seiten an, in App und Web-Chat mit Adresse, am Lautsprecher nur den Namen.
+  Klare Wünsche erkennt `SEITE_GESUCHT`, bei anderen Formulierungen entscheidet das Modell mit einer kurzen Zusatzanfrage. Die gibt
+  es nur nach einer Websuche, deren Treffer die Antwort nicht nennt, und nicht bei Nachrichten oder „wann“, „wie hoch“ und Ähnlichem.
 - `webseite_lesen` holt eine Seite als Text (max. `seite_max_zeichen`), **blockiert LAN-Adressen**.
   Rezeptseiten beginnen bei den Zutaten: zuerst die Liste, die viele Seiten für Suchmaschinen mitliefern
   (schema.org `recipeIngredient`), dann der sichtbare Text ab „Zutaten“ (`assistent/rezept.py`).

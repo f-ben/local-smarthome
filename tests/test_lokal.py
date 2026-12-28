@@ -783,7 +783,7 @@ def test_denken_websuche_nach_selbst_gewaehlter_suche(cfg, monkeypatch):
     g, api = _denk_gehirn(cfg, monkeypatch, [_aufrufe(("websuche", {"anfrage": "Okapi"})),
                                             _text("Okapis leben im Kongo.")])
     g.fragen("Wo leben Okapis", lambda t: None)
-    assert [_denkt(a) for a in api.anfragen] == [False, True]
+    assert [_denkt(a) for a in api.anfragen] == [False, True, False]      # die letzte: War eine Webseite gewünscht?
     g2, api2 = _denk_gehirn(cfg, monkeypatch, [_text("Hallo!")])   # nächste Frage wieder ohne
     g2.fragen("Hallo", lambda t: None)
     assert not _denkt(api2.anfragen[0])

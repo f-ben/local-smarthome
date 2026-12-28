@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from urllib.parse import urlsplit
 
 from .gehirn_saetze import _RUECKBEZUG, VIDEO_WUNSCH, video_suchbegriff
 from .hilfen import json_dict
@@ -164,6 +165,32 @@ def _treffer_aus(nachrichten: list[dict]) -> list[dict]:
             if isinstance(t, dict) and isinstance(t.get("url"), str) and ist_link(t["url"]):
                 liste.append({"titel": str(t.get("titel") or ""), "url": t["url"], "auszug": str(t.get("auszug") or "")})
     return liste
+
+
+def _server(url: str) -> str:
+    return (urlsplit(url).hostname or "").removeprefix("www.")
+
+
+def seite_genannt(text: str, treffer: list[dict], mit_link: bool) -> bool:
+    """Nennt die Antwort eine gefundene Seite? mit_link (App, Web-Chat): Nur eine Adresse zählt, die lässt sich antippen. Am Lautsprecher
+    reicht der Name („BikeX“ für bike-x.de)."""
+    if mit_link:
+        return bool(_URL.search(text)) or any(t["url"] in text for t in treffer)
+    glatt = lambda s: re.sub(r"[^a-z0-9äöüß]", "", s.lower())   # noqa: E731
+    gesagt = glatt(re.sub(r"https?://\S+", "", text))          # Adressen liest der Lautsprecher nicht vor
+    return any(len(n) > 2 and n in gesagt for t in treffer if (n := glatt(_server(t["url"]).rsplit(".", 1)[0].rsplit(".", 1)[-1])))
+
+
+def seiten_satz(treffer: list[dict], mit_link: bool) -> str:
+    """Die ersten 3 gefundenen Seiten, jede nur einmal: in der App als Liste mit Adresse, am Lautsprecher beim Namen."""
+    je_server: dict[str, dict] = {}
+    for t in treffer:
+        je_server.setdefault(_server(t["url"]), t)
+    erste = list(je_server.items())[:3]
+    if mit_link:
+        return "Passende Seiten:\n" + "\n".join(f"- {t.get('titel') or server}: {t['url']}" for server, t in erste)
+    namen = [server for server, _ in erste]
+    return "Gefunden habe ich zum Beispiel " + (", ".join(namen[:-1]) + " und " if namen[1:] else "") + namen[-1] + "."
 
 
 def platzhalter_fuellen(text: str, nachrichten: list[dict]) -> str:
