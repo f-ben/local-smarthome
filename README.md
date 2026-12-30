@@ -1,10 +1,6 @@
-# local-smarthome (in Entwicklung)
+# local-smarthome
 
-> Eigenes Projekt, vollkommen getrennt vom Vorgänger. Neu wird das Schalten über Home
-> Assistant, siehe [docs/PLAN_SCHALTEN.md](docs/PLAN_SCHALTEN.md); der übrige Code ist der Stand vom 24.12.2026. Noch nicht
-> für den Pi gedacht.
-
-Ein selbstgebauter Sprachassistent fürs Wohnzimmer – Ersatz für Echo Dot oder Google Home, aber **ohne feste
+Ein selbstgebauter Sprachassistent für zu Hause – Ersatz für Echo Dot oder Google Home, aber **ohne feste
 Befehle**: Man redet normal, ein kleines Sprachmodell versteht und antwortet. Er steuert Home Assistant, stellt
 Timer, sucht im Netz, führt eine Einkaufsliste, sagt, ob gerade genug Sonnenstrom für die Waschmaschine da ist,
 und ist nebenbei Bluetooth-Lautsprecher fürs Handy.
