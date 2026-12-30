@@ -506,12 +506,43 @@ def test_websuche_wartet_nicht_auf_langsame_suchmaschinen(cfg, schnell, anfragen
     def netz(req):
         grenzen.append(req.url.params.get("timeout_limit"))
         treffer = [{"title": "A", "url": "https://a.test", "content": "x"}] if schnell or len(grenzen) == 2 else []
-        return httpx.Response(200, json={"results": treffer})
+        return httpx.Response(200, json={"results": treffer, "unresponsive_engines": [["google", "timeout"], ["duckduckgo", "Suspended: timeout"]]})
 
     cfg["websuche"].update(anbieter="searxng", searxng_url="http://searx.test")
     w = Werkzeuge(cfg, ansage=lambda t: None)
     w.http = httpx.Client(transport=httpx.MockTransport(netz))
     assert w._w_websuche("Feldberg")["treffer"][0]["titel"] == "A" and grenzen == anfragen
+
+
+@pytest.mark.parametrize("stumm, grund, anfragen", [
+    ([["duckduckgo", "CAPTCHA"], ["google cse", "Suspended: too many requests"]],
+     "DuckDuckGo verlangt ein Captcha, Google sperrt gerade wegen zu vieler Anfragen", 1),
+    ([["duckduckgo", "timeout"], ["google cse", "too many requests"]], "DuckDuckGo antwortet nicht, Google sperrt gerade wegen zu vieler Anfragen", 1),
+    ([["brave", "Suspended: access denied"], ["bing", "parsing error"]], "Brave lehnt Anfragen gerade ab, Bing meldet einen Fehler", 1),
+    ([["google cse", "timeout"]], "Google antwortet nicht", 2),
+    ([], None, 1),
+])
+def test_gesperrte_suche_nennt_den_grund_und_fragt_nicht_doppelt(cfg, caplog, stumm, grund, anfragen):
+    """„Erdbeerboden Rezept“: Google sperrte, gesagt wurde nur „keine Ergebnisse“, und jede Suche fragte zweimal (30.12.2026)."""
+    gefragt = []
+    cfg["websuche"].update(anbieter="searxng", searxng_url="http://searx.test")
+    w = Werkzeuge(cfg, ansage=lambda t: None)
+    w.http = httpx.Client(transport=httpx.MockTransport(
+        lambda req: gefragt.append(1) or httpx.Response(200, json={"results": [], "unresponsive_engines": stumm})))
+    e = w._w_websuche("Erdbeerboden Rezept")
+    assert len(gefragt) == anfragen and e.get("grund") == grund and "liefert gerade nichts" in e["fehler"]
+    assert grund is None or grund in e["hinweis"] and grund in caplog.text
+
+
+def test_gesperrtes_searxng_weicht_auf_duckduckgo_aus(cfg, monkeypatch):
+    cfg["websuche"].update(anbieter="searxng, duckduckgo", searxng_url="http://searx.test")
+    w = Werkzeuge(cfg, ansage=lambda t: None)
+    echt = w._suche_bei
+    monkeypatch.setattr(w, "_suche_bei", lambda anbieter, *a: echt(anbieter, *a) if anbieter == "searxng"
+                        else [{"titel": "A", "url": "https://a.test", "auszug": "x"}])
+    w.http = httpx.Client(transport=httpx.MockTransport(
+        lambda req: httpx.Response(200, json={"results": [], "unresponsive_engines": [["google cse", "too many requests"]]})))
+    assert w._w_websuche("Erdbeerboden Rezept")["treffer"][0]["titel"] == "A"
 
 
 def test_websuche_searxng_verwirft_adressen_ohne_host(cfg):

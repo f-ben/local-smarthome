@@ -96,6 +96,15 @@ def test_kaputte_suche_wird_gesagt(cfg, monkeypatch):
     assert "nicht live nachschauen" in api.anfragen[1]["messages"][-1]["content"]
 
 
+@pytest.mark.such_entscheid
+def test_gesperrte_suche_sagt_warum_und_sucht_nicht_noch_einmal(cfg, monkeypatch):
+    g, api, _ = _bauen(cfg, monkeypatch, [_json({"suche": "Rezept Erdbeerboden"}), _text("Google sperrt gerade.")])
+    monkeypatch.setattr(g.werkzeuge, "_w_websuche", lambda **k: {"fehler": "nichts", "grund": "Google sperrt gerade wegen zu vieler Anfragen"})
+    _fragen(g, "Rezept für Erdbeerboden?")
+    inhalt = api.anfragen[1]["messages"][-1]["content"]
+    assert "Google sperrt gerade wegen zu vieler Anfragen. Such nicht noch einmal" in inhalt and "kein Internet" not in inhalt
+
+
 # ---------------------------------------------------------------- „Ich schau nach“ einfordern
 
 @pytest.mark.parametrize("text, ja", [

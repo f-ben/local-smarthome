@@ -426,7 +426,7 @@ Ein Treffer kommt typischerweise in 1–2 s.
 `websuche.vorab: true` (Standard): Vor jeder Antwort fragt der Assistent das Modell einzeln, ob für die Frage eine Suche nötig ist
 und wonach (`GehirnLokal._such_entscheid`, Prompt `SUCHE_PROMPT`, immer ohne Denkphase). Es bekommt dazu die letzten vier Runden des
 Gesprächs, deshalb wird aus „wie weit ist das von 57392 weg“ eine Suche nach Nürnberg und Schmallenberg. Die Treffer hängen an der
-Frage, stehen aber nicht im Verlauf. Findet die Suche nichts, soll das Modell das sagen und aus seinem Wissen antworten.
+Frage, stehen aber nicht im Verlauf. Findet die Suche nichts, soll das Modell das sagen, den Grund nennen (z. B. „Google sperrt gerade wegen zu vieler Anfragen“) und aus seinem Wissen antworten.
 
 - Nicht gefragt wird bei Schaltbefehlen, klaren Aufträgen (`AUFTRAEGE`: Einkaufsliste, Musik, „such mir …“) und Anhängen.
 - Gibt das Modell keine brauchbare Auskunft, gilt die alte Wortliste (`gehirn_saetze.faktenfrage`).

@@ -134,7 +134,7 @@ Pi selbst um. Das Modell soll Zahlen deshalb als **Ziffern** schreiben (steht so
 |---|---|---|
 | `anbieter` | duckduckgo | `searxng` (eigene Suchmaschine im Heimnetz, empfohlen), `duckduckgo`, `aus` oder Reserve-Kette `"searxng, duckduckgo"` |
 | `vorab` | true | Das Modell entscheidet vor jeder Antwort in einer kurzen Anfrage, ob gesucht werden muss und wonach. Bei `false` entscheidet es erst beim Antworten und rät dann öfter |
-| `searxng_url` | | z. B. `http://192.168.1.100:8988` – dort `json` als Format erlauben. Bei der Textsuche wartet es höchstens 1,5 s auf langsame Suchmaschinen; kommt bis dahin gar nichts, fragt der Assistent noch einmal ohne Grenze. Auch im Webinterface unter Einstellungen → Websuche |
+| `searxng_url` | | z. B. `http://192.168.1.100:8988` – dort `json` als Format erlauben. Bei der Textsuche wartet es höchstens 1,5 s auf langsame Suchmaschinen; kommt bis dahin gar nichts, fragt der Assistent noch einmal ohne Grenze, außer eine Suchmaschine sperrt. Auch im Webinterface unter Einstellungen → Websuche |
 | `max_ergebnisse`, `region`, `seite_max_zeichen` | 5, de-de, 6000 | |
 
 ## wetter
