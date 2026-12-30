@@ -15,6 +15,18 @@ def _werkzeuge_nativ(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _suche_nach_wortliste(monkeypatch, request):
+    """Vor jeder Antwort fragt das lokale Gehirn das Modell, ob es suchen muss. Das verbrauchte die vorbereiteten Antworten der
+    Attrappen, deshalb gibt es hier keine Auskunft, und es gilt die Wortliste. Tests der Entscheidung selbst setzen die
+    Markierung @pytest.mark.such_entscheid."""
+    if request.node.get_closest_marker("such_entscheid"):
+        return
+    from assistent.gehirn import GehirnLokal
+
+    monkeypatch.setattr(GehirnLokal, "_such_entscheid", lambda self, text: None)
+
+
+@pytest.fixture(autouse=True)
 def _echt_schalten(monkeypatch):
     """Ausgeliefert ist der Trockenmodus an. Die Tests prüfen das Schalten gegen Attrappen; test_schalten_ablauf.py stellt
     ihn für seine eigenen Tests wieder ein."""
@@ -51,3 +63,4 @@ def cfg(request, tmp_path):
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "werkzeuge_pruefen: echte Prüfung, ob der Server Werkzeuge versteht")
+    config.addinivalue_line("markers", "such_entscheid: das Modell entscheidet vorab wirklich, ob gesucht wird")

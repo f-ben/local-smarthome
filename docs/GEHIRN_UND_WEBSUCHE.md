@@ -422,11 +422,20 @@ Ein Treffer kommt typischerweise in 1–2 s.
 
 ### Vorab-Suche
 
-`websuche.vorab: true` (Standard): Fakten-Fragen werden erkannt (`gehirn_saetze.faktenfrage`, Regex `_FAKT_JA` /
-`_FAKT_NEIN`) und **vor** dem Modellaufruf gesucht. Die Treffer werden an die Frage gehängt, aber nicht im
-Verlauf gespeichert. Ohne Treffer bekommt das Modell den Hinweis, aus dem Wissen zu antworten und das zu sagen.
-Fragen, die durchrutschen oder fälschlich suchen: Regex in `assistent/gehirn_saetze.py` erweitern + Test in
-`tests/test_lokal.py`.
+`websuche.vorab: true` (Standard): Vor jeder Antwort fragt der Assistent das Modell einzeln, ob für die Frage eine Suche nötig ist
+und wonach (`GehirnLokal._such_entscheid`, Prompt `SUCHE_PROMPT`, immer ohne Denkphase). Es bekommt dazu die letzten vier Runden des
+Gesprächs, deshalb wird aus „wie weit ist das von 57392 weg“ eine Suche nach Nürnberg und Schmallenberg. Die Treffer hängen an der
+Frage, stehen aber nicht im Verlauf. Findet die Suche nichts, soll das Modell das sagen und aus seinem Wissen antworten.
+
+- Nicht gefragt wird bei Schaltbefehlen, klaren Aufträgen (`AUFTRAEGE`: Einkaufsliste, Musik, „such mir …“) und Anhängen.
+- Gibt das Modell keine brauchbare Auskunft, gilt die alte Wortliste (`gehirn_saetze.faktenfrage`).
+- Im Log: `Suche nötig? 'Entfernung Nürnberg Schmallenberg' (0.4s)` oder `Suche nötig? nein`.
+
+**„Moment, ich schau nach“ ohne Suche:** Gemma schrieb am 30.12.2026 viermal diesen Satz, suchte nicht und riet. Jetzt wird der Text
+hinter der Ankündigung zurückgehalten. Kommt kein Aufruf, verwirft ihn der Assistent und fordert ihn einmal ein (`SUCHE_EINFORDERN`,
+Log: `Nachschauen nur angekündigt …`). Ruft das Modell wieder nichts auf, fragt er noch einmal einzeln nach und sucht dann selbst.
+
+Messung mit sechs Modellen: [MESSUNG_WEBSUCHE.md](MESSUNG_WEBSUCHE.md), Skript `tests/messen_suche.py`.
 
 ### Währungsfragen
 

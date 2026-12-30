@@ -66,6 +66,28 @@ def faktenfrage(text: str) -> bool:
     return bool(_FAKT_JA.search(text)) and not _FAKT_NEIN.search(text)
 
 
+# „Moment, ich schau nach.“, „ich suche den genauen Zeitraum“, „Ich werde das nachschauen“ – nicht „Soll ich nachschauen?“ und nicht
+# „ich konnte das nicht nachschauen“. Eine Zeile „websuche anfrage=…“ ist ein missglückter Aufruf (Nemotron, 30.12.2026)
+_ANGEKUENDIGT = re.compile(
+    r"\bich\b(?![^.!?\n]{0,30}\b(kann|konnte|könnte|habe|hab|soll|sollte)\b)[^.!?\n]{0,30}?\b(schau|guck|seh)e?\b[^.!?\n]{0,40}?\bnach\b"
+    r"|\b(schau|guck|seh)e? ich\b[^.!?\n]{0,40}?\bnach\b"
+    r"|\bich (such|google|recherchier)e?\b|\b(such|google|recherchier)e? ich\b"
+    r"|\b(ich werde|ich will|lass mich|ich muss)\b[^.!?\n]{0,40}?\b(nachschauen|nachsehen|nachschlagen|suchen|recherchieren)\b"
+    r"|^\W*websuche\b", re.IGNORECASE | re.MULTILINE)
+
+
+def suche_angekuendigt(text: str, fertig: bool = True) -> int | None:
+    """Sagt der Text, dass gleich nachgeschaut wird? → Stelle hinter diesem Satz, sonst None. fertig=False: Der Text wächst noch,
+    zählt also erst, wenn der Satz zu Ende ist. Eine Rückfrage („Schau ich danach?“) ist keine Ankündigung."""
+    for m in _ANGEKUENDIGT.finditer(text):
+        ende = re.compile(r"[.!?:…]+(?=\s|$)|\n").search(text, m.end())
+        if ende is None:
+            return len(text) if fertig else None
+        if "?" not in ende.group():
+            return ende.end()
+    return None
+
+
 # Auch „Bürolicht“ und „Küchenrollo“, aber nicht „veröffentlicht“ und „Pflicht“
 _LICHT = (r"(?!(?:ge)?schlicht|\w*pflicht|\w*(?:öffent|mög|deut|heim|wirk|herr)licht)\w*(?:licht\w*|lampe\w*|leuchte\w*)")
 SCHALT_AUFTRAG = ("smarthome_schalten", "aktion_planen")

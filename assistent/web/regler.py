@@ -83,7 +83,7 @@ GRUPPEN: list[dict] = [
          "platzhalter": "http://192.168.1.10:8988", "text": "Adresse deiner SearXNG-Suchmaschine im Heimnetz. "
          "Dort muss das Format json erlaubt sein. Leer = SearXNG wird übersprungen."},
         {"schluessel": "websuche.vorab", "titel": "Vorab suchen", "art": "schalter",
-         "text": "Bei Fragen zu Personen, Daten und Zahlen immer erst suchen, statt dem Modellwissen zu trauen."},
+         "text": "Der KI-Agent entscheidet vor jeder Antwort, ob er im Netz nachsehen muss und wonach. Kostet eine kurze Anfrage mehr."},
         {"schluessel": "websuche.max_ergebnisse", "titel": "Treffer", "art": "zahl", "min": 1, "max": 10,
          "schritt": 1, "text": "So viele Suchtreffer bekommt der KI-Agent."},
         {"schluessel": "websuche.seite_max_zeichen", "titel": "Länge gelesener Seiten", "art": "zahl", "min": 1000,

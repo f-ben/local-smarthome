@@ -12,6 +12,27 @@ zählen als richtig. Modelle von `192.168.1.100`, dazu gemma-4-26b bei OVH.
 - **Suche einfordern:** wie „ohne“; kündigt das Modell eine Suche an und sucht nicht, wird es einmal erinnert.
 - **Vorentscheidung:** Das Modell beantwortet vorab in einer kurzen JSON-Anfrage mit dem Gespräch: „Muss ich suchen, und wonach?“
 
+### Ergebnis nach dem Einbau
+
+Eingebaut sind Vorentscheidung (`SUCHE_PROMPT`, dazu Datum und Wohnort) und Einfordern zusammen. Dieselben Fragen, drei Durchgänge,
+richtig von 78:
+
+| Modell | vorher: Wortliste | eingebaut | Suche nötig (39) | keine Suche nötig (39) | unnötig gesucht |
+|---|---|---|---|---|---|
+| gemma-4-26b (OVH) | 46 | **78** | 39 | 39 | 0 |
+| Ornith-1.5-9B, mit Denken | 66 | **75** | 36 | 39 | 0 |
+| Ornith-1.5-9B, ohne Denken | 54 | **74** | 35 | 39 | 0 |
+| gemma-4-E4B | 52 | **72** | 39 | 33 | 1 |
+| Qwen3.5-4B | 63 | **64** | 31 | 33 | 3 |
+| Nemotron-3.5-Bolt-E4B | 46 | **62** | 38 | 24 | 5 |
+| Qwen3.5-2B | 40 | **48** | 19 | 29 | 8 |
+
+Mit der echten Suche (gemma-4-26b, neun Fragen, zwei Durchgänge) stimmten Postleitzahl, Steuerfrist und Anhängelast. Entfernungen
+zwischen kleinen Orten findet die Websuche nicht: Köln–Fleckenberg „nichts Genaues gefunden“, Nürnberg–Schmallenberg einmal 320, einmal
+400 km geschätzt. Dafür bräuchte es einen Routendienst.
+
+Alles Folgende ist der Vergleich vor dem Einbau. `tests/messen_suche.py` kennt davon noch `eingebaut`, `wortliste` und `modell`.
+
 ### Einstufung im Assistenten
 
 | Modell | Systemprompt | Kompaktmodus | Denkphase | Werkzeuge |

@@ -45,11 +45,12 @@ lokalen Gehirn mit `websuche.anbieter`, Musik nur mit eingetragener Freigabe bzw
 
 ## Automatische Vorab-Suche (lokales Gehirn)
 
-Kleine Modelle raten gern. Fragen nach Personen, Daten und Zahlen („Wann wurde …“, „Wer ist …“, „Wie viele …“,
-„Wann wird das nächste Mal …“, Lotto, Öffnungszeiten) werden deshalb **vor** der Antwort im Netz gesucht, die
-Treffer gehen mit. Fragen zum eigenen Haus („Wann wurde die Haustür geöffnet?“), Rechnen, Uhrzeit, Timer,
-Wetter usw. sind ausgenommen. Findet die Suche nichts (z. B. kein Internet), antwortet das Modell aus seinem
-Wissen und sagt dazu, dass es nicht live nachschauen konnte.
+Modelle raten gern. Vor jeder Antwort entscheidet das Modell deshalb in einer kurzen Anfrage, ob es dafür im Netz
+nachsehen muss und wonach. Es kennt dabei das Gespräch: „Und wie alt ist der?“ sucht nach der Person, um die es
+gerade ging. Die Treffer gehen mit in die Antwort. Fragen zum eigenen Haus, Rechnen, Uhrzeit, Timer und Wetter
+brauchen keine Suche. Findet die Suche nichts (z. B. kein Internet), antwortet das Modell aus seinem Wissen und
+sagt dazu, dass es nicht live nachschauen konnte. Sagt es „Moment, ich schau nach“, ohne zu suchen, holt der
+Assistent die Suche nach, statt eine geratene Antwort durchzulassen.
 
 ## Was der Pi selbst am Text ändert
 

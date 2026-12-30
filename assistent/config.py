@@ -131,7 +131,7 @@ STANDARD: dict = {
     "websuche": {
         # Eigene Websuche für das lokale Gehirn (Claude sucht über Anthropic)
         "anbieter": "duckduckgo",   # duckduckgo | searxng | aus
-        "vorab": True,              # bei Fragen zu Personen, Daten, Zahlen immer erst suchen
+        "vorab": True,              # das Modell entscheidet vor der Antwort, ob und wonach gesucht wird
         "searxng_url": "",
         "max_ergebnisse": 5,
         "region": "de-de",

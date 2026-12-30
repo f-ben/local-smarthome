@@ -24,6 +24,7 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 | `test_ablauf.py` | Hauptschleife mit nachgebautem Mikro/STT/Gehirn: Wake Word, Halbduplex, Vorlauf, Nachfrage, Unterbrechen |
 | `test_lokal.py` | lokales Gehirn (Streaming, Tool-Calls, Denkfilter), Vorab-Suche, `faktenfrage`, Websuche-Fallback, Uhrzeiten/Daten |
 | `test_kleine_modelle.py` | andere/kleine Modelle: Werkzeuge als Text, Prüfung des Servers, Denkmodelle, Aufträge mit Erinnerung und Notweg, Kompaktmodus (große Modelle unverändert) |
+| `test_such_entscheid.py` | Modell entscheidet vorab über die Websuche, „ich schau nach“ ohne Suche, Steuerzeichen in der Antwort |
 | `test_nur_behauptet.py` | Schalten nur behauptet statt ausgeführt, „Bürolicht“ und „licht büro 50“, „Stop“ beim klingelnden Timer |
 | `test_denkfelder.py` | Server kennt die Felder für die Denkphase nicht (OVH), leere Antwort beim Schalten, ehrliche Meldung, wenn die KI ausfällt |
 | `test_lautsprecher.py` | Wiederverbinden, Wachhalten (nachgebautes sounddevice) |
@@ -43,8 +44,9 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 | `test_radio.py` | Senderliste, Abspielen mit totem Sender und Neuverbinden, Radio per Sprache, Schnittstellen |
 | `test_modelle.py` | Wake Word/Stimme: Katalog, Download mit Fortschritt, YAML-Zeile setzen, Hochladen, Stimmentests aller Motoren mit ihren Meldungen |
 
-Kein Test, sondern Messung mit einem echten Sprachmodell: `python tests/messen_schalten.py` (Schalten) und
-`python tests/messen_radio.py` (Radio und Musik). Haus und Abspieler sind nachgebaut, es schaltet und spielt nichts Echtes.
+Kein Test, sondern Messung mit einem echten Sprachmodell: `python tests/messen_schalten.py` (Schalten),
+`python tests/messen_radio.py` (Radio und Musik) und `python tests/messen_suche.py` (Websuche). Haus, Abspieler und Suchmaschine sind
+nachgebaut, es schaltet und spielt nichts Echtes.
 
 Prinzip: Alles, was Hardware oder Systemprogramme braucht, bekommt eine austauschbare Funktion/Klasse
 (`run`, `oeffnen`, `ausfuehren`, Fake-Klassen in den Tests). **Jeder behobene Fehler bekommt einen Test.**

@@ -37,6 +37,18 @@ EIGENE_WEBSUCHE_HINWEIS = """- Mit "websuche" bekommst du Titel, Adresse und kur
 LINK_REGEL = ("Fragt der Nutzer nach einer Webseite, einem Link, einer Adresse oder einer URL, schreib die vollständige Adresse aus den "
               "Suchergebnissen in den Text (z. B. https://…). Erfinde nie eine Adresse.")
 
+# Vor der Antwort (GehirnLokal._such_entscheid): Einzeln gefragt entscheidet das Modell fast immer richtig, beim Antworten redet es lieber
+# gleich los. Messung am 30.12.2026, 78 Antworten je Modell, richtig mit Wortliste → so: Gemma 26B 46 → 76, Ornith 9B 54 → 72,
+# Nemotron E4B 46 → 63 (docs/MESSUNG_WEBSUCHE.md)
+SUCHE_PROMPT = """Entscheide, ob für die Antwort auf die neue Frage eine Suche im Internet nötig ist. Antworte nur mit JSON.
+{"suche": "Suchanfrage"} – für Aktuelles (Nachrichten, Sport, Preise, Öffnungszeiten, Termine) und für genaue Angaben, die man nachschlagen würde (Entfernungen, Fahrzeiten, Gesetze, Fristen, technische Daten, Statistiken, Angaben zu Personen). Zweifelt der Nutzer eine solche Angabe aus dem Gespräch an („du hast gesagt …“, „stimmt das?“), muss sie nachgeschlagen werden. Die Suchanfrage muss allein verständlich sein: Was nur mit „das“, „dort“ oder „und …“ gemeint ist, aus dem Gespräch ausschreiben. Land oder Wohnort dazuschreiben, wenn die Antwort davon abhängt (Postleitzahlen, Gesetze, Öffnungszeiten), sonst nicht.
+{"suche": null} – für alles andere: Geräte und Räume im Haus, Timer, Einkaufsliste, Notizen, Wetter, Währungen, Musik, Uhrzeit, Rechnen, Plaudern, Übersetzen und einfaches Alltagswissen."""
+
+# Das Modell sagt „Moment, ich schau nach“ und ruft nichts auf (GehirnLokal.fragen)
+SUCHE_EINFORDERN = ("[Hinweis vom System: Du hast gesagt, dass du nachschaust, hast aber kein Werkzeug aufgerufen. Ruf es jetzt auf. Fürs Internet "
+                    "ist das websuche, mit einer Anfrage, in der alle Namen und Orte aus dem Gespräch ausgeschrieben sind. Kündige es nicht noch "
+                    "einmal an.]")
+
 # Nach einer Websuche, wenn die Antwort keine gefundene Seite nennt (GehirnBasis._seite_gewuenscht)
 SEITE_PROMPT = ("Entscheide, was der Nutzer möchte. Antworte nur mit JSON.\n"
                 '{"seite": true} – er möchte wissen, wo er etwas im Internet findet: eine Webseite, ein Forum, einen Shop, einen Link oder eine '

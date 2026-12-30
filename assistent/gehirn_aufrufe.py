@@ -63,6 +63,27 @@ class DenkFilter:
         return rest
 
 
+class MarkenFilter:
+    """Entfernt Steuerzeichen des Modells aus gestreamtem Text: „<|"|>“ stand am 30.12.2026 am Anfang einer Antwort (Gemma), ebenso
+    „<|im_end|>“, „<turn|>“ oder „<|channel>“. Erst hinter AufrufFilter: Der braucht „<|"|>“ für die Angaben eines Aufrufs."""
+
+    MARKE = re.compile(r"<\|[^<>|\n]{0,40}\|>|<\|[a-z_]{2,20}>|<[a-z_]{2,20}\|>")
+    ANFANG = re.compile(r"<(\|[^<>|\n]{0,40}\|?|[a-z_]{0,20}\|?)?$")      # könnte noch eine werden
+
+    def __init__(self):
+        self.puffer = ""
+
+    def feed(self, text: str) -> str:
+        t = self.MARKE.sub("", self.puffer + text)
+        m = self.ANFANG.search(t)
+        self.puffer = t[m.start():] if m else ""
+        return t[:m.start()] if m else t
+
+    def flush(self) -> str:
+        rest, self.puffer = self.puffer, ""
+        return rest
+
+
 # ------------------------------------------------- Werkzeugaufrufe, die als Text kommen (kleine Modelle)
 
 # SmolLM3, Qwen 2.5 & Co. schreiben Aufrufe als "<tool_call>{…}</tool_call>" in den Text, wenn der Server sie nicht

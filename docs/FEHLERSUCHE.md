@@ -37,7 +37,9 @@ Ohne SSH, z. B. vom PC oder per VPN von unterwegs: mit dem Schlüssel eines geko
 | `Leere Antwort auf die JSON-Anfrage – frage einmal mit mehr Platz nach` | Das Modell denkt, obwohl es nicht soll, und hat dabei alle Tokens verbraucht. Schalten dauert dann länger → anderes Modell nehmen |
 | „Damit bin ich leider nicht fertig geworden.“ | Das Modell hat 8-mal Werkzeuge aufgerufen oder nur noch dasselbe wiederholt, ohne zu antworten. Welche, steht im Log darüber, am Ende `Keine Antwort nach … Nachrichten` |
 | Wake Word steht noch in der Frage („herr jahres …“) | Nach dem Wake Word werden die ersten 1–3 Wörter entfernt, wenn sie ihm zu mindestens 50 % ähneln (`UNSCHARF_AB`), im Log `Wake Word als '…' erkannt und entfernt`. Feste Schreibweisen: `WAKEWORD_VARIANTEN` in `assistent/__main__.py` |
-| Falsche Fakten, keine Suche im Log | Frage passt nicht auf `faktenfrage()` → Regex in `gehirn_saetze.py` erweitern |
+| Falsche Fakten, keine Suche im Log | Steht dort `Suche nötig? nein`, hat das Modell falsch entschieden → `SUCHE_PROMPT` in `gehirn_texte.py`, danach `python tests/messen_suche.py`. Steht dort nichts, ist `websuche.vorab` aus |
+| `Nachschauen nur angekündigt (…) – fordere es ein` | kein Fehler: Das Modell sagte „ich schau nach“, ohne zu suchen, und wurde erinnert. Die Antwort dauert dann etwas länger |
+| `Ob gesucht werden muss, ließ sich nicht klären` | Das Modell gab keine brauchbare Auskunft, es gilt die Wortliste. Kommt das oft, ist das Modell zu schwach |
 | `Vorab-Suche …: 0 Treffer` / „konnte nicht nachschauen“ | DuckDuckGo gedrosselt oder kein Internet → SearXNG einrichten |
 | Zahlen falsch vorgelesen („achtundzwanzig Uhr“) | Modell soll Ziffern schreiben (Systemprompt); eigene `systemprompt.txt` ist veraltet → anpassen |
 | Anglizismen („Showbiz“) | `tts.aussprache` oder `zusatz_regeln` |
