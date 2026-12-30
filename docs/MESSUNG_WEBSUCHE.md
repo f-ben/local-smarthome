@@ -2,7 +2,8 @@
 
 Stand 30.12.2026, `tests/messen_suche.py`. 26 Fragen, bei der Hälfte ist eine Suche nötig, je Fassung drei Durchgänge (78 Antworten).
 Suchmaschine und Haus sind nachgebaut: Die richtige Auskunft kommt nur, wenn die Suchanfrage alles Nötige enthält. Gerundete Angaben
-zählen als richtig. Modelle von `192.168.1.100`, dazu gemma-4-26b bei OVH.
+zählen als richtig. Modelle von `192.168.1.100`, dazu gemma-4-26b bei OVH. Die Orte sind durch
+Beispiele ersetzt.
 
 **Fassungen**
 

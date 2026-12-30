@@ -98,7 +98,7 @@ cd ..   # Ordner über local-smarthome/
 zip -qr local-smarthome.zip local-smarthome \
   -x '*/__pycache__/*' '*/.pytest_cache/*' '*/.venv/*' '*/.git/*' \
      'local-smarthome/daten/*' 'local-smarthome/stimmen/*' 'local-smarthome/modelle/*' \
-     'local-smarthome/systemprompt*.txt' 'local-smarthome/config.yaml' 'local-smarthome/.env' \
+     'local-smarthome/systemprompt*.txt' 'local-smarthome/config.yaml' 'local-smarthome/.env' 'local-smarthome/CLAUDE.local.md' \
      'local-smarthome/android/*' 'local-smarthome/windows/*'
 ```
 

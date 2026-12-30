@@ -1,6 +1,7 @@
 # Eigene Einstellungen und Geheimnisse – nie ins Repo
 .env
 *.bak
+CLAUDE.local.md
 config.yaml
 config.yaml.vorher
 config.yaml.vor-pipewire

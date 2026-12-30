@@ -38,7 +38,7 @@ Paket für den Pi bauen (aus dem Ordner darüber; Ordner `local-smarthome/` muss
 ```bash
 zip -qr local-smarthome.zip local-smarthome -x '*/__pycache__/*' '*/.pytest_cache/*' '*/.venv/*' \
   '*/.git/*' 'local-smarthome/daten/*' 'local-smarthome/stimmen/*' 'local-smarthome/modelle/*' \
-  'local-smarthome/systemprompt*.txt' 'local-smarthome/config.yaml' 'local-smarthome/.env' \
+  'local-smarthome/systemprompt*.txt' 'local-smarthome/config.yaml' 'local-smarthome/.env' 'local-smarthome/CLAUDE.local.md' \
   'local-smarthome/android/*' 'local-smarthome/windows/*'
 ```
 
@@ -46,7 +46,7 @@ Unter Windows (PowerShell, im selben Ordner darüber; `tar.exe` ist in Windows e
 Endung `.zip` ein ZIP mit `/`-Pfaden):
 
 ```powershell
-tar.exe -a -cf local-smarthome.zip --exclude=__pycache__ --exclude=.pytest_cache --exclude=.venv --exclude=.git --exclude=*.bak --exclude=local-smarthome/daten --exclude=local-smarthome/stimmen --exclude=local-smarthome/modelle --exclude=local-smarthome/android --exclude=local-smarthome/windows --exclude=local-smarthome/systemprompt.txt --exclude=local-smarthome/systemprompt_klein.txt --exclude=local-smarthome/config.yaml --exclude=local-smarthome/.env local-smarthome
+tar.exe -a -cf local-smarthome.zip --exclude=__pycache__ --exclude=.pytest_cache --exclude=.venv --exclude=.git --exclude=*.bak --exclude=local-smarthome/daten --exclude=local-smarthome/stimmen --exclude=local-smarthome/modelle --exclude=local-smarthome/android --exclude=local-smarthome/windows --exclude=local-smarthome/systemprompt.txt --exclude=local-smarthome/systemprompt_klein.txt --exclude=local-smarthome/config.yaml --exclude=local-smarthome/.env --exclude=local-smarthome/CLAUDE.local.md local-smarthome
 ```
 
 Ben spielt es über das Webinterface ein (System → Update) oder per `scp` + `unzip -o`.
@@ -92,7 +92,10 @@ Windows-App (`windows/`, gehört nicht ins Pi-Paket): `docs/WINDOWS_APP.md`. Sie
 - Kleine lokale Modelle schreiben Zahlen als Wörter falsch → Ziffern schreiben lassen.
 - DuckDuckGo (`ddgs`) liefert zeitweise nichts → Fallback-Backends, SearXNG geplant.
 
-## Bens Geräte und Einstellungen (Stand des alten Assistenten, zur Orientierung, keine Geheimnisse)
+## Bens Geräte und Einstellungen (Stand des alten Assistenten, zur Orientierung)
+
+**Das Repository ist öffentlich.** Adressen und Orte darin sind Beispiele (`192.168.1.x`, `heim.local`, Schmallenberg). Bens echte
+stehen in `CLAUDE.local.md` (nur am PC, in `.gitignore`) und kommen nie ins Repo, auch nicht in Tests, Doku, Bilder oder Commit-Texte.
 
 - Pi: `claude.heim.local` (192.168.1.20), Nutzer `ben`, Raspberry Pi OS 64-bit.
 - Mikro: Tascam DR-05X (ALSA `Series`, ohne AEC → Halbduplex). Ausgabe: Jabra Evolve 65 (USB, `J65`);
