@@ -1,6 +1,6 @@
 # Plan: Code aufräumen
 
-Stand: 26.12.2026, geprüft am Commit `2c995d3`. **Alle acht Schritte sind umgesetzt.** Offen ist nur Entscheidung E.
+Stand: 26.12.2026, geprüft am Commit `c7039cc`. **Alle acht Schritte sind umgesetzt.** Offen ist nur Entscheidung E.
 
 ## Kurzfassung
 

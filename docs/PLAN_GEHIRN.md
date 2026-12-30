@@ -1,7 +1,7 @@
 # Plan: `gehirn.py` aufteilen
 
 Stand: 26.12.2026. **Schritte 1 bis 4 sind umgesetzt, 5 bis 7 noch nicht.** Danach entscheidet Ben neu. Das ist Entscheidung E aus
-[PLAN_AUFRAEUMEN.md](PLAN_AUFRAEUMEN.md). Zeilennummern gelten für den Commit `c866e11`, also für die alte, ungeteilte `gehirn.py`. Vor
+[PLAN_AUFRAEUMEN.md](PLAN_AUFRAEUMEN.md). Zeilennummern gelten für den Commit `2b62e28`, also für die alte, ungeteilte `gehirn.py`. Vor
 Schritt 5 müssen sie neu bestimmt werden.
 
 ### Was bei der Umsetzung anders kam als geplant
@@ -193,7 +193,7 @@ Zufall hinaus. Basalt nehme ich nur zum Ausprobieren.
 | Nr. | Frage | Vorschlag |
 |---|---|---|
 | **A** | Zuerst diese Aufteilung oder zuerst die Sperrlisten? | **Zuerst die Aufteilung**, wenn die Sperrlisten nicht eilen: Dann entstehen sie gleich im aufgeräumten Code. Eilen sie, geht es auch andersherum. |
-| **B** | Wann anfangen? | **Erst das neue Paket einspielen und ein paar Tage benutzen.** Auf dem Pi lief zuletzt der Stand `2751397`. Klemmt dann etwas, ist klar, dass es nicht von diesem Umbau kommt. Schritt 1 kann vorher kommen. |
+| **B** | Wann anfangen? | **Erst das neue Paket einspielen und ein paar Tage benutzen.** Auf dem Pi lief zuletzt der Stand `0e28629`. Klemmt dann etwas, ist klar, dass es nicht von diesem Umbau kommt. Schritt 1 kann vorher kommen. |
 | **C** | Wie weit? Nach Schritt 4 aufhören oder alles? | **Alles, aber nach Schritt 4 neu entscheiden.** Die Schritte 5 bis 7 bringen den größten Gewinn an Lesbarkeit und haben das größte Risiko. |
 | **D** | Fehler 1.2 b: Sollen große Modelle denselben Timer, dieselbe Notiz oder denselben Listeneintrag in einer Antwort nur einmal anlegen dürfen? | **Ja.** Zwei gleiche Timer mit gleichem Namen in einem Satz will praktisch niemand. |
 
