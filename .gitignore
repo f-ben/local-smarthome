@@ -1,5 +1,6 @@
 # Eigene Einstellungen und Geheimnisse – nie ins Repo
 .env
+*.bak
 config.yaml
 config.yaml.vorher
 config.yaml.vor-pipewire
