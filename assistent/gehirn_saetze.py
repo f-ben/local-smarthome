@@ -66,6 +66,16 @@ def faktenfrage(text: str) -> bool:
     return bool(_FAKT_JA.search(text)) and not _FAKT_NEIN.search(text)
 
 
+# Auch „Bürolicht“ und „Küchenrollo“, aber nicht „veröffentlicht“ und „Pflicht“
+_LICHT = (r"(?!(?:ge)?schlicht|\w*pflicht|\w*(?:öffent|mög|deut|heim|wirk|herr)licht)\w*(?:licht\w*|lampe\w*|leuchte\w*)")
+SCHALT_AUFTRAG = ("smarthome_schalten", "aktion_planen")
+
+# „Stop“, während ein Timer klingelt, meint das Klingeln und nicht die Musik (28.12.2026)
+NUR_STOPP = re.compile(
+    r"^\W*((bitte|jetzt|ok|okay|ja)\W+)*((mach|schalt|stell|stopp?|beende)\w*\s+)?((den|das|der)\s+)?((timer|wecker|alarm|klingeln|piepen)\W*)?"
+    r"(stopp?|stoppen|aus|ab|halt|ruhe|genug|schluss|still|beenden|ausschalten|ausmachen|hör auf|aufhören)?(\W+(bitte|jetzt|danke|timer|wecker))*\W*$",
+    re.IGNORECASE)
+
 # Aufträge, die ohne Werkzeugaufruf nicht erledigt sein können. Kleine Modelle sagen sonst "Steht auf der Liste."
 # und haben nichts getan, oder erfinden Nachrichten, statt zu suchen.
 # (Muster, Werkzeuge – eines davon muss aufgerufen sein, gilt auch für Sätze in Frageform)
@@ -129,10 +139,10 @@ AUFTRAEGE = [
                 r"|\bsuch\w*\s+(mir|uns|mal|bitte|nach)\b|\bkannst du\b.*\bsuchen\b", re.IGNORECASE),
      ("websuche", "webseite_lesen"), True),
     (_SEITE_SUCHEN, ("websuche", "webseite_lesen"), True),
-    (re.compile(r"\b(licht\w*|lampe\w*|leuchte\w*|steckdose\w*|rollos?|roll?l(?:aden|äden))\b.*\b(an|aus|auf|zu|hoch|runter|ein|einschalten|ausschalten|anmachen"
+    (re.compile(rf"\b({_LICHT}|\w*steckdose\w*|\w*rollos?|\w*roll?l(?:aden|äden))\b.*\b(an|aus|auf|zu|hoch|runter|ein|einschalten|ausschalten|anmachen"
                 r"|ausmachen|anschalten|dimm\w*|heller|dunkler)\b"
-                r"|\b(schalt\w*|mach\w*|dimm\w*)\b.*\b(licht\w*|lampe\w*|leuchte\w*)\b", re.IGNORECASE),
-     ("smarthome_schalten", "aktion_planen"), False),
+                rf"|\b(schalt\w*|mach\w*|dimm\w*)\b.*\b{_LICHT}\b", re.IGNORECASE),
+     SCHALT_AUFTRAG, False),
     # nur in App und Web-Chat (dort gibt es video_zeigen); vor den Bildern: „Zeig mir ein Video …“
     # Log 21.12.2026: „Kannst du mir eine Dokumentation raussuchen …“ und „ich kann das Video nicht sehen, kannst du mir
     # das hier in den Chat posten“ – beides ohne Aufruf beantwortet („ich bin ein Textassistent“)

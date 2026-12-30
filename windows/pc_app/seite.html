@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Local Smarthome</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: https: http:">
+<style>
+/* Farben wie in der Handy-App (ui/Thema.kt) */
+:root { color-scheme: dark; --bg: #151614; --karte: #1f211e; --text: #ecebe7; --leise: #b4bdb9; --matt: #8d9692; --linie: #30332e; --knopf: #26302d;
+        --akzent: #8cc7b9; --aufakzent: #0f2b26; --flaeche: #244a44; --warn: #e08a82;
+        --warm: #f0b46b; --warmfl: #5a3d18; --warmtext: #fbe9d2; --warmrand: #8a6330; --hoch: #262925; }
+@media (prefers-color-scheme: light) { :root { color-scheme: light; --bg: #f4f2ee; --karte: #fff; --text: #1d1c1a; --leise: #5f5b55; --matt: #77726a;
+        --linie: #e3dfd7; --knopf: #ece9e2; --akzent: #2f6f5e; --aufakzent: #fff; --flaeche: #e4f0ec; --warn: #b5522b;
+        --warm: #b8860b; --warmfl: #fbeed6; --warmtext: #5e3d06; --warmrand: #ecd3a2; --hoch: #fff; } }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body { display: flex; flex-direction: column; gap: 12px; padding: 12px; background: var(--bg); color: var(--text);
+       font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; user-select: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; } button:disabled { cursor: default; opacity: .35; }
+:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+svg.voll { fill: currentColor; }
+.klein { font-size: 12px; color: var(--leise); }
+.kuerzen { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.karte { background: var(--karte); border: 1px solid var(--linie); border-radius: 14px; padding: 10px 16px 14px; flex: none; }
+.kopf { display: flex; align-items: center; gap: 7px; } .kopf > .klein { flex: 1; }
+.blank { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--leise); display: grid; place-items: center; }
+.kopf > .blank:last-child { margin-right: -8px; }
+.blank:hover { background: var(--knopf); }
+#titel { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 4px; font-size: 17px; font-weight: 650; text-align: center; }
+#titel span:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#live { font-size: 10px; letter-spacing: .6px; padding: 2px 8px; border-radius: 99px; background: var(--flaeche); color: var(--akzent); }
+#unter { text-align: center; color: var(--leise); font-size: 13px; margin-top: 2px; min-height: 18px; }
+#liste { text-align: center; min-height: 17px; }
+.knoepfe { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 8px; }
+.r { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--knopf); display: grid; place-items: center; }
+.r:hover:enabled { background: var(--flaeche); }
+.r.flach { background: none; color: var(--leise); } .r.flach svg { width: 25px; height: 25px; stroke-width: 1.4; }
+.r.gross { width: 54px; height: 54px; background: var(--akzent); color: var(--aufakzent); } .r.gross:hover:enabled { background: var(--akzent); filter: brightness(1.08); }
+.r.gross svg { width: 26px; height: 26px; }
+.zeile { display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; height: 26px; font-size: 12px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.zeile > :last-child { text-align: right; } .zeile svg { width: 18px; height: 18px; }
+.zeile.leer > * { visibility: hidden; }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--akzent); cursor: pointer; }
+#meldung { flex: none; padding: 9px 14px; border-radius: 12px; background: var(--flaeche); } #meldung.fehler { background: none; border: 1px solid var(--warn); color: var(--warn); }
+.wahl { flex: none; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: var(--knopf); }
+.wahl button { border: 0; border-radius: 9px; padding: 7px; background: none; color: var(--leise); }
+.wahl button[aria-pressed=true] { background: var(--karte); color: var(--text); font-weight: 600; }
+.bereich { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.rollen { flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: var(--linie) transparent; }
+.feld { width: 100%; height: 42px; border-radius: 12px; border: 1px solid var(--linie); background: var(--karte); padding: 0 14px; user-select: text; }
+.gruppe { margin: 12px 2px 5px; font-size: 13px; font-weight: 600; color: var(--akzent); } .gruppe:first-child { margin-top: 0; }
+.eintrag { display: block; width: 100%; padding: 9px 13px; margin-bottom: 6px; border: 1px solid var(--linie); border-radius: 12px; background: var(--karte); text-align: left; }
+.eintrag:hover:enabled { border-color: var(--akzent); } .eintrag.an { background: var(--flaeche); border-color: transparent; }
+.eintrag > span { display: block; }
+.hinweis { padding: 6px 4px; color: var(--leise); }
+h1 { font-size: 20px; font-weight: 650; flex: 1; }
+.e { padding: 14px 2px; border-top: 1px solid var(--linie); } .e b { font-weight: 600; } .e .klein { overflow-wrap: anywhere; }
+.e .feld { margin-top: 8px; } .e .feld:focus-visible { outline-offset: 0; } #ordner { user-select: text; }
+.haupt { margin-top: 8px; padding: 9px 16px; border: 0; border-radius: 10px; background: var(--akzent); color: var(--aufakzent); font-weight: 600; }
+/* Schnellzugriffe */
+.schnell { position: relative; flex: none; margin: 0 -12px; }
+#kacheln { display: flex; gap: 8px; overflow-x: auto; padding: 0 12px; scrollbar-width: none; }
+.k { flex: 0 0 122px; min-width: 0; height: 88px; padding: 10px 9px; border: 1px solid var(--linie); border-radius: 14px; background: var(--karte); text-align: left;
+     display: flex; flex-direction: column; justify-content: space-between; }
+.k:hover:enabled { border-color: var(--akzent); }
+.k i { width: 28px; height: 28px; border-radius: 9px; background: var(--knopf); display: grid; place-items: center; } .k i svg { width: 18px; height: 18px; }
+.k > span { display: block; width: 100%; } .k b, .k small { display: block; } .k b { font-size: 12px; font-weight: 600; } .k small { font-size: 11px; color: var(--matt); }
+.k.an { background: var(--warmfl); border-color: var(--warmrand); color: var(--warmtext); } .k.an i { background: var(--warm); color: #fff; } .k.an small { color: inherit; }
+.pfeil { position: absolute; top: 6px; width: 30px; height: 30px; padding: 0; border: 1px solid var(--linie); border-radius: 50%; background: var(--hoch); display: grid; place-items: center; box-shadow: 0 3px 10px #0004; }
+.pfeil svg { width: 16px; height: 16px; } #links { left: 6px; } #rechts { right: 6px; }
+/* Timer */
+#timer { flex: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 10px; border-radius: 99px; background: var(--knopf); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chip button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--leise); display: grid; place-items: center; } .chip svg { width: 12px; height: 12px; }
+#alarm { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--warmfl); color: var(--warmtext); font-weight: 600; } #alarm span { flex: 1; overflow-wrap: anywhere; }
+/* Unterhaltung */
+#chat { position: relative; }
+#verlauf { display: flex; flex-direction: column; gap: 8px; } #verlauf > :first-child { margin-top: auto; }
+.blase { max-width: 84%; padding: 8px 13px; border-radius: 15px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.blase.du { align-self: flex-end; background: var(--akzent); color: var(--aufakzent); border-bottom-right-radius: 4px; }
+.blase.er { align-self: flex-start; background: var(--karte); border: 1px solid var(--linie); border-bottom-left-radius: 4px; }
+.blase.fehler { color: var(--warn); border-color: var(--warn); } .blase a { color: inherit; } .blase.er a { color: var(--akzent); }
+.punkte i { font-style: normal; font-weight: 700; animation: punkt 1.2s infinite; } .punkte i:nth-child(2) { animation-delay: .2s; } .punkte i:nth-child(3) { animation-delay: .4s; }
+@keyframes punkt { 0%, 100% { opacity: .2; } 40% { opacity: 1; } } @media (prefers-reduced-motion: reduce) { .punkte i { animation: none; } }
+.bilder { display: grid; grid-template-columns: repeat(3, 84px); gap: 6px; margin-top: 8px; } .bilder:first-child, .text:empty + .bilder, .text:empty + .videos { margin-top: 0; }
+.bilder button, .videos button { padding: 0; border: 0; background: none; text-align: left; } .bilder img { display: block; width: 84px; height: 84px; object-fit: cover; border-radius: 8px; }
+.videos { display: grid; gap: 8px; margin-top: 8px; width: 270px; } .videos img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; margin-bottom: 4px; }
+#leer { margin: auto; padding: 0 20px; text-align: center; color: var(--leise); } #neu { align-self: center; padding: 4px 12px; border: 0; border-radius: 99px; background: none; color: var(--leise); font-size: 12px; } #neu:hover { background: var(--knopf); }
+.anhaenge { display: flex; flex-wrap: wrap; gap: 6px; } .blase .anhaenge { margin-bottom: 6px; } #anhaenge { flex: none; }
+.anh { width: 52px; height: 52px; padding: 0; border: 1px solid var(--linie); border-radius: 10px; background: var(--knopf); color: var(--leise); overflow: hidden; display: grid; place-items: center; font-size: 11px; font-weight: 700; } .anh img { width: 100%; height: 100%; object-fit: cover; }
+#frage { flex: none; display: flex; gap: 8px; align-items: flex-end; }
+.eingabe { flex: 1; min-width: 0; display: flex; align-items: flex-end; min-height: 44px; padding: 5px 6px; border: 1.5px solid var(--linie); border-radius: 22px; background: var(--karte); } .eingabe:focus-within { border-color: var(--akzent); }
+.eingabe textarea { flex: 1; min-width: 0; height: 30px; max-height: 110px; padding: 5px 4px; border: 0; outline: 0; background: none; resize: none; line-height: 20px; user-select: text; scrollbar-width: thin; }
+.eingabe .blank { border-radius: 50%; } #mikro.an { background: var(--warn); color: #fff; }
+#senden { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--akzent); color: var(--aufakzent); display: grid; place-items: center; }
+body.ziehen::after { content: "Dateien hier ablegen"; position: fixed; inset: 8px; z-index: 5; border: 2px dashed var(--akzent); border-radius: 14px; background: var(--flaeche); color: var(--akzent); display: grid; place-items: center; font-size: 18px; font-weight: 600; opacity: .95; pointer-events: none; }
+/* Einstellungen */
+.nebeneinander { display: flex; align-items: center; gap: 12px; } .nebeneinander > div:first-child { flex: 1; min-width: 0; }
+.zweit { flex: none; padding: 8px 14px; border: 1px solid var(--linie); border-radius: 9px; background: var(--knopf); } kbd { font: 600 12.5px "Segoe UI", sans-serif; padding: 5px 9px; border-radius: 7px; border: 1.5px solid var(--akzent); background: var(--karte); white-space: nowrap; }
+.schalter { flex: none; appearance: none; position: relative; width: 44px; height: 24px; border: 1px solid var(--matt); border-radius: 99px; background: var(--knopf); cursor: pointer; transition: background .15s; }
+.schalter::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--leise); transition: transform .15s; }
+.schalter:checked { background: var(--akzent); border-color: var(--akzent); } .schalter:checked::after { transform: translateX(20px); background: var(--aufakzent); }
+.nebeneinander .feld { flex: none; width: 210px; height: 38px; margin: 0; padding: 0 10px; border-radius: 9px; background: var(--knopf); text-overflow: ellipsis; }
+.code { gap: 8px; margin-top: 8px; } .code .feld { flex: 1; min-width: 0; height: 42px; border-radius: 12px; background: var(--karte); padding: 0 14px; } .code .haupt { height: 42px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .schalter, .schalter::after { transition: none; } }
+</style></head>
+<body>
+<section class="karte" id="spieler">
+  <div class="kopf"><span class="klein" id="quelle">Dieser PC</span><button class="blank" id="lupe" title="Musik auswählen" aria-label="Musik auswählen"></button><button class="blank" id="zahnrad" title="Einstellungen" aria-label="Einstellungen"></button></div>
+  <div id="titel"><span id="titeltext">Es läuft nichts</span><span id="live" hidden>LIVE</span></div>
+  <div id="unter" class="kuerzen"></div><div id="liste" class="klein kuerzen"></div>
+  <div class="knoepfe"><button class="r flach" id="minus"></button><button class="r" id="zurueck"></button><button class="r" id="stopp"></button>
+    <button class="r gross" id="spielen"></button><button class="r" id="mischen"></button><button class="r" id="weiter"></button><button class="r flach" id="plus"></button></div>
+  <div class="zeile leer" id="fortschritt"><span id="zeit"></span><input type="range" id="balken" min="0" max="1" value="0" aria-label="Stelle im Titel"><span id="rest"></span></div>
+  <div class="zeile"><span id="lautsymbol"></span><input type="range" id="laut" min="0" max="100" value="0" aria-label="Lautstärke"><span id="lautwert"></span></div>
+</section>
+<div id="meldung" role="status" hidden></div>
+<div id="alarm" role="alert" hidden><span id="alarmtext"></span><button class="zweit" id="alarmaus">Aus</button></div>
+
+<section class="bereich" id="start">
+  <div class="schnell" id="schnell" hidden><div id="kacheln"></div><button class="pfeil" id="links" aria-label="Frühere Einträge" tabindex="-1"></button><button class="pfeil" id="rechts" aria-label="Weitere Einträge" tabindex="-1"></button></div>
+  <div id="timer" hidden></div>
+  <div class="rollen" id="verlauf"><div id="leer">Wie kann ich behilflich sein?</div></div>
+  <div class="klein" id="hinweis" hidden></div>
+  <div class="anhaenge" id="anhaenge" hidden></div>
+  <form id="frage"><div class="eingabe"><button type="button" class="blank" id="anhaengen" title="Dateien anhängen" aria-label="Dateien anhängen"></button>
+    <textarea id="fragetext" rows="1" placeholder="Frag etwas …" aria-label="Frage" maxlength="1000" spellcheck="false"></textarea>
+    <button type="button" class="blank" id="mikro" title="Sprechen" aria-label="Sprechen"></button></div><button id="senden" title="Senden" aria-label="Senden"></button></form>
+  <input type="file" id="datei" multiple hidden>
+</section>
+
+<section class="bereich" id="auswahl" hidden>
+  <div class="kopf"><h1>Musik auswählen</h1><button class="blank" id="auswahlzu" title="Schließen" aria-label="Schließen"></button></div>
+  <div class="wahl"><button id="wradio" aria-pressed="false">Radio</button><button id="wsammlung" aria-pressed="true">Sammlung</button></div>
+  <div class="bereich" id="bsammlung"><input class="feld" id="suche" placeholder="Lied, Künstler, Album oder Playlist" aria-label="Sammlung durchsuchen" maxlength="100" spellcheck="false" autocomplete="off">
+    <div class="rollen" id="treffer"></div></div>
+  <div class="bereich" id="bradio" hidden><div class="rollen" id="senderliste"></div></div>
+</section>
+
+<section class="bereich" id="einstellungen" hidden>
+  <div class="kopf"><h1>Einstellungen</h1><button class="blank" id="zu" title="Schließen" aria-label="Schließen"></button></div>
+  <div class="rollen">
+    <div class="e nebeneinander"><div><b>Tastenkürzel zum Öffnen</b></div><kbd id="kuerzel"></kbd><button class="zweit" id="kuerzelneu">Ändern</button></div>
+    <div class="e nebeneinander"><div><label for="ausgabe"><b>Musik ausgeben über</b></label></div><select class="feld" id="ausgabe"></select></div>
+    <div class="e"><b>Musikordner</b><div class="klein" id="ordner"></div></div>
+    <label class="e nebeneinander"><div><b>Mit Windows starten</b></div><input type="checkbox" class="schalter" role="switch" id="autostart"></label>
+    <div class="e"><div class="nebeneinander"><div><b>Verbindung zum Pi</b></div><button class="zweit" id="koppelnauf" aria-expanded="false" aria-controls="koppeln">Koppeln</button></div>
+    <form id="koppeln" hidden>
+      <input class="feld" id="piadresse" aria-label="Adresse des Pi" placeholder="Adresse, z. B. claude.heim.local" spellcheck="false" autocomplete="off">
+      <div class="nebeneinander code"><input class="feld" id="picode" aria-label="Kopplungscode" placeholder="6-stelliger Code" inputmode="numeric" maxlength="7" autocomplete="off">
+      <button class="haupt" id="pikoppeln">Koppeln</button></div></form></div>
+  </div>
+</section>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const PFADE = {
+  zurueck: "M18,6v12l-8.5,-6zM6,6v12", weiter: "M6,6v12l8.5,-6zM18,6v12", spielen: "M8,5.5v13l10.5,-6.5z", pause: "M8,5.5v13M16,5.5v13",
+  stopp: "M8,7h8a1,1 0 0 1 1,1v8a1,1 0 0 1 -1,1h-8a1,1 0 0 1 -1,-1v-8a1,1 0 0 1 1,-1z",
+  mischen: "M3,7h3.5c2,0 3.2,1 4.3,2.6l2.4,3.8c1.1,1.6 2.3,2.6 4.3,2.6H21M18,13l3,3l-3,3M3,17h3.5c1.4,0 2.4,-0.5 3.3,-1.4M13.2,8.4c0.9,-0.9 1.9,-1.4 3.3,-1.4H21M18,4l3,3l-3,3",
+  minus: "M3,12a9,9 0 1 0 3,-6.7L3,8M3,3v5h5M8.3,10.3l1.7,-1.3v6.5M15.8,9h-3l-0.3,3c1.6,-0.9 3.6,-0.2 3.6,1.6c0,2 -2.6,2.5 -3.8,1.1",
+  plus: "M21,12a9,9 0 1 1 -3,-6.7L21,8M21,3v5h-5M8.3,10.3l1.7,-1.3v6.5M15.8,9h-3l-0.3,3c1.6,-0.9 3.6,-0.2 3.6,1.6c0,2 -2.6,2.5 -3.8,1.1",
+  laut: "M4,9v6h4l5,4V5L8,9zM16.5,8.5a5,5 0 0 1 0,7", x: "M6,6l12,12M18,6l-12,12", lupe: "M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.2 16.2L21 21",
+  links: "M15 5l-7 7l7 7", rechts: "M9 5l7 7l-7 7", mikro: "M12,3a3,3 0 0 1 3,3v5a3,3 0 0 1 -6,0v-5a3,3 0 0 1 3,-3zM5,11a7,7 0 0 0 14,0M12,18v3", senden: "M4,12l16,-8 -6,16 -2.5,-6.5zM11.5,13.5L20,4",
+  klammer: "M20 11.5l-8.2 8.2a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.5a1.6 1.6 0 0 1-2.3-2.3l7.6-7.5",
+  zahnrad: "M12,12m-3,0a3,3 0 1 0 6,0a3,3 0 1 0 -6,0M19.4,15a1.7,1.7 0 0 0 0.3,1.8l0.1,0.1a2,2 0 1 1 -2.8,2.8l-0.1,-0.1a1.7,1.7 0 0 0 -1.8,-0.3 1.7,1.7 0 0 0 -1,1.5V21a2,2 0 1 1 -4,0v-0.1a1.7,1.7 0 0 0 -1.1,-1.5 1.7,1.7 0 0 0 -1.8,0.3l-0.1,0.1a2,2 0 1 1 -2.8,-2.8l0.1,-0.1a1.7,1.7 0 0 0 0.3,-1.8 1.7,1.7 0 0 0 -1.5,-1H3a2,2 0 1 1 0,-4h0.1a1.7,1.7 0 0 0 1.5,-1.1 1.7,1.7 0 0 0 -0.3,-1.8l-0.1,-0.1a2,2 0 1 1 2.8,-2.8l0.1,0.1a1.7,1.7 0 0 0 1.8,0.3H9a1.7,1.7 0 0 0 1,-1.5V3a2,2 0 1 1 4,0v0.1a1.7,1.7 0 0 0 1,1.5 1.7,1.7 0 0 0 1.8,-0.3l0.1,-0.1a2,2 0 1 1 2.8,2.8l-0.1,0.1a1.7,1.7 0 0 0 -0.3,1.8V9a1.7,1.7 0 0 0 1.5,1H21a2,2 0 1 1 0,4h-0.1a1.7,1.7 0 0 0 -1.5,1z",
+};
+const KACHELN = {
+  licht: "M9,18h6M10,21h4M12,3a6,6 0 0 0 -3.5,10.9c0.6,0.5 1,1.2 1,2.1h5c0,-0.9 0.4,-1.6 1,-2.1A6,6 0 0 0 12,3z",
+  mond: "M21,13A9,9 0 1 1 11,3a7,7 0 0 0 10,10z",
+  timer: "M12,13m-8,0a8,8 0 1 0 16,0a8,8 0 1 0 -16,0M12,9v4l2.5,2M9,2h6",
+  wetter: "M17,18a5,5 0 0 0 0,-10 7,7 0 0 0 -13,3 4,4 0 0 0 1,7z",
+  sonne: "M12,12m-4,0a4,4 0 1 0 8,0a4,4 0 1 0 -8,0M12,2v2M12,20v2M2,12h2M20,12h2M5,5l1.5,1.5M17.5,17.5L19,19M5,19l1.5,-1.5M17.5,6.5L19,5",
+  musik: "M7,5h3a1,1 0 0 1 1,1v12a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-12a1,1 0 0 1 1,-1zM14,5h3a1,1 0 0 1 1,1v12a1,1 0 0 1 -1,1h-3a1,1 0 0 1 -1,-1v-12a1,1 0 0 1 1,-1z",
+  einkauf: "M6,7h15l-2,8H8zM6,7L5,3H2M9,20m-1.4,0a1.4,1.4 0 1 0 2.8,0a1.4,1.4 0 1 0 -2.8,0M18,20m-1.4,0a1.4,1.4 0 1 0 2.8,0a1.4,1.4 0 1 0 -2.8,0",
+  "": "M5,3h3a2,2 0 0 1 2,2v3a2,2 0 0 1 -2,2h-3a2,2 0 0 1 -2,-2v-3a2,2 0 0 1 2,-2zM16,3h3a2,2 0 0 1 2,2v3a2,2 0 0 1 -2,2h-3a2,2 0 0 1 -2,-2v-3a2,2 0 0 1 2,-2zM5,14h3a2,2 0 0 1 2,2v3a2,2 0 0 1 -2,2h-3a2,2 0 0 1 -2,-2v-3a2,2 0 0 1 2,-2zM16,14h3a2,2 0 0 1 2,2v3a2,2 0 0 1 -2,2h-3a2,2 0 0 1 -2,-2v-3a2,2 0 0 1 2,-2z",
+};
+function symbol(name, pfad) {
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", pfad || PFADE[name]);
+  if (name === "stopp" || name === "spielen") s.classList.add("voll");
+  s.append(p); return s;
+}
+function el(art, eigenschaften, ...kinder) { const e = Object.assign(document.createElement(art), eigenschaften); e.append(...kinder); return e; }
+function zeitText(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+const titelText = (t) => t.titel || t.pfad.split("/").pop().replace(/\.[^.]*$/, "");
+const mit = (...x) => x.filter(Boolean).join(" · ");
+async function ruf(name, ...x) {
+  try { return await window.pywebview.api[name](...x) || {}; } catch (e) { return { fehler: "Das ging gerade nicht: " + (e.message || e) }; }
+}
+
+/* ---------- Musiksteuerung ---------- */
+// nr zählt die angezeigten Zustände: Eine Abfrage, die ein Befehl überholt hat, darf den neuen Stand nicht zurückdrehen
+const sp = { m: {}, nr: 0, wartet: false, verbindet: "", zieht: false, stelle: null, spult: 0, fragt: false, uhr: null };
+let meldeUhr = null;
+function melde(text, fehler) {
+  clearTimeout(meldeUhr);
+  $("meldung").hidden = !text; $("meldung").textContent = text || ""; $("meldung").className = fehler ? "fehler" : "";
+  if (text && !fehler) meldeUhr = setTimeout(() => melde(""), 6000);
+}
+$("meldung").onclick = () => melde("");
+function knopf(id, bild, text, an) {
+  const k = $(id);
+  if (k.dataset.bild !== bild) { k.dataset.bild = bild; k.replaceChildren(symbol(bild)); }
+  k.title = text; k.setAttribute("aria-label", text); k.disabled = !an || sp.wartet;
+}
+function zustand(m) { sp.nr++; sp.m = m; zeige(); }
+function zeige() {
+  const m = sp.m, radio = m.art === "radio" && !!m.sender, spielt = m.zustand === "spielt";
+  const laeuft = !!m.titel && (spielt || m.zustand === "pause"), titel = laeuft || m.zustand === "gestoppt" ? m.titel : null, b = m.bibliothek || {};
+  $("titeltext").textContent = titel ? titelText(titel) : "Es läuft nichts";
+  $("live").hidden = !(radio && spielt);
+  $("unter").textContent = radio ? m.laeuft || "Radio" : titel ? mit(titel.kuenstler, titel.album) : b.laeuft ? `Sammlung wird eingelesen: ${b.gelesen} Titel` : "Such unten etwas aus.";
+  $("liste").textContent = laeuft && !radio ? mit(m.anzahl > 1 ? `Titel ${m.position + 1} von ${m.anzahl}` : "", m.name) : "";
+  const dauer = laeuft && m.dauer_s || 0;
+  $("fortschritt").classList.toggle("leer", !dauer);
+  if (!dauer || m.titel.pfad !== sp.stelle) sp.stelle = null;                 // beim Ziehen kam der nächste Titel
+  if (dauer && sp.stelle === null) { $("balken").max = Math.floor(dauer); $("balken").value = m.zeit_s || 0; stelle(m.zeit_s); }
+  knopf("minus", "minus", "15 Sekunden zurück", !!dauer); knopf("plus", "plus", "15 Sekunden vor", !!dauer);
+  knopf("zurueck", "zurueck", radio ? "Vorheriger Sender" : "Vorheriger Titel", laeuft);
+  knopf("stopp", "stopp", "Stopp", laeuft);
+  knopf("spielen", spielt ? "pause" : "spielen", spielt ? "Pause" : "Abspielen", !!titel);
+  knopf("mischen", "mischen", "Rest mischen", laeuft && !radio);
+  knopf("weiter", "weiter", radio ? "Nächster Sender" : "Nächster Titel", laeuft);
+  if (!sp.zieht && m.lautstaerke != null) { $("laut").value = m.lautstaerke; $("lautwert").textContent = m.lautstaerke + " %"; }
+  zeigeSender();
+}
+function stelle(s) { $("zeit").textContent = zeitText(s); $("rest").textContent = "−" + zeitText($("balken").max - Math.floor(s || 0)); $("balken").setAttribute("aria-valuetext", zeitText(s)); }
+async function lade() {
+  if (sp.fragt || sp.wartet || sp.spult) return;
+  sp.fragt = true; const nr = sp.nr, j = await ruf("stand"); sp.fragt = false;
+  if (nr === sp.nr && !j.fehler) zustand(j);
+}
+async function sende(befehl) {
+  const laut = befehl.aktion === "lautstaerke";          // geht auch, während ein Sender noch verbindet
+  if (!laut) { if (sp.wartet) return; sp.wartet = true; sp.verbindet = befehl.radio || ""; zeige(); }
+  const j = await ruf("befehl", befehl);
+  if (!laut) { sp.wartet = false; sp.verbindet = ""; }
+  if (j.fehler) { melde(j.fehler, true); zeige(); return lade(); }
+  melde(laut ? "" : j.text); zustand(j);
+}
+/* Spulen: sofort anzeigen, damit mehrfaches Klicken zählt. Erst die letzte Antwort gilt. */
+async function spule(aktion, wert) {
+  const m = sp.m;
+  if (!m.dauer_s || sp.wartet) return;
+  m.zeit_s = Math.max(0, Math.min(m.dauer_s, aktion === "spulen" ? (m.zeit_s || 0) + wert : wert));
+  sp.nr++; sp.spult++; zeige();
+  const j = await ruf("befehl", { aktion, wert });
+  sp.spult--;
+  if (j.fehler || j.text) melde(j.fehler || j.text, !!j.fehler);
+  if (!j.fehler && !sp.spult && !sp.wartet) zustand(j);
+}
+for (const [id, aktion] of [["zurueck", "vorheriges"], ["stopp", "stopp"], ["mischen", "mischen"], ["weiter", "naechstes"]]) $(id).onclick = () => sende({ aktion });
+$("spielen").onclick = () => sende({ aktion: sp.m.zustand === "spielt" ? "pause" : "weiter" });
+$("minus").onclick = () => spule("spulen", -15); $("plus").onclick = () => spule("spulen", 15);
+let gezogen = null;               // Titel beim Anfassen des Balkens: Kam inzwischen der nächste, wird dort nicht gespult
+$("balken").oninput = () => { if (gezogen === null) gezogen = sp.stelle = sp.m.titel.pfad; if (sp.stelle !== null) stelle(Number($("balken").value)); };
+$("balken").onchange = () => {
+  const gilt = sp.m.titel && sp.m.titel.pfad === gezogen; gezogen = sp.stelle = null;
+  if (gilt) spule("springen", Number($("balken").value)); else zeige();
+};
+for (const e of ["pointerup", "pointercancel", "blur"]) $("balken").addEventListener(e, () => setTimeout(() => { gezogen = sp.stelle = null; }, 100));
+$("laut").oninput = () => { sp.zieht = true; $("lautwert").textContent = $("laut").value + " %"; };
+$("laut").onchange = () => { sp.zieht = false; sende({ aktion: "lautstaerke", wert: Number($("laut").value) }); };
+// Mausrad über einem Balken: Lautstärke in 5er-Schritten
+$("laut").addEventListener("wheel", (e) => { e.preventDefault(); $("laut").value = Number($("laut").value) + (e.deltaY < 0 ? 5 : -5); $("laut").oninput(); clearTimeout(sp.uhr); sp.uhr = setTimeout($("laut").onchange, 150); }, { passive: false });
+
+/* ---------- Sammlung ---------- */
+let suchUhr = null;
+$("suche").oninput = () => { clearTimeout(suchUhr); suchUhr = setTimeout(suche, 250); };
+$("suche").onkeydown = (e) => { const q = $("suche").value.trim(); if (e.key === "Enter" && q) sende({ suche: q }); };
+function eintrag(oben, unten, klick, an) {
+  return el("button", { className: "eintrag" + (an ? " an" : ""), onclick: klick }, el("span", { className: "kuerzen", textContent: oben, title: oben }), ...(unten ? [el("span", { className: "klein kuerzen", textContent: unten })] : []));
+}
+async function suche() {
+  const q = $("suche").value.trim();
+  if (!q) return $("treffer").replaceChildren(eintrag("Zufall aus der ganzen Sammlung", "", () => sende({ art: "alles" })));
+  const j = await ruf("suche", q);
+  if (q !== $("suche").value.trim()) return;             // inzwischen weitergetippt
+  const teile = [], gruppe = (name, liste, oben, unten, befehl) => {
+    if (liste && liste.length) teile.push(el("div", { className: "gruppe", textContent: name }), ...liste.map((x, i) => eintrag(oben(x), unten(x), () => sende(befehl(x, i)))));
+  };
+  gruppe("Künstler", j.kuenstler, (k) => k.name, (k) => k.titel + " Titel", (k) => ({ kuenstler: k.name }));
+  gruppe("Alben", j.alben, (a) => a.name, (a) => mit(a.kuenstler, a.titel + " Titel"), (a) => ({ album: a.name, kuenstler: a.kuenstler }));
+  gruppe("Playlists", j.listen, (n) => n, () => "", (n) => ({ liste: n }));
+  gruppe("Titel", j.titel, titelText, (t) => mit(t.kuenstler, t.album), (_, i) => ({ pfade: j.titel.map((t) => t.pfad), start: i, name: `Suche „${q}“` }));
+  $("treffer").replaceChildren(...(teile.length ? teile : [el("div", { className: "hinweis", textContent: j.fehler || "Nichts gefunden." })]));
+  $("treffer").scrollTop = 0;
+}
+
+/* ---------- Radio ---------- */
+const rd = { sender: [], gekoppelt: true, meldung: "", bild: "" };
+const rechner = (url) => { try { return new URL(url).hostname; } catch (_) { return url; } };
+function zeigeSender() {
+  const m = sp.m, aktiv = m.art === "radio" && m.sender && ["spielt", "pause"].includes(m.zustand) ? m.sender.id : "";
+  const bild = JSON.stringify([rd, aktiv, m.zustand, sp.verbindet]);
+  if (bild === rd.zuletzt) return;                       // sonst verlöre die Liste jede Sekunde den Fokus
+  rd.zuletzt = undefined; const teile = [];
+  if (rd.meldung) teile.push(el("div", { className: "hinweis", textContent: rd.meldung + (rd.sender.length ? " Es gilt die zuletzt geholte Liste." : "") }));
+  for (const s of rd.sender) {
+    const an = s.id === sp.verbindet || s.id === aktiv;
+    teile.push(eintrag(s.name, s.id === sp.verbindet ? "verbindet …" : s.id === aktiv ? (m.zustand === "spielt" ? "läuft gerade" : "pausiert") : rechner(s.url), () => sende({ radio: s.id }), an));
+  }
+  if (!rd.sender.length && !rd.meldung) teile.push(el("div", { className: "hinweis", textContent: rd.gekoppelt ? "Noch keine Sender eingetragen. Das geht im Webinterface oder in der Handy-App."
+    : "Die Senderliste kommt vom Pi. Bitte zuerst in den Einstellungen koppeln." }));
+  $("senderliste").replaceChildren(...teile);
+  rd.zuletzt = JSON.stringify([rd, aktiv, m.zustand, sp.verbindet]);
+}
+async function ladeSender() { const j = await ruf("sender"); if (!j.fehler) Object.assign(rd, j); else rd.meldung = j.fehler; zeigeSender(); }
+function quelle(radio) {
+  $("wradio").setAttribute("aria-pressed", radio); $("wsammlung").setAttribute("aria-pressed", !radio);
+  $("bradio").hidden = !radio; $("bsammlung").hidden = radio;
+  if (radio) ladeSender(); else $("suche").focus();
+}
+$("wradio").onclick = () => quelle(true); $("wsammlung").onclick = () => quelle(false);
+
+/* ---------- Unterhaltung ---------- */
+// CHAT-LOGIK-ANFANG (gleich wie assistent/web/seite.html, tests/test_windows_app.py vergleicht)
+const CHAT_LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi, CHAT_SATZZEICHEN = ".,;:!?)]}'\"";
+/** Links im Text wie in der App: http(s)://… und www.…, ohne Satzzeichen dahinter (eine „)“ nur, wenn sie eine „(“ im Link schließt). */
+function chatLinks(text) {
+  const teile = []; let pos = 0, m;
+  CHAT_LINK.lastIndex = 0;
+  while ((m = CHAT_LINK.exec(text))) {
+    let roh = m[0];
+    const offen = (t) => t.split("(").length - t.split(")").length;   // > 0: im Link geht eine Klammer auf, die noch zu ist
+    while (roh.length > 1 && CHAT_SATZZEICHEN.includes(roh.at(-1)) && !(roh.at(-1) === ")" && offen(roh.slice(0, -1)) > 0)) roh = roh.slice(0, -1);
+    const adresse = /^www\./i.test(roh) ? "https://" + roh : roh;
+    if (adresse.split("://")[1].length < 4) continue;
+    if (m.index > pos) teile.push({ text: text.slice(pos, m.index) });
+    teile.push({ text: roh, link: adresse });
+    pos = m.index + roh.length;
+  }
+  if (pos < text.length) teile.push({ text: text.slice(pos) });
+  return teile;
+}
+const CHAT_MAX_ANHAENGE = 8, CHAT_MAX_DATEI = 50000000, CHAT_MAX_GESAMT = 50000000;
+/** Dateiendung groß für die Platzhalter-Kachel („.PDF“ → „PDF“); ohne Endung „DATEI“, höchstens 5 Zeichen. */
+function chatEndung(name) { const m = /\.([^.\/\\\s]{1,5})$/.exec(name || ""); return m ? m[1].toUpperCase() : "DATEI"; }
+/** Gibt es von der Datei eine Bildvorschau? Dieselben Typen, die der Pi ans Modell weitergibt. */
+function chatIstBild(name, typ) { return /^image\/(jpeg|png|webp|gif)$/i.test(typ || "") || (!typ && /\.(jpe?g|png|webp|gif)$/i.test(name || "")); }
+/** Was von den neuen Dateien (je {name, size}) zu den vorhandenen dazukommen darf; der Rest samt Grund in abgelehnt. */
+function chatAnhaengePruefen(vorhanden, neue) {
+  const ok = [], abgelehnt = [];
+  let gesamt = vorhanden.reduce((s, a) => s + a.size, 0), anzahl = vorhanden.length;
+  for (const n of neue) {
+    let grund = "";
+    if (!n.size) grund = "ist leer";
+    else if (n.size > CHAT_MAX_DATEI) grund = "ist zu groß (höchstens 50 MB je Datei)";
+    else if (anzahl >= CHAT_MAX_ANHAENGE) grund = "ist zu viel (höchstens 8 Anhänge)";
+    else if (gesamt + n.size > CHAT_MAX_GESAMT) grund = "passt nicht mehr dazu (zusammen höchstens 50 MB)";
+    if (grund) { abgelehnt.push(`${n.name} ${grund}`); continue; }
+    ok.push(n); gesamt += n.size; anzahl++;
+  }
+  return { ok, abgelehnt };
+}
+// CHAT-LOGIK-ENDE
+const ch = { nummer: 0, laeuft: false, blase: null, text: "", anhang: [], hoert: false };
+const verweis = (adresse) => (e) => { e.preventDefault(); ruf("oeffnen", adresse).then((j) => j.fehler && melde(j.fehler, true)); };
+const http = (a) => /^https?:\/\//.test(a || "");
+function setzeText(ziel, text) { ziel.replaceChildren(...chatLinks(text).map((t) => t.link ? el("a", { href: t.link, textContent: t.text, onclick: verweis(t.link) }) : t.text)); }
+function unten() { const v = $("verlauf"); v.scrollTop = v.scrollHeight; }
+function blase(wer, text) {
+  $("leer").hidden = true;
+  if (!$("neu")) $("verlauf").prepend(el("button", { id: "neu", type: "button", textContent: "Neue Unterhaltung", onclick: neueUnterhaltung }));
+  const span = el("span", { className: "text" }); setzeText(span, text);
+  const b = el("div", { className: "blase " + wer }, span);
+  $("verlauf").append(b); unten(); return b;
+}
+async function neueUnterhaltung() {
+  const j = await ruf("vergessen");
+  if (j.fehler) return melde(j.fehler, true);
+  chatFertig(); ch.nummer = 0; $("verlauf").replaceChildren($("leer")); $("leer").hidden = false; $("fragetext").focus();
+}
+function chatKnoepfe() {
+  const k = $("senden"), bild = ch.laeuft ? "stopp" : "senden", text = ch.laeuft ? "Abbrechen" : "Senden";
+  if (k.dataset.bild !== bild) { k.dataset.bild = bild; k.replaceChildren(symbol(bild)); k.title = text; k.setAttribute("aria-label", text); }
+  for (const x of $("kacheln").children) if (!x.dataset.geraet) x.disabled = ch.laeuft;
+}
+function chatFertig() {
+  if (ch.blase) {
+    ch.blase.querySelector(".punkte")?.remove(); const t = ch.blase.querySelector(".text");
+    if (!t.textContent && !ch.blase.querySelector(".bilder, .videos")) t.textContent = "(keine Antwort)";
+  }
+  ch.laeuft = false; ch.blase = null; chatKnoepfe(); unten();
+}
+async function frage(text, kachel, titel) {
+  if (ch.laeuft) return;
+  const dateien = kachel ? [] : ch.anhang.splice(0);
+  text = text.trim();
+  if (!text && !dateien.length) return;
+  ch.laeuft = true; ch.nummer = 0; ch.text = "";
+  if (!kachel) { $("fragetext").value = ""; hoehe(); zeigeAnhang(); }
+  const du = blase("du", titel || text);
+  if (dateien.length) du.prepend(el("div", { className: "anhaenge" }, ...dateien.map((a) => anhangBild(a, "span"))));
+  ch.blase = blase("er", ""); ch.blase.append(el("span", { className: "punkte", ariaLabel: "Antwort kommt" }, ...[1, 2, 3].map(() => el("i", { textContent: "." }))));
+  chatKnoepfe(); unten();
+  let j;
+  try { j = await ruf("fragen", text, await Promise.all(dateien.map((a) => dateiLesen(a.datei))), !!kachel); } catch (e) { j = { fehler: e.message }; }
+  if (j.fehler) return chatEreignis({ nummer: 0, ereignis: "fehler", daten: j });
+  ch.nummer = j.nummer; for (const e of ch.zuFrueh.splice(0)) chatEreignis(e);
+}
+ch.zuFrueh = [];                   // Stücke, die vor der Nummer der Frage ankamen
+function chatEreignis(e) {
+  const d = e.daten || {};
+  if (!ch.blase) return;
+  if (e.nummer && !ch.nummer) return ch.zuFrueh.push(e);
+  if (e.nummer !== ch.nummer) return;
+  const t = ch.blase.querySelector(".text"), amEnde = $("verlauf").scrollHeight - $("verlauf").scrollTop - $("verlauf").clientHeight < 60;
+  if (e.ereignis === "text") { ch.text += d.text || ""; const s = ch.text.trimStart(); if (s) ch.blase.querySelector(".punkte")?.remove(); setzeText(t, s); }
+  else if (e.ereignis === "bilder") bilder(ch.blase, d.bilder);
+  else if (e.ereignis === "videos") videos(ch.blase, d.videos);
+  else if (e.ereignis === "fertig") { setzeText(t, (d.antwort || ch.text).trim()); chatFertig(); ladeKacheln(); return; }
+  else if (e.ereignis === "fehler") { ch.blase.classList.add("fehler"); t.textContent = (ch.text.trim() ? ch.text.trim() + "\n" : "") + (d.fehler || "Das ging gerade nicht."); chatFertig(); return; }
+  if (amEnde) unten();
+}
+const bild = (quelle, titel) => { const i = el("img", { src: quelle, alt: titel || "", referrerPolicy: "no-referrer" }); i.onload = unten; i.onerror = () => i.replaceWith(el("span", { className: "klein", textContent: "Bild öffnen" })); return i; };
+function bilder(b, liste) {
+  const box = el("div", { className: "bilder" });
+  for (const x of liste || []) if (http(x.bild)) box.append(el("button", { type: "button", title: x.titel || "Öffnen", onclick: verweis(http(x.seite) ? x.seite : x.bild) }, bild(http(x.vorschau) ? x.vorschau : x.bild, x.titel)));
+  if (box.childElementCount) { b.querySelector(".punkte")?.remove(); b.append(box); }
+}
+function videos(b, liste) {
+  const box = el("div", { className: "videos" });
+  for (const v of liste || []) if (http(v.url)) box.append(el("button", { type: "button", title: "Im Browser öffnen", onclick: verweis(v.url) }, ...(http(v.vorschau) ? [bild(v.vorschau, "")] : []),
+    el("b", { textContent: v.titel || "Video" }), el("div", { className: "klein", textContent: mit(v.quelle, v.dauer, "öffnet im Browser") })));
+  if (box.childElementCount) { b.querySelector(".punkte")?.remove(); b.append(box); }
+}
+$("frage").onsubmit = (e) => {
+  e.preventDefault();
+  if (ch.laeuft) { ruf("abbrechen"); ch.text = (ch.text.trim() + " (abgebrochen)").trim(); if (ch.blase) setzeText(ch.blase.querySelector(".text"), ch.text); ch.nummer = -1; return chatFertig(); }
+  frage($("fragetext").value);
+};
+function hoehe() { const t = $("fragetext"); t.style.height = "30px"; t.style.height = Math.min(110, t.scrollHeight) + "px"; }
+$("fragetext").oninput = hoehe;
+$("fragetext").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!ch.laeuft) $("frage").requestSubmit(); } };
+
+/* Anhänge: Klammer, Hineinziehen, Einfügen */
+const dateiLesen = (d) => new Promise((ok, fehl) => {
+  const r = new FileReader();
+  r.onload = () => ok({ name: d.name, typ: d.type, daten: String(r.result).split(",")[1] || "" }); r.onerror = () => fehl(new Error("Datei nicht lesbar: " + d.name));
+  r.readAsDataURL(d);
+});
+function anhangBild(a, art) { return el(art, { className: "anh", title: a.datei.name }, a.url ? el("img", { src: a.url, alt: a.datei.name }) : chatEndung(a.datei.name)); }
+function zeigeAnhang() {
+  $("anhaenge").hidden = !ch.anhang.length;
+  $("anhaenge").replaceChildren(...ch.anhang.map((a, i) => Object.assign(anhangBild(a, "button"), { type: "button", title: "Entfernen: " + a.datei.name, onclick: () => { ch.anhang.splice(i, 1); zeigeAnhang(); } })));
+}
+function anhaengen(dateien) {
+  const { ok, abgelehnt } = chatAnhaengePruefen(ch.anhang.map((a) => a.datei), [...dateien]);
+  for (const d of ok) ch.anhang.push({ datei: d, url: chatIstBild(d.name, d.type) ? URL.createObjectURL(d) : "" });
+  if (abgelehnt.length) melde(abgelehnt.join("\n"), true);
+  zeigeAnhang(); $("fragetext").focus();
+}
+$("anhaengen").onclick = () => $("datei").click();
+$("datei").onchange = () => { anhaengen($("datei").files); $("datei").value = ""; };
+$("fragetext").onpaste = (e) => { if (e.clipboardData.files.length) { e.preventDefault(); anhaengen(e.clipboardData.files); } };
+let ziehen = 0; const zieht = (e) => [...e.dataTransfer.types].includes("Files");
+addEventListener("dragenter", (e) => { if (zieht(e)) { e.preventDefault(); ziehen++; document.body.classList.add("ziehen"); } });
+addEventListener("dragleave", (e) => { if (zieht(e) && --ziehen <= 0) { ziehen = 0; document.body.classList.remove("ziehen"); } });
+addEventListener("dragover", (e) => { if (zieht(e)) e.preventDefault(); });
+addEventListener("drop", (e) => { if (!zieht(e)) return; e.preventDefault(); ziehen = 0; document.body.classList.remove("ziehen"); ansicht("start"); anhaengen(e.dataTransfer.files); });
+
+/* Mikrofon: nimmt das Programm auf, hier steht nur der Zustand */
+$("mikro").onclick = () => ruf("hoeren");
+function mikroEreignis(e) {
+  ch.hoert = e.stand !== "fertig"; $("mikro").classList.toggle("an", e.stand === "hoert");
+  $("mikro").title = e.stand === "hoert" ? "Fertig gesprochen" : "Sprechen"; $("mikro").setAttribute("aria-label", $("mikro").title);
+  $("fragetext").placeholder = { hoert: "Ich höre zu …", erkennt: "Einen Moment …" }[e.stand] || "Frag etwas …";
+  if (e.fehler) return melde(e.fehler, true);
+  if (e.text) { if (ch.laeuft) { $("fragetext").value = e.text; hoehe(); } else frage(e.text); }
+}
+
+/* ---------- Schnellzugriffe ---------- */
+const kc = { liste: [], geraete: {}, gekoppelt: true, bild: "" };
+const geraetText = (z) => !z || !z.zustand ? "" : z.zustand === "on" ? (z.helligkeit != null ? `an · ${z.helligkeit} %` : "an") : z.zustand === "off" ? "aus" : "nicht erreichbar";
+async function ladeKacheln() {
+  const j = await ruf("kacheln");
+  if (j.fehler) return;
+  if (j.kacheln.length || !j.meldung) kc.liste = j.kacheln;             // Pi gerade weg: Die Kacheln bleiben stehen
+  kc.geraete = j.geraete; kc.gekoppelt = j.gekoppelt;
+  $("leer").textContent = j.gekoppelt ? "Wie kann ich behilflich sein?" : "Keine Verbindung zum Server - bitte Einstellungen prüfen.";
+  const h = j.meldung || (j.pc_musik ? "" : "Der Pi braucht noch das Update, damit Musik aus dem Chat hier am PC spielt.");
+  $("hinweis").textContent = h; $("hinweis").hidden = !h;
+  zeigeKacheln();
+}
+function zeigeKacheln() {
+  const neu = JSON.stringify([kc.liste, kc.geraete]);
+  if (neu === kc.bild) return;
+  kc.bild = neu; const stelle = $("kacheln").scrollLeft;
+  $("kacheln").replaceChildren(...kc.liste.map((b) => {
+    const z = kc.geraete[b.entity], unter = b.entity ? geraetText(z) : b.satz;
+    const k = el("button", { type: "button", className: "k" + (z && z.zustand === "on" ? " an" : ""), title: b.satz || b.titel, onclick: () => b.entity ? schalte(b, k) : frage(b.satz, true, b.titel) },
+      el("i", {}, symbol("", KACHELN[b.symbol] || KACHELN[""])), el("span", {}, el("b", { className: "kuerzen", textContent: b.titel }), el("small", { className: "kuerzen", textContent: unter || "\u00a0" })));
+    if (b.entity) k.dataset.geraet = b.entity;
+    return k;
+  }));
+  $("schnell").hidden = !kc.liste.length; $("kacheln").scrollLeft = stelle; chatKnoepfe(); pfeile();
+}
+async function schalte(b, k) {
+  k.disabled = true; const j = await ruf("schalten", b.entity); k.disabled = false;
+  if (j.fehler) return melde(j.fehler, true);
+  kc.geraete = { ...kc.geraete, [b.entity]: j }; zeigeKacheln();
+}
+function pfeile() { const k = $("kacheln"); $("links").hidden = k.scrollLeft < 4; $("rechts").hidden = k.scrollLeft > k.scrollWidth - k.clientWidth - 4; }
+const schiebe = (um) => $("kacheln").scrollBy({ left: um, behavior: "smooth" });
+$("links").onclick = () => schiebe(-260); $("rechts").onclick = () => schiebe(260);
+$("kacheln").onscroll = pfeile;
+// Mausrad nach unten zeigt mehr rechts, nach oben links; auch über den Pfeilen
+$("schnell").addEventListener("wheel", (e) => { if (e.deltaY && !e.shiftKey) { e.preventDefault(); $("kacheln").scrollLeft += e.deltaMode ? e.deltaY * 40 : e.deltaY; } }, { passive: false });
+let griff = null;                  // Ziehen mit der Maus; ab 6 Pixeln ist es kein Klick mehr
+$("kacheln").addEventListener("pointerdown", (e) => { if (e.button === 0) griff = { x: e.clientX, von: $("kacheln").scrollLeft, zog: false }; });
+addEventListener("pointermove", (e) => { if (!griff || !(e.buttons & 1)) return; const um = e.clientX - griff.x; if (Math.abs(um) > 6) griff.zog = true; if (griff.zog) $("kacheln").scrollLeft = griff.von - um; });
+$("kacheln").addEventListener("click", (e) => { if (griff && griff.zog) { e.stopPropagation(); e.preventDefault(); } griff = null; }, true);
+
+/* ---------- Timer ---------- */
+const tm = { laufend: [], ab: 0 };
+function zeigeTimer(j) {
+  if (j.fehler) return;
+  tm.laufend = j.laufend; tm.ab = Date.now();
+  $("alarm").hidden = !j.abgelaufen.length; $("alarmtext").textContent = j.abgelaufen.join(" ");
+  $("timer").hidden = !j.laufend.length;
+  $("timer").replaceChildren(...j.laufend.map((t) => el("div", { className: "chip" }, el("span", { className: "kuerzen" }), el("button", { type: "button", title: "Löschen: " + t.name, ariaLabel: "Löschen: " + t.name, onclick: async () => zeigeTimer(await ruf("timer_loeschen", t.id)) }, symbol("x")))));
+  tickTimer();
+}
+function tickTimer() { [...$("timer").children].forEach((c, i) => { const t = tm.laufend[i]; c.firstChild.textContent = `${t.name} ${zeitText(Math.ceil(t.rest_s - (Date.now() - tm.ab) / 1000))}`; }); }
+const ladeTimer = async () => zeigeTimer(await ruf("timer"));
+$("alarmaus").onclick = async () => zeigeTimer(await ruf("timer_aus"));
+
+/* ---------- Einstellungen ---------- */
+let koppelnText = "Koppeln";
+/** Adresse und Code stehen erst nach einem Klick da */
+function koppelFelder(auf) {
+  $("koppeln").hidden = !auf; $("picode").value = "";
+  $("koppelnauf").textContent = auf ? "Abbrechen" : koppelnText; $("koppelnauf").setAttribute("aria-expanded", auf);
+  if (auf) { $("koppeln").scrollIntoView({ block: "nearest" }); $("picode").focus(); }
+}
+$("koppelnauf").onclick = () => { melde(""); koppelFelder($("koppeln").hidden); };
+function zeigeEinstellungen(j) {
+  $("ausgabe").replaceChildren(el("option", { value: "", textContent: "Windows-Standard" }), ...j.ausgaben.map((a) => el("option", { value: a.id, textContent: a.name })));
+  $("ausgabe").value = j.ausgabe; $("ordner").textContent = j.musikordner;
+  koppelnText = j.gekoppelt ? "Neu koppeln" : "Koppeln"; koppelFelder(false);
+  $("piadresse").value = j.pi; $("autostart").checked = j.autostart; zeigeKuerzel(j);
+}
+/* Unter der Musik steht immer genau einer der drei Bereiche */
+function ansicht(name) {
+  for (const b of ["start", "auswahl", "einstellungen"]) $(b).hidden = b !== name;
+  if (name === "start") { $("fragetext").focus(); pfeile(); unten(); } else if (name === "auswahl" && !$("bsammlung").hidden) $("suche").focus();
+}
+async function einstellungen() {
+  ansicht("einstellungen"); melde("");
+  const j = await ruf("einstellungen"); if (j.fehler) return melde(j.fehler, true);
+  zeigeEinstellungen(j);          // nur was nicht stimmt, steht als Meldung oben
+  melde(!j.kuerzel_frei ? `${j.kuerzel} benutzt schon ein anderes Programm. Bitte ein anderes Tastenkürzel wählen.` : j.bibliothek.fehler ? "Musikordner nicht erreichbar: " + j.bibliothek.fehler : "", true);
+}
+$("zahnrad").onclick = () => $("einstellungen").hidden ? einstellungen() : ansicht("start"); $("zu").onclick = () => ansicht("start");
+$("lupe").onclick = () => ansicht($("auswahl").hidden ? "auswahl" : "start"); $("auswahlzu").onclick = () => ansicht("start");
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !kz.nimmt) { if ($("start").hidden) ansicht("start"); else ruf("zu"); } });
+
+/* Neues Tastenkürzel: Das Programm meldet das alte so lange ab, sonst käme es hier nicht an */
+const kz = { nimmt: false };
+function zeigeKuerzel(j) {
+  kz.nimmt = false; $("kuerzel").textContent = j.kuerzel; $("kuerzelneu").textContent = "Ändern";
+}
+$("kuerzelneu").onclick = async () => {
+  if (kz.nimmt) return zeigeKuerzel(await ruf("kuerzel_aufnehmen", false));
+  await ruf("kuerzel_aufnehmen", true);
+  kz.nimmt = true; $("kuerzel").textContent = "Tasten drücken …"; $("kuerzelneu").textContent = "Abbrechen"; $("kuerzelneu").blur();
+};
+addEventListener("keydown", async (e) => {
+  if (!kz.nimmt) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (["Control", "Alt", "AltGraph", "Shift", "Meta"].includes(e.key)) return;
+  if (e.key === "Escape") { kz.nimmt = false; return zeigeKuerzel(await ruf("kuerzel_aufnehmen", false)); }
+  kz.nimmt = false;                // keyCode ist unter Windows genau die Nummer, die das System für Kürzel braucht
+  const j = await ruf("kuerzel_setzen", [e.ctrlKey && "Strg", e.altKey && "Alt", e.shiftKey && "Umschalt", e.metaKey && "Win"].filter(Boolean), e.keyCode);
+  zeigeKuerzel(j); melde(j.fehler || j.hinweis, !!j.fehler);
+}, true);
+addEventListener("blur", async () => { if (kz.nimmt) zeigeKuerzel(await ruf("kuerzel_aufnehmen", false)); });
+$("autostart").onchange = async () => { const j = await ruf("autostart_setzen", $("autostart").checked); $("autostart").checked = !!j.autostart; melde(j.fehler, true); };
+$("ausgabe").onchange = async () => { const j = await ruf("ausgabe_waehlen", $("ausgabe").value); melde(j.fehler, true); if (j.fehler) einstellungen(); };
+$("koppeln").onsubmit = async (e) => {
+  e.preventDefault(); $("pikoppeln").disabled = true;
+  const j = await ruf("koppeln", $("piadresse").value, $("picode").value); $("pikoppeln").disabled = false;
+  if (j.fehler) { melde(j.fehler, true); $("koppeln").scrollIntoView({ block: "nearest" }); return $("picode").select(); }
+  zeigeEinstellungen(j); melde("Gekoppelt."); ladeSender(); ladeKacheln();
+};
+
+for (const [id, name] of [["zahnrad"], ["lupe"], ["zu", "x"], ["auswahlzu", "x"], ["lautsymbol", "laut"], ["links"], ["rechts"], ["anhaengen", "klammer"], ["mikro"]]) $(id).append(symbol(name || id));
+zeige(); suche(); chatKnoepfe();
+/* Was von selbst passiert (Antworten, Timer, Mikrofon), holt diese Schleife ab */
+async function lausche() {
+  for (;;) {
+    const j = await ruf("ereignisse");
+    if (!j.liste) { await new Promise((f) => setTimeout(f, 1000)); continue; }
+    for (const e of j.liste) {
+      try {
+        if (e.art === "chat") chatEreignis(e); else if (e.art === "timer") ladeTimer(); else if (e.art === "musik") lade(); else if (e.art === "mikro") mikroEreignis(e);
+        else if (e.art === "einstellungen") einstellungen(); else if (e.art === "start") ansicht("start"); else if (e.art === "zu") offen = false;
+        else if (e.art === "offen") { offen = true; lade(); tickTimer(); ladeKacheln(); if (!$("start").hidden) $("fragetext").focus(); unten(); requestAnimationFrame(unten); }
+      } catch (f) { console.error(f); }
+    }
+  }
+}
+let offen = true;                  // Fenster versteckt: nichts abfragen, auch nicht beim Pi
+function los() {
+  lausche(); lade(); ladeSender(); ladeKacheln(); ladeTimer();
+  setInterval(() => { if (offen) { lade(); tickTimer(); } }, 1000); setInterval(() => { if (offen && !$("start").hidden) ladeKacheln(); }, 15000);
+}
+if (window.pywebview && window.pywebview.api && window.pywebview.api.stand) los(); else addEventListener("pywebviewready", los, { once: true });
+</script>
+</body></html>

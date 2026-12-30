@@ -68,7 +68,11 @@ def _unix_verbinden(pfad: str, timeout: float):
 
 
 class Mpv:
-    """Ein mpv-Prozess mit IPC-Socket. Für Tests lassen sich Start (oeffnen) und Socket (verbinden) ersetzen."""
+    """Ein mpv-Prozess mit IPC-Socket. Für Tests lassen sich Start (oeffnen) und Socket (verbinden) ersetzen; die Windows-App
+    (windows/pc_app/abspieler.py) ersetzt außerdem Programm und Tonausgabe."""
+
+    programm = "mpv"
+    tonausgabe = "pipewire,pulse,alsa"
 
     def __init__(self, sock_pfad: str | Path, optionen: list[str] | None = None,
                  oeffnen: Callable = subprocess.Popen, verbinden: Callable = _unix_verbinden,
@@ -99,9 +103,9 @@ class Mpv:
                     os.unlink(alt)      # Log je Start neu: es zeigt immer den laufenden mpv
             except OSError:
                 pass
-        befehl = ["mpv", "--idle=yes", "--no-video", "--no-terminal", "--no-config",
+        befehl = [self.programm, "--idle=yes", "--no-video", "--no-terminal", "--no-config",
                   f"--input-ipc-server={self.sock_pfad}", f"--volume={float(lautstaerke):g}", "--volume-max=100",
-                  "--ao=pipewire,pulse,alsa", "--gapless-audio=weak",
+                  f"--ao={self.tonausgabe}", "--gapless-audio=weak",
                   # wenig RAM: nur ein paar MB vorauslesen (Standard wären bis zu 150 MB)
                   "--cache=no", "--demuxer-max-bytes=4MiB", "--demuxer-max-back-bytes=1MiB",
                   # nur fürs Radio von Belang: tote Sender schnell merken, kurze Abbrüche selbst überbrücken
@@ -186,6 +190,15 @@ class Mpv:
             except Exception:  # noqa: BLE001
                 self._proz.kill()
         self._proz = None
+
+
+def wunsch(suche, art) -> tuple[str, str]:
+    """(suche, art), wie das Modell sie schickt, bereinigt für Musik.abspielen."""
+    suche, art = str(suche or "").strip(), str(art or "auto").strip().lower()
+    # „starte Musik“ kam als suche="auto", art="auto" an – und fand den Ordner „Auto“ statt Zufallsmusik
+    if art in ("auto", "alles") and suche.lower() in ("auto", "alles", "zufall", "irgendwas", "egal"):
+        return "", "alles"
+    return suche, art
 
 
 def _titel_text(e: dict | None) -> str:

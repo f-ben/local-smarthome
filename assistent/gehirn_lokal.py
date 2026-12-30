@@ -23,7 +23,7 @@ from .gehirn_aufrufe import (
 )
 from .gehirn_basis import MAX_SCHRITTE, NUR_EINMAL, GehirnBasis, ServerFehler, _abwechselnd, _sagen
 from .gehirn_saetze import (
-    _AKTUELL, AUFTRAEGE, _FRAGE, NICHT_ERZWINGEN, _NUR_MUSIK, _SPAETER, WERKZEUG_GRUPPEN, bedingt, einwand, faktenfrage,
+    _AKTUELL, AUFTRAEGE, _FRAGE, NICHT_ERZWINGEN, _NUR_MUSIK, SCHALT_AUFTRAG, _SPAETER, WERKZEUG_GRUPPEN, bedingt, einwand, faktenfrage,
     notweg_aufruf, notweg_name, nur_frage, rueckfrage, sender_auftrag, werkzeuge_fuer,
 )
 from .gehirn_texte import (
@@ -520,10 +520,11 @@ class GehirnLokal(GehirnBasis):
 
     def fragen(self, text: str, bei_text: Callable[[str], None],
                abbruch: threading.Event | None = None, bei_bildern: Callable[[list[dict]], None] | None = None,
-               handy_timer=None, anhang=None, bei_videos: Callable[[list[dict]], None] | None = None) -> str:
+               handy_timer=None, anhang=None, bei_videos: Callable[[list[dict]], None] | None = None,
+               pc_musik=None) -> str:
         abbruch = abbruch or threading.Event()
         with self._lock:
-            antwort = self._frage_beginnen(text, bei_text, bei_bildern, bei_videos, handy_timer)
+            antwort = self._frage_beginnen(text, bei_text, bei_bildern, bei_videos, handy_timer, pc_musik)
             if antwort is not None:
                 return antwort
             # Aufträge, die einen Werkzeugaufruf brauchen: bis er kommt, wird Text zurückgehalten (siehe AUFTRAEGE)
@@ -578,9 +579,13 @@ class GehirnLokal(GehirnBasis):
             if direkt is None:
                 direkt, kandidaten = [], []
                 offen = [w for w in offen if "smarthome_schalten" not in w]
+                verdacht = False
+            else:       # Schaltauftrag, den AUFTRAEGE nicht erkennt: Text zurückhalten, falls das Modell nur behauptet zu schalten
+                verdacht = not wenn_dann and self._kennt("smarthome_schalten") and SCHALT_AUFTRAG not in offen and schalten.auftrag_im_satz(text)
             for schritt in range(MAX_SCHRITTE):
                 if abbruch.is_set():
                     return "".join(gesamt)
+                haelt = verdacht and not aufgerufen.intersection(SCHALT_AUFTRAG)
                 fehlt = [w for w in offen if not aufgerufen.intersection(w)]
                 pruefen = bool(kandidaten) and not aufgerufen and not gewaehlt
                 if self.denken_websuche():
@@ -594,7 +599,7 @@ class GehirnLokal(GehirnBasis):
                     self._weggelassen, self._verworfen = 0, False
                 else:
                     ergebnis = self._ein_aufruf([system] + self._verlauf() + runde, bei_text, gesamt, abbruch,
-                                                halten=bool(fehlt or zurueck or (wenn_dann and not aufgerufen)) or pruefen)
+                                                halten=bool(fehlt or zurueck or (wenn_dann and not aufgerufen)) or pruefen or haelt)
                 if ergebnis is None:  # abgebrochen
                     return "".join(gesamt)
                 text_teil, aufrufe, gehalten = ergebnis
@@ -613,7 +618,8 @@ class GehirnLokal(GehirnBasis):
                     leer_wiederholt = True
                     log.warning("Leere Antwort – frage noch einmal ohne Denkphase")
                     ergebnis = self._ein_aufruf([system] + self._verlauf() + runde, bei_text, gesamt, abbruch,
-                                                halten=bool(fehlt or zurueck or (wenn_dann and not aufgerufen)) or pruefen, ohne_denken=True)
+                                                halten=bool(fehlt or zurueck or (wenn_dann and not aufgerufen)) or pruefen or haelt,
+                                                ohne_denken=True)
                     if ergebnis is None:
                         return "".join(gesamt)
                     text_teil, aufrufe, gehalten = ergebnis
@@ -621,6 +627,24 @@ class GehirnLokal(GehirnBasis):
                             and not self.denken_websuche():   # dort nur für diese Antwort ohne Denken
                         self._denken_aus = True   # hat geholfen: ab jetzt immer so (spart den ersten, leeren Versuch)
                         log.info("Ohne Denkphase kam eine Antwort – bleibt für %s ab jetzt aus", self.beschreibung)
+                falsch = [] if aufrufe or not gehalten else self._falsch_behauptet(gehalten)
+                # Was sonst noch in der Antwort steht, stimmt und wird gleich gesagt – sonst ginge es mit der Erinnerung verloren
+                rest = "" if not falsch or schalten.nur_schalten(text) or any(w != SCHALT_AUFTRAG for w in fehlt) \
+                    else " ".join(s for s in schalten.saetze(gehalten) if s not in falsch)
+                if falsch and not zurueck and SCHALT_AUFTRAG not in angestossen and (haelt or rest) and (fehlt or not pruefen):
+                    # „Wetter hier, Wetter in Venedig, dann Bürolicht aus“: Gemma sah das Wetter nach und sagte dazu nur „Das Licht ist
+                    # jetzt aus“ (28.12.2026)
+                    log.warning("Schalten nur behauptet (%r) – erinnere an smarthome_schalten", falsch)
+                    if SCHALT_AUFTRAG not in offen:
+                        offen.append(SCHALT_AUFTRAG)
+                    angestossen.add(SCHALT_AUFTRAG)
+                    if rest:
+                        _sagen(rest + " ", gesamt, bei_text)
+                    runde.append({"role": "assistant", "content": rest or "…"})
+                    runde.append({"role": "user", "content": (
+                        "[Hinweis vom System: Es ist noch NICHTS geschaltet, du hast smarthome_schalten nicht aufgerufen. Rufe es jetzt auf, "
+                        "nur für den Schaltauftrag." + (" Alles andere hast du schon gesagt, wiederhole es nicht." if rest else "") + "]")})
+                    continue
                 if not aufrufe and fehlt and (klar := self._musik_aufruf(fehlt[0], text)):
                     # Nemotron E4B fragte bei „Ich will Radio hören“ nach dem Sender und bei „Spiel Musik“ in 11 von 20 Fällen nach
                     # dem Künstler, statt anzufangen (25.12.2026)
@@ -653,7 +677,7 @@ class GehirnLokal(GehirnBasis):
                         _sagen(gehalten, gesamt, bei_text)
                         text_teil = gehalten
                 elif not aufrufe and gehalten and (fehlt or zurueck or pruefen or wenn_dann) and \
-                        (rueckfrage(gehalten) if zurueck or wenn_dann else gehalten.rstrip().endswith("?")):
+                        not falsch and (rueckfrage(gehalten) if zurueck or wenn_dann else gehalten.rstrip().endswith("?")):
                     # Rückfrage ("Welches Licht meinst du?"): gleich durchlassen, ohne Erinnerungsrunde
                     _sagen(gehalten, gesamt, bei_text)
                     text_teil = gehalten
@@ -696,6 +720,9 @@ class GehirnLokal(GehirnBasis):
                             gehalten = "Das hat leider nicht geklappt, ich konnte es nicht ausführen."
                         _sagen(gehalten, gesamt, bei_text)
                         text_teil = gehalten
+                elif not aufrufe and gehalten and haelt:      # nichts behauptet, etwa „Das Gerät finde ich nicht.“
+                    _sagen(gehalten, gesamt, bei_text)
+                    text_teil = gehalten
                 if aufrufe:
                     if self.kompakt() and NACHSEHEN.intersection(a["function"]["name"] for a in aufrufe):   # erst nachsehen, dann handeln
                         aufrufe.sort(key=lambda a: a["function"]["name"] in HANDELN)

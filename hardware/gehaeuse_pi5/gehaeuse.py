@@ -70,7 +70,7 @@ PI_DOM_D = 6.5
 PI_DOM_H = 6.0
 M25_KERN = 2.2
 KABELLOCH_LS = (45.0, -40.0)  # Durchführung Lautsprecherkabel in der Trennplatte
-KABELLOCH_D = 6.0
+KABELLOCH_D = 7.0
 
 # Deckel + XVF3800
 DECKEL_H = 20.0

@@ -1367,11 +1367,9 @@ class Werkzeuge:
         return True
 
     def _w_musik_abspielen(self, suche: str = "", art: str = "auto", mischen: bool = False) -> str:
-        suche, art = str(suche or "").strip(), str(art or "auto").strip().lower()
-        # „starte Musik“ kam als suche="auto", art="auto" an – und fand den Ordner „Auto“ statt Zufallsmusik
-        if art in ("auto", "alles") and suche.lower() in ("auto", "alles", "zufall", "irgendwas", "egal"):
-            suche, art = "", "alles"
-        return self.musik.abspielen(suche, art, bool(mischen))
+        from .musik import wunsch
+
+        return self.musik.abspielen(*wunsch(suche, art), bool(mischen))
 
     def _w_musik_steuern(self, aktion: str, wert: int | None = None) -> str:
         return self.musik.steuern(str(aktion or ""), None if wert is None else int(wert))
@@ -1900,14 +1898,15 @@ class Werkzeuge:
 
     # Kontext für den System-Prompt -------------------------------------
 
-    def kontext(self, timer_text: str | None = None, lautstaerke: bool = True) -> str:
+    def kontext(self, timer_text: str | None = None, lautstaerke: bool = True, musik_text: str | None = None) -> str:
         """timer_text: statt der Timer im Wohnzimmer (Fragen aus der App: die Timer des Handys).
+        musik_text: statt der Musik hier (Fragen aus der Windows-App: was am PC läuft).
         lautstaerke: False lässt die Lautstärke weg (die Frage hat nichts damit zu tun, siehe gehirn._kontext)."""
         jetzt = datetime.now(self.zone)
         zeilen = [f"Jetzt ist {datum_text(jetzt)}."]
         if self.lautsprecher and lautstaerke:
             zeilen.append(f"Lautstärke: {self.lautsprecher.lautstaerke} Prozent.")
-        musik = self._musik.kontext() if self._musik is not None else ""
+        musik = musik_text if musik_text is not None else self._musik.kontext() if self._musik is not None else ""
         if musik:
             zeilen.append(musik)
         if timer_text is not None:

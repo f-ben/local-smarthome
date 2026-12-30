@@ -62,7 +62,7 @@ Steuerbefehle wie „nächstes Lied“ bestätigt der Assistent nur mit dem kurz
 
 Hört der Assistent zu oder spricht er, pausiert die Musik und läuft danach weiter. Mit `musik.beim_sprechen: leiser`
 wird sie stattdessen nur leiser. Sagt man „Pause“, bleibt sie natürlich pausiert. Klingelt ein Timer, pausiert sie
-ebenfalls.
+ebenfalls. „Stop“ meint dann das Klingeln, die Musik läuft danach weiter.
 
 ## Handy-App: Reiter „Musik“
 
@@ -104,7 +104,8 @@ Die erste Gruppe **Musiksteuerung** zeigt und kann dasselbe wie der obere Teil d
 ## Sammlung und Suche
 
 - Eingelesen werden `.mp3 .ogg .oga .opus .flac .m4a .aac .wav .wma` und Playlists `.m3u .m3u8`. Ordner, die mit
-  `.`, `@` oder `#` beginnen (z. B. `@eaDir` von Synology, `#recycle`), werden übersprungen.
+  `.` oder `@` beginnen (z. B. `@eaDir` von Synology), sowie `#recycle` und `#snapshot` werden übersprungen. Andere Ordner mit `#`
+  („# Breakbeat“) zählen seit dem 30.12.2026 mit; nach dem Update liest der Pi sie innerhalb von `musik.einlesen_stunden` von selbst ein.
 - Künstler, Album, Titel und Nummer kommen aus den Tags (tinytag). Fehlen sie, gilt der Dateiname
   `Künstler - Titel.mp3` (auch mit Nummer davor, z. B. `07 - Queen - Bohemian Rhapsody.mp3`; getrennt wird nur an
   „ - “ mit Leerzeichen), sonst der Pfad `Künstler/Album/01 Titel.mp3`. Ein Titel-Tag „Police - So Lonely“ ohne

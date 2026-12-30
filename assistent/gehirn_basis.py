@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Callable
 
-from . import radio, schalten
+from . import pcmusik, radio, schalten
 from .adressen import NICHT_ERLAUBT, Adressen, genannte_unterseite
 from .gehirn_angaben import (
     links_einsetzen, platzhalter_fuellen, seite_genannt, seiten_satz, timer_zeit_pruefen, video_adresse_pruefen, videos_im_verlauf,
@@ -17,7 +17,7 @@ from .gehirn_angaben import (
 from .gehirn_aufrufe import _abgeschrieben
 from .gehirn_saetze import (
     AUFTRAEGE, _AKTUELL, _AUSKUNFT, AUSKUNFT_GEFRAGT, _BEHAUPTET, _BILD_NUTZEN, _LAUTSTAERKE_FRAGE, _MEHRTEILIG,
-    _RADIO_WOANDERS, SEITE_GESUCHT, VIDEO_WUNSCH, _ZUGEGEBEN, bedingt, rueckfrage,
+    NUR_STOPP, _RADIO_WOANDERS, SCHALT_AUFTRAG, SEITE_GESUCHT, VIDEO_WUNSCH, _ZUGEGEBEN, bedingt, rueckfrage,
 )
 from .gehirn_texte import (
     APP_BILDER_HINWEIS, APP_HINWEIS, APP_VIDEO_HINWEIS, BESTAETIGUNG_SPRACHE, BESTAETIGUNG_TON, BILD_WERKZEUG,
@@ -53,6 +53,7 @@ ZEIGE_WERKZEUGE = ("bild_suchen", "video_zeigen")
 ZUSTAND_WERKZEUGE = ("smarthome_frage", "smarthome_geraete")
 
 NICHTS_GESCHALTET = "Das Schalten hat nicht geklappt, es wurde nichts geschaltet."
+NUR_BEHAUPTET = "Achtung: Ich habe gerade nichts geschaltet."
 
 
 def _ganzzahl(wert, sonst: int) -> int:
@@ -121,6 +122,7 @@ class GehirnBasis:
         self.app = False        # True: Fragen aus der Handy-App – gelesen statt gehört, Bestätigung in Worten
         self._bei_bildern: Callable[[list[dict]], None] | None = None   # App: gefundene Bilder an die App
         self._handy_timer = None   # App: Timer-Werkzeuge stellen Timer auf dem Handy (timerliste.HandyTimer)
+        self._pc_musik = None      # Windows-App: Musik-Werkzeuge spielen am PC (pcmusik.PcMusik)
         self._bilder_gezeigt = ""  # Suchbegriff, wenn in dieser Antwort Bilder gezeigt wurden (siehe _nur_bilder)
         self._bei_videos: Callable[[list[dict]], None] | None = None   # App/Web-Chat: Video-Karten (videos.py)
         self._videos_gezeigt = ""  # Satz für den Verlauf, wenn video_zeigen Videos gezeigt hat
@@ -133,6 +135,7 @@ class GehirnBasis:
         self._bild_nachrichten: list[dict] = []   # lokal: Nachrichten mit gefundenem Bild, kommen nicht in den Verlauf
         self._schalt_fehler = 0                 # so viele Schaltaufträge sind in dieser Antwort gescheitert
         self.nicht_freigegeben = False          # die letzte Antwort sagt, dass etwas nicht freigegeben ist (Hinweis in der App)
+        self._gelaufen: set[str] = set()        # Werkzeuge, die in dieser Antwort wirklich liefen
         self._ki_fehler = ""                    # Schlüssel aus KI_FEHLER, wenn die letzte kurze Anfrage scheiterte
         self._gesperrt = 0                      # davon, weil der Satz wie eine Frage klang
         self._schalt_gesagt = False             # Das Programm hat das Ergebnis schon selbst gesagt
@@ -262,6 +265,7 @@ class GehirnBasis:
 
     def _ausfuehren(self, name: str, eingabe: dict) -> str:
         self._nachgesehen = self._nachgesehen or name in NACHSEHEN
+        self._gelaufen.add(name)
         if name == "bild_suchen" and self.app:
             return self._bilder_zeigen(eingabe or {})
         if name == "video_zeigen" and self.app:
@@ -281,6 +285,11 @@ class GehirnBasis:
             eingabe = self._plan_vorbereiten(eingabe or {})
             if isinstance(eingabe, str):
                 return eingabe
+            if self._pc_musik is not None and any(isinstance(a, dict) and str(a.get("werkzeug")) in pcmusik.WERKZEUGE
+                                                  for a in eingabe.get("aktionen") or []):
+                return pcmusik.NICHT_PLANBAR        # der Plan liefe hier und nicht am PC
+        if self._pc_musik is not None and name in pcmusik.WERKZEUGE:
+            return self._pc_musik.ausfuehren(name, eingabe or {})
         ausgabe = self.werkzeuge.ausfuehren(name, eingabe)
         if name in ("websuche", "webseite_lesen"):
             self._adressen.merken_ergebnis(ausgabe, getattr(self.werkzeuge, "seiten_links", lambda ausgabe: ())(ausgabe))
@@ -510,6 +519,10 @@ class GehirnBasis:
     def _nichts_geschaltet_ansagen(self, runde: list[dict], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
         """Ging kein Schaltauftrag durch, muss die Antwort das sagen. Ornith endete nach sieben Fehlern mit „Ich setze sie alle auf
         weiß“ (24.12.2026). Gibt das Modell es selbst zu oder fragt es nach, bleibt seine Antwort, wie sie ist."""
+        if falsch := self._falsch_behauptet("".join(gesamt)):
+            log.warning("Schalten nur behauptet, kein Aufruf (%r) – stelle es richtig", falsch)
+            self._nachtragen(NUR_BEHAUPTET, runde, gesamt, bei_text)
+            return
         if not self._schalt_fehler or self._schaltsaetze or self._schalt_gesagt or self._offen:
             return
         letzte = runde[-1]
@@ -522,11 +535,27 @@ class GehirnBasis:
                 self._gesperrt or self._anderes_getan and not schalten.schaltsatz(self._frage_jetzt)):
             return
         log.warning("Nichts geschaltet, die Antwort sagt es nicht (%r) – sage es selbst", text)
-        _sagen((" " if "".join(gesamt).strip() else "") + NICHTS_GESCHALTET, gesamt, bei_text)
+        self._nachtragen(NICHTS_GESCHALTET, runde, gesamt, bei_text)
+
+    @staticmethod
+    def _nachtragen(satz: str, runde: list[dict], gesamt: list[str], bei_text: Callable[[str], None]) -> None:
+        """Einen Satz des Programms an die Antwort hängen, gesprochen und im Verlauf."""
+        _sagen((" " if "".join(gesamt).strip() else "") + satz, gesamt, bei_text)
+        letzte = runde[-1]
         if letzte["role"] == "assistant":
-            letzte["content"] = f"{text} {NICHTS_GESCHALTET}".strip()
+            inhalt = letzte.get("content")
+            text = inhalt if isinstance(inhalt, str) else "".join(getattr(b, "text", None) or "" for b in inhalt or [])
+            letzte["content"] = f"{text} {satz}".strip()
         else:
-            runde.append({"role": "assistant", "content": NICHTS_GESCHALTET})
+            runde.append({"role": "assistant", "content": satz})
+
+    def _falsch_behauptet(self, text: str) -> list[str]:
+        """Sätze wie „Das Licht im Büro ist jetzt aus“, obwohl kein Schaltbefehl lief. Gemma und Qwen taten das am 28.12.2026 viermal."""
+        if not text or self._gelaufen.intersection(SCHALT_AUFTRAG) or not schalten.auftrag_im_satz(self._frage_jetzt or ""):
+            return []
+        # „Es ist trocken, das Licht bleibt an“ ist bei „Wenn es regnet, …“ keine Behauptung
+        return schalten.behauptungen(text, self._frage_jetzt, bool(self._gelaufen.intersection(ZUSTAND_WERKZEUGE)) or bedingt(self._frage_jetzt),
+                                     bool(self._gelaufen & HANDELN))
 
     def _stummes_ende(self, runde: list[dict], gesamt: list[str], bei_text: Callable[[str], None], saetze: list[str]) -> None:
         """Das Modell kam zu keiner Antwort (nur noch Wiederholungen oder MAX_SCHRITTE erreicht): sagen, was erledigt ist, statt zu
@@ -772,6 +801,7 @@ class GehirnBasis:
         self._frage = text
         self._geschaltet = self._unerledigt = 0
         self._schaltsaetze = []
+        self._gelaufen = set()
         self._schalt_fehler = self._gesperrt = 0
         self._schalt_gesagt = self._anderes_getan = False
         self._farben_fertig = set()
@@ -879,9 +909,10 @@ class GehirnBasis:
         Die Uhrzeit bleibt immer drin – „morgen“, „heute Abend“, Timer und Termine brauchen sie."""
         frage = getattr(self, "_frage_jetzt", "")
         laut = not frage or bool(_LAUTSTAERKE_FRAGE.search(frage))
-        if self._handy_timer is not None:
-            return self.werkzeuge.kontext(timer_text=self._handy_timer.kontext(), lautstaerke=laut)
-        return self.werkzeuge.kontext(lautstaerke=laut)
+        eigenes = {} if self._handy_timer is None else {"timer_text": self._handy_timer.kontext()}
+        if self._pc_musik is not None:          # die Lautstärke des Pi ist am PC nicht gemeint
+            eigenes["musik_text"], laut = self._pc_musik.kontext(), False
+        return self.werkzeuge.kontext(lautstaerke=laut, **eigenes)
 
     def _verlauf(self) -> list[dict]:
         nachrichten: list[dict] = []
@@ -896,13 +927,26 @@ class GehirnBasis:
         n = int(self.c["max_runden"])
         self.runden = self.runden[-(n - 1):] if n > 1 else []
 
-    def _frage_beginnen(self, text: str, bei_text, bei_bildern, bei_videos, handy_timer) -> str | None:
+    def _frage_beginnen(self, text: str, bei_text, bei_bildern, bei_videos, handy_timer, pc_musik=None) -> str | None:
         """Anfang jeder Frage. → die fertige Antwort, wenn es nur ein Ja oder Nein auf eine Rückfrage war, sonst None."""
         self._bei_bildern, self._bei_videos, self._handy_timer = bei_bildern, bei_videos, handy_timer
+        self._pc_musik = pc_musik
         self._frage_jetzt = text.removesuffix(KACHEL_HINWEIS)       # sonst gälte der Hinweis als weiterer Wunsch (27.12.2026)
         self._verlauf_vorbereiten()
         self._adressen.merken_frage(text)
-        return self._rueckfrage_beantworten(text, bei_text)
+        return self._klingeln_beenden(text, bei_text) or self._rueckfrage_beantworten(text, bei_text)
+
+    def _klingeln_beenden(self, text: str, bei_text: Callable[[str], None]) -> str | None:
+        """„Stop“, während ein Timer klingelt: Das Klingeln geht vor. Vorher stoppte es zweimal die Musik (28.12.2026)."""
+        if not text.strip() or not NUR_STOPP.search(text) or not getattr(self.werkzeuge, "klingeln_stoppen", lambda: False)():
+            return None
+        self._offen, self.quittung = None, False
+        self.werkzeuge.aktion_ausgefuehrt = True
+        antwort = "Okay, das Klingeln ist aus."
+        bei_text(antwort)
+        self.runden.append([{"role": "user", "content": text}, {"role": "assistant", "content": antwort}])
+        self.letzte_aktivitaet = time.monotonic()
+        return antwort
 
     def vergessen(self):
         with self._lock:

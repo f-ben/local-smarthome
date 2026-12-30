@@ -140,6 +140,12 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   oder „Adresse“, kommt der zuletzt genannte Link dazu (auch aus der Frage davor; von Werkzeugen zählt die
   gelesene Seite, erst ohne sie der erste Suchtreffer) – vergisst das Modell ihn in der Liste, hängt das Gehirn ihn an. Ohne Notweg sagt es ehrlich, dass es nicht geklappt hat.
   Rückfragen („Welches Licht?“) gehen sofort durch.
+- **Schalten nur behauptet** (alle Modelle): Sagt eine Antwort „Das Licht im Büro ist jetzt aus“, obwohl kein Schaltbefehl lief,
+  hält das Gehirn den Satz zurück und erinnert das Modell; was sonst in der Antwort steht (etwa das Wetter), wird gesagt. Hilft das
+  nicht, schaltet der Notweg. Darf nichts erzwungen werden oder antwortet Claude, dessen Text schon gesprochen ist, hängt das Programm
+  an: „Achtung: Ich habe gerade nichts geschaltet.“ Anlass: Gemma und Qwen taten das am 28.12.2026 viermal, etwa bei „… und
+  anschließend bürolicht aus“ und „licht büro 50“. Erkannt wird der Auftrag in `schalten.auftrag_im_satz`, die Behauptung in
+  `schalten.behauptungen`. Im Kompaktmodus geht die Werkzeugwahl vor.
 - **Allgemeine Werkzeugwahl** (nur Kompaktmodus): Antwortet das Modell ohne Werkzeugaufruf, obwohl zur Frage passende
   Werkzeuge gehören (Gruppen wie beim Kompaktmodus, die Websuche zählt nicht), wird der Text zurückgehalten und das
   Modell einmal nur nach JSON gefragt: `{"werkzeug": …, "argumente": {…}}` oder `{"werkzeug": null}`. Das Ergebnis

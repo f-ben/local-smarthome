@@ -92,6 +92,18 @@ def test_erneut_einlesen_liest_nur_neues_und_entfernt_geloeschtes(tmp_path):
     b.schliessen()
 
 
+def test_ordner_mit_raute_werden_eingelesen(tmp_path):
+    """Regression: Alle Ordner mit „#“ fielen weg, gemeint war nur der Papierkorb des NAS. Bei „# Breakbeat“, „# Dubstep“ …
+    fehlten so 741 von 1106 Titeln (30.12.2026)."""
+    sammlung = {f"{o}/a.mp3": None for o in ("# Breakbeat", "#1 Hits", "Rock/# Live", "#recycle", "#Recycle/Rock", "#snapshot",
+                                            "@eaDir", ".versteckt")}
+    _anlegen(tmp_path / "m", sammlung)
+    b = Bibliothek(tmp_path / "m", tmp_path / "db", tags_lesen=_tags_aus(sammlung))
+    b.einlesen()
+    assert sorted(t["pfad"] for t in b.suchen("", "alles")["titel"]) == ["# Breakbeat/a.mp3", "#1 Hits/a.mp3", "Rock/# Live/a.mp3"]
+    b.schliessen()
+
+
 def test_fehlender_ordner_meldet_fehler(tmp_path):
     b = Bibliothek(tmp_path / "gibtsnicht", tmp_path / "db")
     assert "nicht gefunden" in b.einlesen()["fehler"]

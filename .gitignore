@@ -19,3 +19,7 @@ __pycache__/
 # Gebautes
 *.zip
 hardware/*/render/raster
+# Windows-App: mpv (lädt windows/einrichten.ps1)
+/windows/mpv/
+/windows/bau/
+/windows/dist/

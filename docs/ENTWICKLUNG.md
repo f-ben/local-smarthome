@@ -24,6 +24,7 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 | `test_ablauf.py` | Hauptschleife mit nachgebautem Mikro/STT/Gehirn: Wake Word, Halbduplex, Vorlauf, Nachfrage, Unterbrechen |
 | `test_lokal.py` | lokales Gehirn (Streaming, Tool-Calls, Denkfilter), Vorab-Suche, `faktenfrage`, Websuche-Fallback, Uhrzeiten/Daten |
 | `test_kleine_modelle.py` | andere/kleine Modelle: Werkzeuge als Text, Prüfung des Servers, Denkmodelle, Aufträge mit Erinnerung und Notweg, Kompaktmodus (große Modelle unverändert) |
+| `test_nur_behauptet.py` | Schalten nur behauptet statt ausgeführt, „Bürolicht“ und „licht büro 50“, „Stop“ beim klingelnden Timer |
 | `test_denkfelder.py` | Server kennt die Felder für die Denkphase nicht (OVH), leere Antwort beim Schalten, ehrliche Meldung, wenn die KI ausfällt |
 | `test_lautsprecher.py` | Wiederverbinden, Wachhalten (nachgebautes sounddevice) |
 | `test_waehrung.py` | Währungsfragen, Kursabfrage, kurzer erster Satz |
@@ -36,6 +37,8 @@ ersetzen alle Audiogeräte. `--text` funktioniert auch am PC (Gehirn + Werkzeuge
 | `test_bt.py` | Handy-Kopplung mit nachgebautem bluetoothctl |
 | `test_audioweg.py` | PipeWire-Ausgaben, Box koppeln/wählen, Wachhund, Box per Sprache |
 | `test_web.py` | echter HTTP-Server mit nachgebauten Systembefehlen: Anmeldung, API, Update-ZIP, WLAN-Rückfall |
+| `test_windows_app.py` | Windows-App: mpv, Kopplung, Chat, Timer, Mikrofon, Tastenkürzel, Brücke zur Oberfläche (nur unter Windows) |
+| `test_pcmusik.py` | Musik per Chat aus der Windows-App: spielt am PC, Ergebnis kommt zurück |
 | `test_musik.py`, `test_musik_schnittstellen.py` | Sammlung, Suche und Abspieler mit nachgebautem mpv; Musik in Steuer-Schnittstelle, App und Webinterface |
 | `test_radio.py` | Senderliste, Abspielen mit totem Sender und Neuverbinden, Radio per Sprache, Schnittstellen |
 | `test_modelle.py` | Wake Word/Stimme: Katalog, Download mit Fortschritt, YAML-Zeile setzen, Hochladen, Stimmentests aller Motoren mit ihren Meldungen |
@@ -94,10 +97,11 @@ zip -qr local-smarthome.zip local-smarthome \
   -x '*/__pycache__/*' '*/.pytest_cache/*' '*/.venv/*' '*/.git/*' \
      'local-smarthome/daten/*' 'local-smarthome/stimmen/*' 'local-smarthome/modelle/*' \
      'local-smarthome/systemprompt*.txt' 'local-smarthome/config.yaml' 'local-smarthome/.env' \
-     'local-smarthome/android/*'
+     'local-smarthome/android/*' 'local-smarthome/windows/*'
 ```
 
-Die Android-App (`android/`) gehört nicht ins Pi-Paket – siehe [ANDROID_APP.md](ANDROID_APP.md).
+Die Android-App (`android/`) gehört nicht ins Pi-Paket – siehe [ANDROID_APP.md](ANDROID_APP.md). Die Windows-App
+(`windows/`) ebenso wenig – siehe [WINDOWS_APP.md](WINDOWS_APP.md).
 
 Das ZIP muss den Ordner `local-smarthome/` enthalten (sonst lehnt das Webinterface es ab) und unter
 50 MB bleiben. Einspielen: Webinterface → System → Update, oder `scp` + `unzip -o` + Dienste neu starten.

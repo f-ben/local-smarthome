@@ -166,6 +166,7 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 | [docs/WEBINTERFACE.md](docs/WEBINTERFACE.md) | Funktionen, Updates per ZIP, Notfall-Hotspot |
 | [docs/API.md](docs/API.md) | HTTP-Schnittstellen: Handy-App und eigene Skripte, Verwaltung, intern |
 | [docs/ANDROID_APP.md](docs/ANDROID_APP.md) | Android-App: Plan, Stand, Koppeln, bauen und installieren |
+| [docs/WINDOWS_APP.md](docs/WINDOWS_APP.md) | Windows-App im Infobereich: Musik am PC, Schnellzugriffe, Chat |
 | [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md) | Aufbau des Codes, Abläufe, Threads, Schnittstellen |
 | [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md) | Tests, Konventionen, eigenes Werkzeug, Paket bauen |
 | [docs/FEHLERSUCHE.md](docs/FEHLERSUCHE.md) | Bekannte Probleme und ihre Lösung |

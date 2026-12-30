@@ -752,7 +752,7 @@ def handler_fuer(app: App):
                                                      "lautstaerke", "ausgabe", "timer", "strom_kw",
                                                      "geraete")} if code == 200 else None
                 return self._json(200, {"name": app.cfg.get("assistent", {}).get("name", "Assistent"),
-                                        "assistent": assistent})
+                                        "assistent": assistent, "pc_musik": True})   # Windows-App: Musik per Chat geht
             if p == "/api/app/befehle":
                 return self._json(200, {"befehle": app.app_befehle()})
             if p == "/api/app/einkauf":
@@ -807,7 +807,11 @@ def handler_fuer(app: App):
             if p == "/api/app/fragen":
                 return self._app_fragen(str(d.get("text", "")), bool(d.get("laut")), bool(d.get("kachel")),
                                         d.get("handy_timer") if isinstance(d.get("handy_timer"), list) else None,
-                                        d.get("anhaenge") if isinstance(d.get("anhaenge"), list) else None)
+                                        d.get("anhaenge") if isinstance(d.get("anhaenge"), list) else None,
+                                        d.get("pc_musik") if isinstance(d.get("pc_musik"), dict) else None)
+            if p == "/api/app/pc_musik":
+                return self._json(*app.steuerung_anfrage("/pc_musik", {"id": str(d.get("id") or "")[:40],
+                                                                       "text": str(d.get("text") or "")[:1000]}))
             if p == "/api/app/schalten":
                 return self._json(*app.steuerung_anfrage("/schalten", {"entity": str(d.get("entity", ""))[:120]}, timeout=15))
             if p == "/api/app/sprechen" and d.get("strom"):
@@ -841,13 +845,15 @@ def handler_fuer(app: App):
             return self._ergebnis(e)
 
         def _app_fragen(self, text: str, laut: bool, kachel: bool = False, handy_timer: list | None = None,
-                        anhaenge: list | None = None):
+                        anhaenge: list | None = None, pc_musik: dict | None = None):
             """Antwortstücke des Assistenten unverändert als Server-Sent Events durchreichen."""
             daten = {"text": text, "laut": laut, "kachel": kachel}
             if handy_timer is not None:      # Timer der App: die KI stellt/löscht dann Timer auf dem Handy
                 daten["handy_timer"] = handy_timer[:20]
             if anhaenge:                     # Dateien der App; der Assistent liest und prüft sie (anhaenge.py)
                 daten["anhaenge"] = anhaenge[:MAX_ANHAENGE]
+            if pc_musik is not None:         # Windows-App: Musik aus dem Chat spielt am PC
+                daten["pc_musik"] = {"stand": str(pc_musik.get("stand") or "")[:300]}
             self._durchreichen("/fragen", daten, FRAGE_TIMEOUT_S)
 
         def _durchreichen(self, pfad: str, daten: dict | None, timeout: float):

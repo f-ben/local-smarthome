@@ -62,7 +62,7 @@ Alle Teile sind ohne Stützmaterial druckbar und als massive, geschlossene Körp
    CM4-Lochbild (48 × 33 mm). Deckel drucken und die XVF3800 einlegen.
 2. **Lautsprecher:** Litzen anlöten, Lautsprecher von oben in den Körper setzen (Membran nach unten),
    Laschen in den Langlöchern ausrichten, verschrauben, Rand mit Silikon abdichten.
-3. **Trennplatte:** Lautsprecherkabel durch das kleine Loch, Platte auf die Leiste legen, rundum mit Silikon
+3. **Trennplatte:** Lautsprecherkabel mit JST-Stecker durch das kleine Loch (Ø 7 mm), Platte auf die Leiste legen, rundum mit Silikon
    abdichten, Kabelloch mit Heißkleber verschließen. Die Kammer muss luftdicht sein.
 4. **CM4 + CM4-NANO:** mittig auf die Dome schrauben. Gerade Stecker (inkl. Knickschutz) passen an den
    kurzen Kanten (40 mm) bis 26 mm, an den langen Kanten (55 mm) bis 33 mm. Grenze ist der Steckzapfen

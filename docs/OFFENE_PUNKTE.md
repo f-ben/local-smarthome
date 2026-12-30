@@ -54,6 +54,8 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
 - **38.** Nemotron E4B stellt bei „Musik in 30 Minuten aus“ und „Radio in 30 Minuten aus“ meistens nur einen Timer, statt das
   Ausschalten zu planen (gemessen 25.12.2026, Ornith macht es richtig). Und „Spiel Super drei von den Ärzten“ findet es
   nicht, weil es den ganzen Satz als Titel sucht.
+- **39.** Bedienung am Gehäuse (Stumm, Lautstärke) über Tasten oder ein rundes Touch-Display. *Zurückgestellt (Ben,
+  28.12.2026):* Das Gehäuse bleibt vorerst, wie es ist. Ideen und Bilder in [PLAN_TASTEN.md](PLAN_TASTEN.md).
 
 ## Als Nächstes
 

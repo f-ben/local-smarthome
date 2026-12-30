@@ -149,6 +149,12 @@ _UMSCHALTEN = (r"\b(umschalte[nt]?|umzuschalten|umgeschaltet|umknipsen)\b"
 _UM_AUF = r"\bauf\b(?!\s+de[rmn]\b)"
 _SCHALTSATZ = re.compile(rf"{_NUR_FARBE}|^(?!.*{_UM_AUF})(?=.*({_UMSCHALTEN}))|(?=.*{_DING})(?=.*({_TUN}|{_WOHIN}|{_FARBWORT}))|(?=.*{_TUN})(?=.*({_WOHIN})\W*$)|\bszene\b"
                          rf"|^[\w\s-]{{3,40}}\b(an|aus)\W*$", re.IGNORECASE | re.DOTALL)
+# „Licht Büro 50“, „Licht Büro volle Helligkeit“: Stärke ohne Verb und ohne Prozent. Nicht „Licht Kinderzimmer 10“ und „Licht um 22“.
+# Qwen antwortete darauf „ist auf 50%“, ohne etwas zu schalten (28.12.2026)
+_ZAHL_AM_ENDE = r"(?<!zimmer )(?<!raum )(?<!\bum )(?<!\bin )(?<![,.:])\b(100|\d\d)\W*$"
+STUFENSATZ = re.compile(rf"^(?!.*\b(ist|sind|war\w*|kostet\w*)\b)(?=.*{_DING}).*({_ZAHL_AM_ENDE}|\bvoll\W*$"
+                        r"|\b(volle|halbe|maximale)[rn]? helligkeit\b)", re.IGNORECASE)
+_KURZ_MIT_ZAHL = re.compile(r"^[^\W\d][\w\s-]{2,30}\s(100|\d\d)\s*(%|prozent)?\W*$", re.IGNORECASE)        # „Büro 10“
 # Anderes Thema im selben Satz oder ein Zeitpunkt: Dann soll das Modell mit allen Werkzeugen entscheiden
 _ANDERES = re.compile(
     r"\b(timer|weck\w*|erinner\w*|musik\w*|lied\w*|song\w*|album\w*|playlist\w*|radio\w*|spiel\w*|einkauf\w*|\w*liste\w*|notiz\w*"
@@ -162,7 +168,49 @@ _FRAGT = re.compile(r"^\W*(ist|sind|war\w*|wie|was|welche\w*|wo|wann|wer|warum|w
 
 def schaltsatz(satz: str) -> bool:
     """Klingt der Satz nach Schalten (Licht, Rollos, Geräte …) und ist keine Frage?"""
-    return bool(_SCHALTSATZ.search(satz)) and not _FRAGT.search(satz)
+    return bool(_SCHALTSATZ.search(satz) or STUFENSATZ.search(satz)) and not _FRAGT.search(satz)
+
+
+def auftrag_im_satz(satz: str) -> bool:
+    """Steckt irgendwo im Satz ein Schaltauftrag, auch hinter einer Frage („Wie wird das Wetter und schalte das Bürolicht aus“)?"""
+    if _LIEBER_NICHT.search(satz) or _BLEIBT_SO.search(satz) or (satz.rstrip().endswith("?") and not re.search(_TUN, satz, re.IGNORECASE)):
+        return False
+    teile = [satz, *re.split(r"[,;.!?]|\b(?:und|dann|danach|anschließend|außerdem|sowie)\b", satz, flags=re.IGNORECASE)]
+    return any((schaltsatz(t.strip()) or _KURZ_MIT_ZAHL.search(t.strip()) and not _FRAGT.search(t)) and not re.search(r"\bob\b", t, re.IGNORECASE) for t in teile)
+
+
+_GETAN = re.compile(r"\b(hab|habe|wurden?|worden)\b.*\b\w*(geschaltet|gestellt|gedimmt|gebracht|gesetzt|gemacht|geöffnet|geschlossen|gefahren)\b"
+                    r"|\bich\s+(schalte?|stelle?|setze?|mache?|dimme?|fahre?|öffne|schließe)\b"
+                    r"|^\W*((okay|ok|gut|gerne?|klar)\W+)?(schalte|stelle|dimme|mache|fahre|öffne|schließe)\b", re.IGNORECASE)
+_STEHT = re.compile(rf"\b(ist|sind|leuchte[nt]|brenn(t|en)|steh(t|en))\b.*(\b(an|aus|auf|zu|offen|geschlossen|hell|dunkel|heller|dunkler|oben|unten|prozent"
+                    rf"|grad|\w*geschaltet|\w*gestellt|gedimmt)\b|%|{_FARBWORT})"
+                    r"|\b\w*(geschaltet|gestellt|gedimmt|gebracht|gesetzt|gemacht|geöffnet|geschlossen|gefahren)\W*$", re.IGNORECASE)
+_NUR_ERLEDIGT = re.compile(r"^\W*((okay|ok|gut|gerne?|klar|alles|ist|schon)\W+)*(erledigt|fertig|gemacht|passiert)\W*$", re.IGNORECASE)
+_KEINE_BEHAUPTUNG = re.compile(r"\b(nichts|nicht|kein\w*|kann|könnte\w*|soll\w*|würde\w*|möchte\w*|wenn|falls)\b|\?\W*$", re.IGNORECASE)
+
+
+def behauptungen(antwort: str, frage: str, nachgesehen: bool = False, anderes_getan: bool = False) -> list[str]:
+    """Sätze der Antwort, die sagen, es sei gerade geschaltet worden. Ob das stimmt, weiß der Aufrufer. nachgesehen: „Das Licht ist aus“
+    kann dann eine Auskunft sein. anderes_getan: „Die Lautstärke ist auf 50“ gehört dann zu etwas anderem."""
+    gesagt = {w for w in re.findall(r"[^\W\d_]{4,}", frage.lower()) if not re.search(_TUN, w)} - {"bitte", "jetzt", "dann", "mach", "alle", "alles"}
+    aus = []
+    for satz in saetze(antwort):
+        if _KEINE_BEHAUPTUNG.search(satz):
+            continue
+        if _NUR_ERLEDIGT.search(satz):
+            if nur_schalten(frage) and not anderes_getan:
+                aus.append(satz)
+            continue
+        gemeint = re.search(_DING, satz, re.IGNORECASE) or (
+            not anderes_getan and not _ANDERES.search(satz)     # „Bürolicht aus“ → „Das Büro ist jetzt dunkel“
+            and any(g.startswith(w) or g.endswith(w) for w in re.findall(r"[^\W\d_]{4,}", satz.lower()) for g in gesagt))
+        if gemeint and (_GETAN.search(satz) or not nachgesehen and _STEHT.search(satz)):
+            aus.append(satz)
+    return aus
+
+
+def saetze(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
 
 
 _UM = re.compile(_UMSCHALTEN, re.IGNORECASE)
@@ -652,6 +700,8 @@ _ZAHL = re.compile(r"(\d+(?:[.,]\d+)?)\s*(prozent|%|grad|°)", re.IGNORECASE)
 def zahl_pruefen(satz: str, werte: dict) -> None:
     """Genau eine Zahl gesagt: Dann muss sie es auch sein (kleine Modelle übernehmen Zahlen aus Beispielen)."""
     gesagt = {float(z.replace(",", ".")) for z, _ in _ZAHL.findall(satz or "")}
+    if not gesagt and STUFENSATZ.search(satz or "") and (m := re.search(_ZAHL_AM_ENDE, satz, re.IGNORECASE)):
+        gesagt = {float(m.group(1))}
     zahlen = {abs(float(v)) for k, v in werte.items() if k in GRENZEN and k != "color_temp_kelvin"}
     if satz and zahlen and not _WERT_WORT.search(satz):
         raise SchaltFehler(f"In „{satz.strip()}“ wurde kein Wert genannt, werte muss leer sein.", endgueltig=False)

@@ -38,20 +38,23 @@ Paket für den Pi bauen (aus dem Ordner darüber; Ordner `local-smarthome/` muss
 zip -qr local-smarthome.zip local-smarthome -x '*/__pycache__/*' '*/.pytest_cache/*' '*/.venv/*' \
   '*/.git/*' 'local-smarthome/daten/*' 'local-smarthome/stimmen/*' 'local-smarthome/modelle/*' \
   'local-smarthome/systemprompt*.txt' 'local-smarthome/config.yaml' 'local-smarthome/.env' \
-  'local-smarthome/android/*'
+  'local-smarthome/android/*' 'local-smarthome/windows/*'
 ```
 
 Unter Windows (PowerShell, im selben Ordner darüber; `tar.exe` ist in Windows eingebaut, `-a` macht wegen der
 Endung `.zip` ein ZIP mit `/`-Pfaden):
 
 ```powershell
-tar.exe -a -cf local-smarthome.zip --exclude=__pycache__ --exclude=.pytest_cache --exclude=.venv --exclude=.git --exclude=*.bak --exclude=local-smarthome/daten --exclude=local-smarthome/stimmen --exclude=local-smarthome/modelle --exclude=local-smarthome/android --exclude=local-smarthome/systemprompt.txt --exclude=local-smarthome/systemprompt_klein.txt --exclude=local-smarthome/config.yaml --exclude=local-smarthome/.env local-smarthome
+tar.exe -a -cf local-smarthome.zip --exclude=__pycache__ --exclude=.pytest_cache --exclude=.venv --exclude=.git --exclude=*.bak --exclude=local-smarthome/daten --exclude=local-smarthome/stimmen --exclude=local-smarthome/modelle --exclude=local-smarthome/android --exclude=local-smarthome/windows --exclude=local-smarthome/systemprompt.txt --exclude=local-smarthome/systemprompt_klein.txt --exclude=local-smarthome/config.yaml --exclude=local-smarthome/.env local-smarthome
 ```
 
 Ben spielt es über das Webinterface ein (System → Update) oder per `scp` + `unzip -o`.
 
 Android-App (`android/`, gehört nicht ins Pi-Paket): in Android Studio öffnen. Tests und APK ohne Android Studio:
 `cd android && ./gradlew testDebugUnitTest assembleDebug` (JDK aus `…/Android Studio/jbr`, SDK in `local.properties`).
+
+Windows-App (`windows/`, gehört nicht ins Pi-Paket): `docs/WINDOWS_APP.md`. Sie benutzt `assistent/musik.py`, `bibliothek.py`,
+`radio.py`, `hilfen.py` und aus `steuerung.py` die Musik mit; Tests in `tests/test_windows_app.py` (laufen nur unter Windows).
 
 ## Regeln für Änderungen
 

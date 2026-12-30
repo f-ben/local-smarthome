@@ -69,14 +69,15 @@ class Gehirn(GehirnBasis):
 
     def fragen(self, text: str, bei_text: Callable[[str], None],
                abbruch: threading.Event | None = None, bei_bildern: Callable[[list[dict]], None] | None = None,
-               handy_timer=None, anhang=None, bei_videos: Callable[[list[dict]], None] | None = None) -> str:
+               handy_timer=None, anhang=None, bei_videos: Callable[[list[dict]], None] | None = None,
+               pc_musik=None) -> str:
         """Schickt die Frage an Claude, streamt Text an bei_text, führt Werkzeuge aus.
 
         Gibt den gesamten gesprochenen Antworttext zurück.
         """
         abbruch = abbruch or threading.Event()
         with self._lock:
-            antwort = self._frage_beginnen(text, bei_text, bei_bildern, bei_videos, handy_timer)
+            antwort = self._frage_beginnen(text, bei_text, bei_bildern, bei_videos, handy_timer, pc_musik)
             if antwort is not None:
                 return antwort
             self._quittung_beginnen(text, bool(anhang))

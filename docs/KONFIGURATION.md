@@ -195,7 +195,7 @@ Die meisten davon gibt es auch als Regler (Webinterface, Reiter „Musik“).
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `klingeldauer_s` | 600 | So lange piept ein abgelaufener Timer, wenn ihn niemand stoppt (Sekunden) – im Wohnzimmer und auf dem Handy. Im Wohnzimmer stoppt ihn das Wake Word, auf dem Handy „Stopp“ in der Benachrichtigung. Im Webinterface unter Einstellungen → Regler → „Timer“ |
+| `klingeldauer_s` | 600 | So lange piept ein abgelaufener Timer, wenn ihn niemand stoppt (Sekunden) – im Wohnzimmer und auf dem Handy. Im Wohnzimmer stoppt ihn das Wake Word oder „Stop“ im Web-Chat und in der App, auf dem Handy „Stopp“ in der Benachrichtigung. Im Webinterface unter Einstellungen → Regler → „Timer“ |
 
 ## app
 

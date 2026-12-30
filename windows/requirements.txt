@@ -1,0 +1,2 @@
+pywebview>=6.2     # Fenster mit WebView2 (in Windows 11 enthalten)
+tinytag>=2.0       # Tags der Musik lesen, wie auf dem Pi

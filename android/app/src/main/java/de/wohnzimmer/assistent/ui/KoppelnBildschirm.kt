@@ -58,7 +58,7 @@ fun KoppelnBildschirm(modell: AppModell) {
         ) {
             Text("Mit dem Assistenten koppeln", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
-                "1. Im Webinterface des Pi: System → Handy-App → „Handy koppeln“.\n" +
+                "1. Im Webinterface des Pi: System → Handy-App → „Gerät koppeln“.\n" +
                     "2. Hier den QR-Code scannen – oder Adresse und Code eintippen.\n\n" +
                     "Das Handy muss dafür im Heimnetz sein (oder über WireGuard verbunden).",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

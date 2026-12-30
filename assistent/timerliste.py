@@ -174,8 +174,10 @@ class HandyTimer:
 
     liste: von der App, je {"id", "name", "dauer_s", "rest_s"}; melden(daten): schickt das Ereignis „timer“."""
 
-    def __init__(self, liste, klingeln_s: int, melden: Callable[[dict], None], zone=None):
+    def __init__(self, liste, klingeln_s: int, melden: Callable[[dict], None], zone=None,
+                 geraet: str = "Handy"):
         jetzt = time.time()
+        self.auf = "auf dem " + geraet          # „Handy“ oder „PC“ (Windows-App)
         self.klingeln_s = int(klingeln_s)
         self.melden = melden
         self.zone = zone
@@ -192,7 +194,7 @@ class HandyTimer:
 
     def kontext(self) -> str:
         """Zeile für „Stand jetzt“ statt der Timer im Wohnzimmer."""
-        return ("Laufende Timer auf dem Handy: " + auflisten(self.timer)) if self.timer else ""
+        return (f"Laufende Timer {self.auf}: " + auflisten(self.timer)) if self.timer else ""
 
     def ausfuehren(self, name: str, eingabe: dict) -> str:
         eingabe = eingabe if isinstance(eingabe, dict) else {}
@@ -212,14 +214,14 @@ class HandyTimer:
         if sekunden is None:
             return UNGUELTIG
         if len(self.timer) >= MAX_HANDY_TIMER:
-            return "Auf dem Handy laufen schon zu viele Timer."
+            return f"Es laufen schon zu viele Timer {self.auf}."
         name = eindeutiger_name(name, sekunden, [t["name"] for t in self.timer])
         t = {"id": uuid.uuid4().hex[:12], "name": name, "dauer_s": float(sekunden), "ende": time.time() + sekunden}
         self.timer.append(t)
         self.melden({"stellen": {"id": t["id"], "name": name, "dauer_s": sekunden, "nachricht": nachricht[:200],
                                  "klingeln_s": self.klingeln_s}})
         log.info("Handy-Timer gestellt: %s (%s)", name, _dauer_text(sekunden))
-        return (f"Timer '{name}' auf dem Handy gestellt: {_dauer_text(sekunden)}, "
+        return (f"Timer '{name}' {self.auf} gestellt: {_dauer_text(sekunden)}, "
                 f"läuft ab {ablauf_text(t['ende'], self.zone)}.")
 
     def _loeschen(self, name: str, dauer_s) -> str:
@@ -231,8 +233,8 @@ class HandyTimer:
         self.melden({"loeschen": ids})
         log.info("Handy-Timer gelöscht: %s", ", ".join(t["name"] for t in weg) or "keine")
         if len(weg) == 1:
-            return f"Timer '{weg[0]['name']}' auf dem Handy gelöscht. Noch aktiv: {auflisten(self.timer)}"
-        return f"{len(weg)} Timer auf dem Handy gelöscht."
+            return f"Timer '{weg[0]['name']}' {self.auf} gelöscht. Noch aktiv: {auflisten(self.timer)}"
+        return f"{len(weg)} Timer {self.auf} gelöscht."
 
 
 def handy_timer_lesen(roh) -> list | None:

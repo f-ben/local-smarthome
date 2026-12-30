@@ -73,7 +73,7 @@ STAPEL_H = 14.0          # über der CM4-NANO-Platine: CM4, flacher Kühlkörper
 LUFT_XVF = 4.0           # Luft zwischen höchstem Punkt und XVF3800-Unterseite
 M25_KERN = 2.2
 KABELLOCH_LS = (38.0, -38.0)  # Durchführung Lautsprecherkabel in der Trennplatte
-KABELLOCH_D = 6.0
+KABELLOCH_D = 7.0
 
 # Deckel + XVF3800
 DECKEL_H = 20.0

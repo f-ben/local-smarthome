@@ -52,11 +52,12 @@ Antwort: `{"token": "…", "name": "<Name des Assistenten>"}`. Den `token` gibt 
 | Methode und Pfad | Anfrage | Antwort |
 |---|---|---|
 | `POST /api/app/koppeln` | `{code, name}` | `{token, name}` |
-| `GET /api/app/status` | optional `?geraete=light.a,light.b` | `{name, assistent}`, siehe [Status](#status); mit `geraete` zusätzlich `assistent.geraete: {entity: {zustand, helligkeit}}` (Helligkeit in %) |
+| `GET /api/app/status` | optional `?geraete=light.a,light.b` | `{name, assistent, pc_musik}` (`pc_musik: true`: [Musik am PC](#musik-am-pc) geht), siehe [Status](#status); mit `geraete` zusätzlich `assistent.geraete: {entity: {zustand, helligkeit}}` (Helligkeit in %) |
 | `GET /api/app/befehle` | – | `{befehle: [{titel, satz, symbol, entity}]}` aus `app.befehle` |
 | `GET /api/app/einkauf` | – | `{artikel: [...], erledigt: [...]}` |
 | `POST /api/app/einkauf` | `{hinzufuegen: [...], entfernen: [...], loeschen: [...]}` | `{hinzugefuegt, stand_schon_drauf, entfernt, geloescht, nicht_gefunden, artikel, erledigt}` |
-| `POST /api/app/fragen` | `{text, laut, kachel, handy_timer, anhaenge}` | Server-Sent Events, siehe [Fragen](#fragen). `kachel: true`: kommt von einer Schnellbefehl-Kachel, die KI stellt keine Rückfragen. `handy_timer` (optional): Timer auf dem Handy, siehe [Timer auf dem Handy](#timer-auf-dem-handy). `anhaenge` (optional): Dateien zur Frage, siehe [Anhänge](#anhänge) |
+| `POST /api/app/fragen` | `{text, laut, kachel, handy_timer, anhaenge, pc_musik}` | Server-Sent Events, siehe [Fragen](#fragen). `kachel: true`: kommt von einer Schnellbefehl-Kachel, die KI stellt keine Rückfragen. `handy_timer` (optional): Timer auf dem Handy, siehe [Timer auf dem Handy](#timer-auf-dem-handy). `anhaenge` (optional): Dateien zur Frage, siehe [Anhänge](#anhänge) |
+| `POST /api/app/pc_musik` | `{id, text}` | `{ok}` – Ergebnis eines Musikaufrufs, siehe [Musik am PC](#musik-am-pc) |
 | `POST /api/app/schalten` | `{entity}` (`light.…`/`switch.…`) | `{entity, zustand, helligkeit}` – umschalten: an → aus, aus → an ohne Helligkeit; nicht freigegeben: `400 {fehler, nicht_freigegeben: true}` |
 | `GET /api/app/geraete` | – | `{geraete: [{entity, name, bereich}]}` – Lichter und Schalter aus Home Assistant (nur freigegebene) |
 | `POST /api/app/sprechen` | `{text, strom}` (höchstens 600 Zeichen) | Ton mit der eingestellten Stimme – für die Sprachausgabe „Remote“. `strom: true`: `audio/pcm` (16 bit, mono, Abtastrate im Kopf `X-Sample-Rate`) in Stücken (`chunked`), sobald die Stimme sie liefert; bricht der Ton ab, fehlt das Endstück. Ohne `strom` (App bis 22.12.2026): der ganze Satz als `audio/wav` |
@@ -155,6 +156,21 @@ data: {"loeschen": ["3f2a9c1b7d40"]}
 `klingeln_s` ist `timer.klingeldauer_s` (so lange piept das Handy nach dem Ablauf). Laufen mehrere Timer, wählt die
 KI über die ursprüngliche Dauer („den 10-Minuten-Timer löschen“), den Namen oder – läuft nur einer – ohne Angabe
 (`assistent/timerliste.py`, gemeinsam mit den Timern im Wohnzimmer).
+
+### Musik am PC
+
+Schickt die Windows-App `pc_musik: {"stand": "Musik läuft: …"}` mit (leer, wenn nichts läuft), spielt Musik aus dem Chat bei ihr statt auf
+dem Pi (`assistent/pcmusik.py`). `stand` liest die KI als Hintergrund. Jeder Musikaufruf kommt als Ereignis:
+
+```
+event: musik
+data: {"id": "9c1b…", "werkzeug": "musik_abspielen", "eingabe": {"suche": "The Prodigy", "art": "auto"}}
+```
+
+`werkzeug` ist `musik_abspielen` (`suche`, `art`, `mischen`) oder `musik_steuern` (`aktion`, `wert`). Die App führt es aus und schickt noch
+während der laufenden Antwort das Ergebnis als Satz: `POST /api/app/pc_musik` mit `{id, text}`. Kommt 25 Sekunden lang nichts, erfährt
+die KI, dass der PC nicht geantwortet hat. `{"ok": false}` heißt: Darauf wartet niemand mehr. Geplante Musik lehnt der Pi mit diesem
+Feld ab, und Timer heißen „auf dem PC“ statt „auf dem Handy“.
 
 - Die App-Schnittstelle hat einen **eigenen Gesprächsverlauf** (zweite `Gehirn`-Instanz mit denselben Werkzeugen),
   damit sich die Fragen nicht mit denen im Wohnzimmer mischen. Alle gekoppelten Geräte teilen sich diesen Verlauf.
@@ -280,6 +296,7 @@ Webinterface reicht die App- und Verwaltungsanfragen dorthin weiter.
 | `GET /einkauf`, `POST /einkauf` | wie bei der App-Schnittstelle |
 | `POST /hoeren` | WAV 16 kHz, mono, 16 bit → `{text}` |
 | `POST /vergessen` | Verlauf der App-Unterhaltung löschen |
+| `POST /pc_musik` | `{id, text}` – wie [Musik am PC](#musik-am-pc) |
 | `GET /musik`, `GET /musik/suche?q=`, `POST /musik` | wie bei der App-Schnittstelle; zusätzlich `POST /musik {"einlesen": true}` |
 
 Zum Testen direkt am Pi:

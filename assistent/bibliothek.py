@@ -119,6 +119,11 @@ def _aus_pfad(rel: str) -> dict:
             "titel": titel, "nummer": nummer, "cd": 0, "dauer": 0.0}
 
 
+# Ordner, die so anfangen, werden übersprungen: versteckte und die Systemordner von Synology und QNAP. Nicht alles mit „#“:
+# Bens Musikordner heißen „# Breakbeat“, „# Dubstep“ …, damit fehlten 741 von 1106 Titeln (30.12.2026)
+AUSLASSEN = (".", "@", "#recycle", "#snapshot")
+
+
 class Bibliothek:
     def __init__(self, ordner: str | Path, db_pfad: str | Path,
                  tags_lesen: Callable[[str], dict] = tags_tinytag, zeit: Callable[[], float] = time.time):
@@ -223,7 +228,7 @@ class Bibliothek:
 
     def _dateien(self) -> Iterable[tuple[str, os.stat_result]]:
         for wurzel, ordner, dateien in os.walk(self.ordner):
-            ordner[:] = sorted(o for o in ordner if not o.startswith((".", "@", "#")))   # @eaDir, #recycle
+            ordner[:] = sorted(o for o in ordner if not o.lower().startswith(AUSLASSEN))
             for name in sorted(dateien):
                 if name.startswith(".") or Path(name).suffix.lower() not in ENDUNGEN | LISTEN_ENDUNGEN:
                     continue

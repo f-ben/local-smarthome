@@ -136,7 +136,7 @@ M25_KERN = 2.2
 
 KABELLOCH_LS = (38.0, -38.0)  # Durchführung Lautsprecherkabel in der Trennplatte
 
-KABELLOCH_D = 6.0
+KABELLOCH_D = 7.0
 
 # Deckel + XVF3800
 

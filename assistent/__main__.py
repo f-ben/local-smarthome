@@ -128,6 +128,7 @@ class Assistent:
     _vorab = None              # Spracherkennung, die schon in der Sprechpause läuft (hoeren.VorabErkennung)
     _messung: dict | None = None   # Zeitpunkte des laufenden Durchgangs
     _klingelt = 0                  # so viele abgelaufene Timer piepen gerade
+    _klingeln_gestoppt = float("-inf")     # wann zuletzt jemand das Klingeln gestoppt hat (time.monotonic)
     score_verlauf: deque = deque(maxlen=12)
 
     def __init__(self, cfg: dict):
@@ -202,6 +203,7 @@ class Assistent:
         if self._klingelt <= 0:
             return False
         self._klingeln_stopp.set()
+        self._klingeln_gestoppt = time.monotonic()
         self.lautsprecher.stop()
         return True
 
@@ -265,6 +267,8 @@ class Assistent:
     def _stoppwort_musik(self, text: str) -> bool:
         """„Alexa, Stopp“ hält laufende Musik an (sonst liefe sie nach dem Gespräch weiter). „Nichts“, „danke“ nicht."""
         musik = self._musik_objekt()
+        if time.monotonic() - self._klingeln_gestoppt < 20:
+            return False        # „Alexa“ hat eben das Klingeln beendet, das „Stopp“ danach meint noch den Timer (28.12.2026)
         if musik is None or not MUSIK_STOPP.search(text):
             return False
         return musik.stoppwort()

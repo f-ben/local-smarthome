@@ -10,6 +10,9 @@ POST /fragen    {"text": "...", "laut": false} – Frage aus der Handy-App ans G
                 Mit "handy_timer": [{"id", "name", "dauer_s", "rest_s"}, …] stellt bzw. löscht die KI Timer auf dem
                 Handy: Ereignis "timer" {"stellen": {"id", "name", "dauer_s", "nachricht", "klingeln_s"}} bzw.
                 {"loeschen": [id, …]}.
+                Mit "pc_musik": {"stand": "Musik läuft: …"} (Windows-App) spielt die Musik am PC: Ereignis "musik"
+                {"id", "werkzeug", "eingabe"}, das Ergebnis kommt über /pc_musik zurück (pcmusik.py).
+POST /pc_musik  {"id", "text"} – Ergebnis eines solchen Musikaufrufs
 GET  /einkauf   {"artikel": [...]} – offene Einträge der Einkaufsliste
 POST /einkauf   {"hinzufuegen": [...], "entfernen": [...]} – entfernt nur gleich geschriebene Einträge
 POST /hoeren    WAV (16 kHz, mono, 16 bit) – Spracheingabe „Remote“ der App, erkannt mit dem eingestellten
@@ -292,12 +295,13 @@ def _fehlertext(a, e: Exception) -> str:
 
 
 def fragen(a, text: str, laut: bool, senden: Callable[[str, dict], None], kachel: bool = False,
-           handy_timer: list | None = None, anhaenge: list | None = None) -> None:
+           handy_timer: list | None = None, anhaenge: list | None = None, pc_musik: dict | None = None) -> None:
     """Frage aus der App beantworten; senden(ereignis, daten) liefert Stücke an die App.
 
     Legt die App auf (senden wirft VERBINDUNG_WEG), bricht das Gehirn ab wie bei „Stopp“.
     handy_timer: die laufenden Timer der App – dann stellen und löschen die Timer-Werkzeuge Timer auf dem Handy
     (Ereignis „timer“) statt im Wohnzimmer. None: wie bisher auf dem Pi (ältere App, „Antwort im Wohnzimmer“).
+    pc_musik: Zustand der Musik in der Windows-App – dann spielt sie dort (pcmusik.py), und Timer heißen „auf dem PC“.
     anhaenge: Dateien der App ({"name", "typ", "daten": Base64}), siehe anhaenge.py."""
     abbruch = threading.Event()
     splitter = None
@@ -340,7 +344,12 @@ def fragen(a, text: str, laut: bool, senden: Callable[[str, dict], None], kachel
 
         klingeln = int((a.cfg.get("timer") or {}).get("klingeldauer_s", 600) or 0)
         zusatz["handy_timer"] = HandyTimer(handy_timer, klingeln, lambda d: schicken("timer", d),
-                                           getattr(a.werkzeuge, "zone", None))
+                                           getattr(a.werkzeuge, "zone", None),
+                                           geraet="PC" if pc_musik is not None else "Handy")
+    if pc_musik is not None:
+        from .pcmusik import PcMusik
+
+        zusatz["pc_musik"] = PcMusik(pc_musik, lambda d: schicken("musik", d), abbruch)
     if anhaenge:
         from .anhaenge import STANDARD_FRAGE, vorbereiten
 
@@ -665,7 +674,13 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
                 from .timerliste import handy_timer_lesen
 
                 return fragen(assistent, text, bool(daten.get("laut")), self._sse, kachel=bool(daten.get("kachel")),
-                              handy_timer=handy_timer_lesen(daten.get("handy_timer")), anhaenge=anhaenge)
+                              handy_timer=handy_timer_lesen(daten.get("handy_timer")), anhaenge=anhaenge,
+                              pc_musik=daten["pc_musik"] if isinstance(daten.get("pc_musik"), dict) else None)
+            if self.path == "/pc_musik":
+                from .pcmusik import antwort_annehmen
+
+                angenommen = antwort_annehmen(str(daten.get("id") or ""), str(daten.get("text") or ""))
+                return self._antwort(200, {"ok": angenommen})
             if self.path == "/schalten":
                 try:
                     return self._antwort(200, umschalten(assistent.werkzeuge, str(daten.get("entity", ""))))

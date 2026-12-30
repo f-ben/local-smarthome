@@ -47,7 +47,7 @@ schneiden ihr Gewinde selbst. Nicht zu fest anziehen.
 2. **Lautsprecher:** Litzen anlöten. Den Lautsprecher von oben in den Körper setzen, Membran nach unten
    über den Ausschnitt, die Laschen in den beiden Langlöchern ausrichten. Mit M3 + Mutter verschrauben
    und den Rand rundum mit Silikon abdichten (die Langlöcher dabei mit verschließen).
-3. **Trennplatte:** Lautsprecherkabel durch das kleine Loch führen, Platte auf die Leiste legen und rundum
+3. **Trennplatte:** Lautsprecherkabel mit JST-Stecker durch das kleine Loch (Ø 7 mm) führen, Platte auf die Leiste legen und rundum
    mit Silikon abdichten. Das Kabelloch mit Heißkleber verschließen. Die Kammer muss luftdicht sein,
    sonst fehlt Bass.
 4. **Raspberry Pi:** SD-Karte vorher fertig einrichten (später nur per SSH). Pi mit 4× M2,5 auf die Dome

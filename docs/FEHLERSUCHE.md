@@ -31,6 +31,7 @@ Ohne SSH, z. B. vom PC oder per VPN von unterwegs: mit dem Schlüssel eines geko
 |---|---|
 | Assistent schweigt, im Log `Gehirn … erstes Wort nach –` | ältere Fassung: Fehler des KI-Servers im Datenstrom wurde übergangen. Jetzt steht `KI-Server meldet einen Fehler: …` im Log und er sagt es an |
 | `KI-Server meldet einen Fehler: RAM low (… free < 2048 MiB guard)` | Basalt bricht ab, wenn der PC unter 2 GB RAM frei hat → Programme auf dem KI-PC schließen (z. B. Android-Emulator, Gradle: `gradlew --stop`) |
+| „Achtung: Ich habe gerade nichts geschaltet.“ | Das Modell hat ein Schalten behauptet, aber keinen Schaltbefehl gegeben. Im Log steht `Schalten nur behauptet …`. Den Befehl kurz und einzeln wiederholen („Licht im Büro aus“); passiert es oft, ist das Modell für Werkzeuge zu schwach |
 | „Mein KI-Server hat die Anfrage abgelehnt, deshalb habe ich nichts geschaltet.“ | Grund im Log bei `JSON-Anfrage nicht möglich: …`: 401/403 Schlüssel, 404 Modellname, 429 zu viele Anfragen, 400 ein Feld, das der Server nicht kennt (dann `lokal.extra` prüfen) |
 | `Server lehnt chat_template_kwargs ab (…) – ab jetzt ohne` | kein Fehler: Der Server (z. B. OVH) kennt das Feld für die Denkphase nicht, der Assistent lässt es bis zum Neustart weg |
 | `Leere Antwort auf die JSON-Anfrage – frage einmal mit mehr Platz nach` | Das Modell denkt, obwohl es nicht soll, und hat dabei alle Tokens verbraucht. Schalten dauert dann länger → anderes Modell nehmen |
