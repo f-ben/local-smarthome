@@ -115,6 +115,15 @@ Die Android-App (Unterhaltung, Musik, Befehle, Einkaufsliste) spricht direkt mit
   <img src="screenshots/app4.png" alt="Einkaufsliste aus Home Assistant" width="23%">
 </p>
 
+Die Windows-App sitzt als Symbol im Infobereich der Taskleiste und öffnet sich mit Strg + Leertaste. Sie spielt Musik und Radio direkt am
+PC, hat dieselben Schnellzugriffe wie die Handy-App und einen Chat mit Mikrofon und Anhängen; Timer aus dem Chat klingeln am PC
+([docs/WINDOWS_APP.md](docs/WINDOWS_APP.md)):
+
+<p align="center">
+  <img src="screenshots/windows1.png" alt="Windows-App dunkel: Musik, Schnellzugriffe und Chat" width="35%">
+  <img src="screenshots/windows2.png" alt="Windows-App hell: Musik, Schnellzugriffe und Chat" width="35%">
+</p>
+
 ## Das Gehäuse zum Selbstdrucken
 
 Runde 3D-Druck-Gehäuse für Mikrofon-Array (XVF3800) und Lautsprecher, wahlweise **flach mit Compute Module 4**
