@@ -41,6 +41,12 @@ class Wecker:
             return [{"id": t["id"], "name": t["name"], "dauer_s": t["dauer_s"], "rest_s": max(0.0, t["ende"] - self._uhr())}
                     for t in self._timer]
 
+    def fuer_frage(self) -> list[dict]:
+        """Für jede Frage an den Pi: laufende Timer, dazu die klingelnden, damit „stop“ sie ausmachen kann."""
+        with self._lock:
+            return self.an_pi() + [{"id": t["id"], "name": t["name"], "dauer_s": t["dauer_s"], "rest_s": 0.0, "klingelt": True}
+                                   for t in self._fertig if self._ruhe_ab]
+
     def stand(self) -> dict:
         with self._lock:
             return {"laufend": sorted(self.an_pi(), key=lambda t: t["rest_s"]),
@@ -54,7 +60,12 @@ class Wecker:
                 dauer = float(t.get("dauer_s") or 0)
                 self._timer.append({"id": str(t.get("id")), "name": str(t.get("name") or "Timer"), "dauer_s": dauer, "ende": self._uhr() + dauer,
                                     "nachricht": str(t.get("nachricht") or ""), "klingeln_s": float(t.get("klingeln_s") or 0) or 600})
-            self.loeschen(*(daten.get("loeschen") or []))
+            weg = daten.get("loeschen") or []
+            self.loeschen(*weg)
+            if any(t["id"] in weg for t in self._fertig):
+                self._fertig = [t for t in self._fertig if t["id"] not in weg]
+                if not self._fertig:
+                    self.aus()
 
     def loeschen(self, *ids: str):
         with self._lock:

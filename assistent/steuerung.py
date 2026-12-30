@@ -7,7 +7,7 @@ POST /sagen     {"text": "..."} – Probesatz sprechen
 POST /fragen    {"text": "...", "laut": false} – Frage aus der Handy-App ans Gehirn (eigener Verlauf).
                 Antwort als Server-Sent Events: "text" {"text": Stück} …, dann "fertig" {"antwort"} oder
                 "fehler" {"fehler"}. laut: Antwort zusätzlich im Wohnzimmer sprechen.
-                Mit "handy_timer": [{"id", "name", "dauer_s", "rest_s"}, …] stellt bzw. löscht die KI Timer auf dem
+                Mit "handy_timer": [{"id", "name", "dauer_s", "rest_s", "klingelt"}, …] stellt bzw. löscht die KI Timer auf dem
                 Handy: Ereignis "timer" {"stellen": {"id", "name", "dauer_s", "nachricht", "klingeln_s"}} bzw.
                 {"loeschen": [id, …]}.
                 Mit "pc_musik": {"stand": "Musik läuft: …"} (Windows-App) spielt die Musik am PC: Ereignis "musik"

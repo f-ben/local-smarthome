@@ -566,6 +566,8 @@ def test_bruecke_meldet_antworten_und_timer_ans_fenster(bruecke):
     bruecke._wecker.pruefen()
     bruecke._timer_stoppen()                       # Klick auf das Popup
     assert gerufen == ["Der Tee ist fertig.", ""] and bruecke.timer() == {"laufend": [], "abgelaufen": []}
+    bruecke._chat_melden("timer")                  # „stop“ im Chat: Das Popup geht auch weg
+    assert gerufen == ["Der Tee ist fertig.", "", ""]
 
 
 def test_beim_oeffnen_steht_der_chat_ganz_unten():
@@ -716,6 +718,22 @@ def test_timer_klingelt_bis_aus(uhr_wecker):
     assert not w.an_pi()
 
 
+def test_der_pi_macht_das_klingeln_aus(uhr_wecker):
+    uhr, klingelt, _, neu = uhr_wecker
+    w = neu()
+    _stellen(w)
+    _stellen(w, "b")
+    _stellen(w, "c", 600)
+    assert not any(t.get("klingelt") for t in w.fuer_frage())
+    uhr[0] += 61
+    w.pruefen()
+    assert [(t["id"], t.get("klingelt", False)) for t in w.fuer_frage()] == [("c", False), ("a", True), ("b", True)]
+    w.verarbeiten({"loeschen": ["a"]})
+    assert klingelt == [True] and len(w.stand()["abgelaufen"]) == 1
+    w.verarbeiten({"loeschen": ["b"]})
+    assert klingelt == [True, False] and not w.stand()["abgelaufen"] and [t["id"] for t in w.fuer_frage()] == ["c"]
+
+
 def test_klingeln_hoert_von_selbst_auf(uhr_wecker):
     uhr, klingelt, _, neu = uhr_wecker
     w = neu()
@@ -724,6 +742,7 @@ def test_klingeln_hoert_von_selbst_auf(uhr_wecker):
         uhr[0] += 61
         w.pruefen()
     assert klingelt == [True, False] and w.stand()["abgelaufen"] == ["Der Tee ist fertig."]
+    assert not w.fuer_frage()            # still: „stop“ meint wieder die Musik
 
 
 def test_timer_ueberlebt_neustart(uhr_wecker):

@@ -212,7 +212,7 @@ def test_vorlage_weg_schickt_xml_tools_und_liest_aufruf(cfg):
     assert set(vorlage[0]) == {"name", "description", "parameters"}
 
 
-def test_kleines_modell_denkt_nicht_grosses_wie_bisher(cfg):
+def test_ohne_einstellung_denkt_kein_modell(cfg):
     g, api, _, _ = _gehirn(cfg, [_text("Acht.")], werkzeuge="vorlage")
     g.fragen("Wie viele Beine hat eine Spinne?", lambda t: None)
     a = api.anfragen[0]
@@ -221,11 +221,12 @@ def test_kleines_modell_denkt_nicht_grosses_wie_bisher(cfg):
 
     g, api, _, _ = _gehirn(cfg, [_text("Acht.")], modell="Qwen4-35B-NVFP4", werkzeuge="nativ")
     g.fragen("Wie viele Beine hat eine Spinne?", lambda t: None)
-    assert "chat_template_kwargs" not in api.anfragen[0]
+    a = api.anfragen[0]             # bis 30.12.2026 entschied hier der Server: 7 bis 11 s je Antwort
+    assert a["chat_template_kwargs"] == {"enable_thinking": False} and a["reasoning_effort"] == "none" and a["max_tokens"] == 800
 
 
 @pytest.mark.parametrize("denken, modell, aus", [("an", KLEIN, False), ("aus", "Qwen4-35B-NVFP4", True),
-                                                  ("auto", KLEIN, True), ("auto", "mein-modell", False)])
+                                                  ("auto", KLEIN, True), ("auto", "mein-modell", True)])
 def test_denken_einstellbar(cfg, denken, modell, aus):
     cfg["lokal"]["denken"] = denken
     g, api, _, _ = _gehirn(cfg, [_text("Acht.")], modell=modell, werkzeuge="nativ")

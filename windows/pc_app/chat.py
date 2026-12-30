@@ -74,7 +74,7 @@ class Chat:
     def _lauf(self, nummer: int, text: str, anhaenge: list, kachel: bool):
         ende = {"ereignis": "fehler", "daten": {"fehler": "Die Verbindung zum Pi ist abgerissen."}}
         try:
-            antwort = self._pi().fragen({"text": text, "laut": False, "kachel": kachel, "handy_timer": self._wecker.an_pi(),
+            antwort = self._pi().fragen({"text": text, "laut": False, "kachel": kachel, "handy_timer": self._wecker.fuer_frage(),
                                          "pc_musik": {"stand": self._musik.kontext()}, **({"anhaenge": anhaenge} if anhaenge else {})})
             with self._lock:
                 weg = nummer != self._nummer

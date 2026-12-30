@@ -82,6 +82,7 @@ NACHSEHEN = {"wetter", "wechselkurs", "websuche", "webseite_lesen", "bild_suchen
              "strom_ueberschuss_pruefen", "einkaufsliste_anzeigen", "timer_auflisten", "ausgaben_zeigen", "bluetooth_geraete"}
 
 # Reserve-Suchmaschinen für ddgs, falls "auto" nichts liefert (ddgs ≥ 9.6: brave, mojeek, yahoo, startpage …)
+SEARXNG_WARTEN_S = 1.5       # so lange wartet SearXNG bei der Textsuche auf langsame Suchmaschinen
 DDGS_RESERVE = "brave, mojeek, yahoo, startpage, duckduckgo"
 
 # Was eine geplante Aktion später ausführen darf
@@ -770,9 +771,11 @@ class Werkzeuge:
         ws = self.cfg["websuche"]
         if anbieter == "searxng":
             mehr = {"time_range": {"tag": "day", "woche": "week", "monat": "month", "jahr": "year"}[zeitraum]} if zeitraum else {}
+            # SearXNG wartet auf die langsamste Suchmaschine: DuckDuckGo antwortete nicht, jede Suche dauerte dadurch 3 s, obwohl
+            # Google nach 0,5 s fertig war (30.12.2026). Kommt in der kurzen Zeit gar nichts, noch einmal ohne Grenze.
+            gefunden = self._searxng(anfrage, timeout_limit=SEARXNG_WARTEN_S, **mehr) or self._searxng(anfrage, **mehr)
             return [{"titel": x.get("title", ""), "url": http_adresse(x.get("url")), "auszug": x.get("content", ""),
-                     "maschinen": x.get("engines") or [m for m in [x.get("engine")] if m]}
-                    for x in self._searxng(anfrage, **mehr)]
+                     "maschinen": x.get("engines") or [m for m in [x.get("engine")] if m]} for x in gefunden]
         from ddgs import DDGS
 
         kw = {"region": ws.get("region", "de-de"), "max_results": anzahl, "safesearch": "moderate"}

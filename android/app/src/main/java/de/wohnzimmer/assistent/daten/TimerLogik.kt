@@ -29,6 +29,8 @@ data class TimerAnPi(
     val name: String,
     @SerialName("dauer_s") val dauerS: Int,
     @SerialName("rest_s") val restS: Int,
+    /** Abgelaufen und noch nicht gestoppt: „stop“ im Chat macht ihn aus. */
+    val klingelt: Boolean = false,
 )
 
 /** „stellen“ aus dem Ereignis „timer“. */

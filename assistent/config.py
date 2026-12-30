@@ -90,8 +90,8 @@ STANDARD: dict = {
         "kompakt": "auto",       # auto | true | false – kurzer Systemprompt (kleine Modelle)
         "kompakt_bis_b": 8,      # auto: Kompaktmodus bis zu so vielen Mrd. Parametern (laut Modellname, z. B. "3B")
         "werkzeug_filter": False,   # True: im Kompaktmodus nur Werkzeuge anbieten, deren Schlagwort in der Frage steht
-        "denken": "auto",        # auto | an | aus | websuche – die einzige Einstellung für die Denkphase;
-                                 # auto: bei kleinen Modellen aus, sonst wie der Server will; websuche: nur bei
+        "denken": "aus",         # aus | websuche | an – die einzige Einstellung für die Denkphase;
+                                 # das frühere auto gilt als aus; websuche: nur bei
                                  # Websuche-Fragen und beim Lesen der Treffer (Felder schickt das Gehirn selbst)
     },
     "claude": {
@@ -309,6 +309,8 @@ def denken_uebernehmen(cfg: dict, daten: dict) -> None:
     config.example.yaml als „Denken aus“) wird übernommen: none/minimal → denken: aus, sonst → an – nur, wenn denken
     nicht selbst eingetragen ist. Danach fällt es aus extra weg; die passenden Felder schickt das Gehirn selbst."""
     lokal = cfg.get("lokal") or {}
+    if str(lokal.get("denken")).strip().lower() == "auto":      # gab es bis 30.12.2026, bei großen Modellen dachte dann der Server mit
+        lokal["denken"] = "aus"
     extra = dict(lokal.get("extra") or {})
     if "reasoning_effort" not in extra:
         return

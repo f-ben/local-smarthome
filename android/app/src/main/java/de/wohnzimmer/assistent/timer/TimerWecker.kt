@@ -16,6 +16,7 @@ import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
 import de.wohnzimmer.assistent.MainActivity
 import de.wohnzimmer.assistent.R
 import de.wohnzimmer.assistent.daten.FrageEreignis
@@ -44,10 +45,18 @@ object TimerWecker {
     const val STOPP = "de.local.smarthome.TIMER_STOPP"
     const val LOESCHEN = "de.local.smarthome.TIMER_LOESCHEN"
     const val ID = "id"
+    private const val NAME = "name"
+    private const val DAUER = "dauer_s"
 
-    /** Für die Frage an den Pi: laufende Timer dieses Handys. */
+    /** Für die Frage an den Pi: laufende Timer dieses Handys und die, die gerade klingeln. */
     suspend fun fuerPi(context: Context): List<TimerAnPi> =
-        TimerLogik.fuerPi(Speicher(context).handyTimer(), System.currentTimeMillis())
+        TimerLogik.fuerPi(Speicher(context).handyTimer(), System.currentTimeMillis()) + klingelnde(context)
+
+    /** Es klingelt, solange die Benachrichtigung steht. */
+    private fun klingelnde(context: Context): List<TimerAnPi> = nm(context).activeNotifications.mapNotNull { n ->
+        val e = n.notification.extras
+        e.getString(ID)?.let { TimerAnPi(it, e.getString(NAME) ?: "Timer", e.getInt(DAUER), 0, klingelt = true) }
+    }
 
     /** Ereignis „timer“ vom Pi ausführen: stellen bzw. löschen. */
     suspend fun anwenden(context: Context, e: FrageEreignis.Timer) {
@@ -57,6 +66,7 @@ object TimerWecker {
         }
         val r = ergebnis ?: return
         r.weg.forEach { abbrechen(context, it.id) }
+        e.loeschen.forEach { stopp(context, it) }          // klingelnde stehen nicht mehr in der Liste
         r.neu?.let { stellen(context, it) }
     }
 
@@ -133,6 +143,7 @@ object TimerWecker {
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setTimeoutAfter(t.klingelnS * 1000L)     // Klingeldauer aus dem Webinterface
             .setAutoCancel(true)
+            .addExtras(bundleOf(ID to t.id, NAME to t.name, DAUER to t.dauerS))      // für klingelnde()
             .addAction(0, "Stopp", absicht(context, STOPP, t.id))
             .setDeleteIntent(absicht(context, STOPP, t.id))
             .setContentIntent(appOeffnen(context))

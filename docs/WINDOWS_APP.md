@@ -47,7 +47,7 @@ nächsten Mal von vorn. Danach liest sie stündlich und bei jedem Start nur Neue
   Einfügen (höchstens 8, zusammen 50 MB). Der Verlauf ist für alle gekoppelten Geräte gemeinsam. Links und Videos öffnen im Browser.
 - **Mikrofon:** Klick, sprechen, nach einer kurzen Pause wird die Frage abgeschickt. Nochmal klicken beendet die Aufnahme sofort.
   Musik pausiert so lange. Es gilt das Standardmikrofon von Windows.
-- **Timer** aus dem Chat laufen und klingeln am PC, auch über einen Neustart der App. Ist das Fenster zu, erscheint dabei ein Popup,
+- **Timer** aus dem Chat laufen und klingeln am PC, auch über einen Neustart der App. „Stop“ oder „Timer stop“ im Chat macht das Klingeln aus. Ist das Fenster zu, erscheint dabei ein Popup,
   das stehen bleibt: Ein Klick darauf stoppt und löscht den Timer. Läuft einer ab, während sie aus ist, klingelt er
   nicht mehr, steht beim nächsten Start aber da.
 - **Nicht vom PC aus:** Musik oder Lautstärke für später planen („Musik in 30 Minuten aus“). Die KI sagt das dann.

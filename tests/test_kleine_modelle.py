@@ -242,13 +242,13 @@ def test_leere_antwort_zweiter_versuch_ohne_denken_mit_mehr_platz(cfg):
     assert len(api.anfragen) == 3 and api.anfragen[2]["chat_template_kwargs"] == {"enable_thinking": False}
 
 
-def test_normale_antwort_ohne_denk_zusatz(cfg):
-    # Qwen4 auf Basalt: nichts davon darf in normale Anfragen geraten
+def test_normale_antwort_ohne_denkphase(cfg):
+    # Ohne Einstellung ist die Denkphase aus, auch bei großen Modellen (30.12.2026); mehr Platz nur beim zweiten Versuch
     g, api, _, _ = _gehirn(cfg, [_text("Acht.")])
     g.fragen("Wie viele Beine hat eine Spinne?", lambda t: None)
     a = api.anfragen[0]
-    assert "chat_template_kwargs" not in a and a["max_tokens"] == 800
-    assert not a["messages"][0]["content"].endswith("/no_think") and "tools" in a
+    assert a["chat_template_kwargs"] == {"enable_thinking": False} and a["max_tokens"] == 800
+    assert a["messages"][0]["content"].endswith("/no_think") and "tools" in a
 
 
 # ---------------------------------------------------------------- Aufträge ohne Werkzeugaufruf

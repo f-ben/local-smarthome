@@ -48,6 +48,10 @@ Ohne SSH, z. B. vom PC oder per VPN von unterwegs: mit dem Schlüssel eines geko
 
 ## Langsam
 
+- Steht im Log `Denkphase: wie vom Server vorgegeben` oder `Denkphase: an` und dauert jede `Gehirn …`-Zeile 7 bis 11 s: Das Modell denkt vor
+  jeder Antwort nach. Webinterface → Einstellungen → KI-Agent → Denkphase auf „aus“ (seit 30.12.2026 der Standard).
+- `Vorab-Suche (3.0s)`: SearXNG wartet auf eine Suchmaschine, die nicht antwortet. Seit 30.12.2026 höchstens 1,5 s (`SEARXNG_WARTEN_S`).
+
 Zuerst die Zeile `Zeiten: erster Ton …s nach Ende der Aufnahme – …` ansehen: Sie zerlegt die Wartezeit in
 Spracherkennung, Gehirn bis zum ersten Wort, bis der erste Satz komplett war, und Sprachausgabe. Davor kommt noch
 `aufnahme.stille_ende_ms` (Standard 0,6 s), so lange wird nach dem letzten Wort auf Stille gewartet.

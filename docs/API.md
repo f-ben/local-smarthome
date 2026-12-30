@@ -142,7 +142,8 @@ Im Gesprächsverlauf des Pi bleiben nur die Dateinamen („[Angehängt war: …]
 Schickt die App ihre laufenden Timer mit (`handy_timer: [{id, name, dauer_s, rest_s}]`, auch eine leere Liste),
 stellen und löschen die Timer-Werkzeuge **Timer auf dem Handy** statt im Wohnzimmer (sonst piepte die Box). Die KI
 sieht dann nur diese Timer. Ohne das Feld (ältere App, „Antwort auch im Wohnzimmer“) bleibt alles auf dem Pi.
-Änderungen kommen als Ereignis `timer`, die App führt sie aus:
+Ein abgelaufener Timer, der noch klingelt, gehört mit `rest_s: 0, klingelt: true` dazu: „Stop“ oder „Timer stop“ macht ihn dann ohne
+Umweg über das Sprachmodell aus, und zwar mit demselben Ereignis `loeschen`. Änderungen kommen als Ereignis `timer`, die App führt sie aus:
 
 ```
 event: timer

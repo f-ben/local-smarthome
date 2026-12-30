@@ -74,7 +74,8 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   `uhrzeit` ans Werkzeug. Nemotron E4B rechnete die Sekunden selbst aus und traf 7 Uhr in 12 Versuchen nie; auch
   „Viertelstunde“ (15 statt 900 Sekunden) kommt jetzt aus dem Satz. Sagt das Modell nach dem Timer nichts, wird das
   Ergebnis des Werkzeugs vorgelesen (22.12.2026).
-- **Denkphase** (`denken: auto`): Bei kleinen Modellen (Kompaktmodus) aus – `enable_thinking: false` und `/no_think`.
+- **Denkphase** (`denken: aus`, Standard): `reasoning_effort: none`, `enable_thinking: false` und `/no_think`. Bis 30.12.2026 war `auto` der
+  Standard, bei großen Modellen entschied dann der Server: Gemma 26B bei OVH dachte dann mit und brauchte 7 bis 11 s je Antwort statt 1 bis 2.
 - **Denken nur bei Websuche** (`denken: websuche`): sonst aus, aber an bei Fragen nach Aktuellem („Neues“,
   „Nachrichten“, „Rezept“, „Preis“ …), Suchaufträgen („such mir …“, „im Internet“) und Faktenfragen – und in jedem
   Schritt nach einer Suche, also beim Lesen und Zusammenfassen der Treffer. Log: `Denkphase an (Websuche)`.

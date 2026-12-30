@@ -938,7 +938,10 @@ class GehirnBasis:
 
     def _klingeln_beenden(self, text: str, bei_text: Callable[[str], None]) -> str | None:
         """„Stop“, während ein Timer klingelt: Das Klingeln geht vor. Vorher stoppte es zweimal die Musik (28.12.2026)."""
-        if not text.strip() or not NUR_STOPP.search(text) or not getattr(self.werkzeuge, "klingeln_stoppen", lambda: False)():
+        if not text.strip() or not NUR_STOPP.search(text):
+            return None
+        am_geraet = self._handy_timer is not None and self._handy_timer.klingeln_stoppen()      # Handy oder PC (30.12.2026)
+        if not getattr(self.werkzeuge, "klingeln_stoppen", lambda: False)() and not am_geraet:
             return None
         self._offen, self.quittung = None, False
         self.werkzeuge.aktion_ausgefuehrt = True

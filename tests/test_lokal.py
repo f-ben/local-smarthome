@@ -498,6 +498,22 @@ def test_websuche_ddgs_ohne_vollstaendige_adressen_fragt_die_reserve(cfg, monkey
     assert versuche == ["auto", "brave, mojeek, yahoo, startpage, duckduckgo"]
 
 
+@pytest.mark.parametrize("schnell, anfragen", [(True, ["1.5"]), (False, ["1.5", None])])
+def test_websuche_wartet_nicht_auf_langsame_suchmaschinen(cfg, schnell, anfragen):
+    """DuckDuckGo antwortete nicht, jede Suche dauerte 3 s (30.12.2026). Kommt in 1,5 s gar nichts, zählt wieder jede Suchmaschine."""
+    grenzen = []
+
+    def netz(req):
+        grenzen.append(req.url.params.get("timeout_limit"))
+        treffer = [{"title": "A", "url": "https://a.test", "content": "x"}] if schnell or len(grenzen) == 2 else []
+        return httpx.Response(200, json={"results": treffer})
+
+    cfg["websuche"].update(anbieter="searxng", searxng_url="http://searx.test")
+    w = Werkzeuge(cfg, ansage=lambda t: None)
+    w.http = httpx.Client(transport=httpx.MockTransport(netz))
+    assert w._w_websuche("Feldberg")["treffer"][0]["titel"] == "A" and grenzen == anfragen
+
+
 def test_websuche_searxng_verwirft_adressen_ohne_host(cfg):
     cfg["websuche"].update(anbieter="searxng", searxng_url="http://searx:8888")
     w = Werkzeuge(cfg, ansage=lambda t: None)
@@ -804,7 +820,8 @@ def test_denken_websuche_leere_antwort_schaltet_nicht_dauerhaft_ab(cfg, monkeypa
     ("lokal:\n  extra:\n    reasoning_effort: none\n", "aus", {}),             # alte Beispiel-Einstellung
     ("lokal:\n  extra:\n    reasoning_effort: low\n    top_k: 20\n", "an", {"top_k": 20}),
     ("lokal:\n  denken: websuche\n  extra:\n    reasoning_effort: none\n", "websuche", {}),   # denken gilt
-    ("lokal:\n  modell: x\n", "auto", {}),
+    ("lokal:\n  modell: x\n", "aus", {}),
+    ("lokal:\n  denken: auto\n", "aus", {}),             # gab es bis 30.12.2026
 ])
 def test_reasoning_effort_wird_in_denken_uebernommen(tmp_path, monkeypatch, yaml_text, denken, extra):
     from assistent import config
@@ -815,10 +832,19 @@ def test_reasoning_effort_wird_in_denken_uebernommen(tmp_path, monkeypatch, yaml
     assert cfg["lokal"]["denken"] == denken and cfg["lokal"]["extra"] == extra
 
 
+def test_denkphase_hat_nur_drei_eintraege():
+    """„automatisch“ und „aus“ bedeuteten dasselbe (Ben, 30.12.2026)."""
+    from assistent.config import STANDARD
+    from assistent.web.regler import GRUPPEN
+
+    regler = next(r for g in GRUPPEN for r in g["regler"] if r["schluessel"] == "lokal.denken")
+    assert [w for w, _ in regler["optionen"]] == ["aus", "websuche", "an"] and STANDARD["lokal"]["denken"] == "aus"
+
+
 @pytest.mark.parametrize("denken, erwartet", [
     ("aus", {"reasoning_effort": "none", "enable_thinking": False, "no_think": True, "think": False}),
     ("an", {"reasoning_effort": None, "enable_thinking": True, "no_think": False, "think": True}),
-    ("auto", {"reasoning_effort": None, "enable_thinking": None, "no_think": False, "think": False}),   # Server
+    ("auto", {"reasoning_effort": "none", "enable_thinking": False, "no_think": True, "think": False}),
 ])
 def test_denken_schickt_die_passenden_felder(cfg, denken, erwartet):
     api = Attrappe([_text("Gut.")])

@@ -373,7 +373,7 @@ nach oben.
   Frage (`handy_timer`, siehe [API.md](API.md#timer-auf-dem-handy)); die KI auf dem Pi entscheidet, die App führt
   das Ereignis `timer` aus. Wecker über `AlarmManager.setAlarmClock` (exakt, auch im Ruhemodus), solange er läuft
   eine Benachrichtigung mit Countdown und „Löschen“, beim Ablauf eine Benachrichtigung mit Weckton, der sich
-  wiederholt, bis „Stopp“ gedrückt wird oder `timer.klingeldauer_s` (Webinterface, Standard 10 Minuten) um ist.
+  wiederholt, bis „Stopp“ gedrückt wird, man in der App „stop“ schreibt oder sagt oder `timer.klingeldauer_s` (Webinterface, Standard 10 Minuten) um ist.
   Nach einem Neustart des Handys werden die Wecker neu gestellt. Mehrere Timer: „Timer auf 10 Minuten“, später
   „Timer auf 20 Minuten“, dann „10-Minuten-Timer löschen“ → nur der über 20 Minuten bleibt.
   Die Uhr-App von Android wird bewusst **nicht** benutzt: Stellen ginge (`AlarmClock.ACTION_SET_TIMER`), aber Android

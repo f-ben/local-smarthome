@@ -173,6 +173,23 @@ def test_fragen_mit_handy_timer_schickt_ereignis(cfg):
     assert a._app_gehirn.bekommen is None
 
 
+def test_klingelnder_handy_timer():
+    gemeldet = []
+
+    def neu(*mehr):
+        gemeldet.clear()
+        return timerliste.HandyTimer([{"id": "k", "name": "Tee", "dauer_s": 5, "rest_s": 0, "klingelt": True}, *mehr], 30, gemeldet.append)
+
+    laeuft = {"id": "l", "name": "Nudeln", "dauer_s": 600, "rest_s": 300}
+    ht = neu(laeuft)
+    assert "Gerade klingelt auf dem Handy: Tee" in ht.kontext() and "Nudeln" in ht.kontext()
+    assert ht.ausfuehren("timer_loeschen", {"name": "Timer"}) == "Klingeln gestoppt." and gemeldet == [{"loeschen": ["k"]}]
+    assert not ht.klingeln_stoppen() and [t["id"] for t in ht.timer] == ["l"]
+    assert neu().ausfuehren("timer_loeschen", {"name": "Tee"}) == "Klingeln gestoppt."
+    ht = neu(laeuft)
+    assert "Nudeln" in ht.ausfuehren("timer_loeschen", {"name": "Nudeln"}) and gemeldet == [{"loeschen": ["k"]}, {"loeschen": ["l"]}]
+
+
 # ---------------------------------------------------------------- Klingeln im Wohnzimmer
 
 class _Laut:

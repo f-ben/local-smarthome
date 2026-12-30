@@ -189,19 +189,20 @@ class GehirnLokal(GehirnBasis):
         return str(self.c.get("denken", "auto")).strip().lower() == "websuche"
 
     def denken_an(self) -> bool:
-        """lokal.denken: an – immer mit Denkphase (schickt MIT_DENKEN; bei auto entscheidet der Server)."""
+        """lokal.denken: an – immer mit Denkphase (schickt MIT_DENKEN)."""
         return str(self.c.get("denken", "auto")).strip().lower() in _JA
 
     def denken_aus(self) -> bool:
-        """lokal.denken: aus | an | auto (aus bei kleinen Modellen) | websuche (siehe denken_websuche; hier: aus). Für
-        einen Sprachassistenten kostet die Denkphase vor allem Zeit; SmolLM3 rief mit ihr seltener die richtigen
+        """lokal.denken: aus | an | websuche (siehe denken_websuche; hier: aus). Für einen Sprachassistenten
+        kostet die Denkphase vor allem Zeit: Das frühere auto überließ sie bei großen Modellen dem Server, Gemma 26B brauchte dadurch
+        7 bis 11 s je Antwort statt 1 bis 2 (30.12.2026). SmolLM3 rief mit ihr seltener die richtigen
         Werkzeuge auf (18 statt 23 von 24, 19.12.2026)."""
         wahl = str(self.c.get("denken", "auto")).strip().lower()
         if wahl in _NEIN or wahl == "websuche":
             return True
         if wahl in _JA:
             return False
-        return self.kompakt()
+        return bool(self.OHNE_DENKEN) or self.kompakt()      # nichts eingestellt; OpenAI kennt die Felder nicht, dort entscheidet der Dienst
 
     # ------------------------------------------------------------ Kompaktmodus
 
@@ -457,7 +458,7 @@ class GehirnLokal(GehirnBasis):
             if self.WERKZEUGE_PRUEFEN or wahl != "auto":
                 log.info("Werkzeuge für %s: %s%s · Denkphase: %s", self.beschreibung, self._modus,
                          f" ({self._vorlage_feld})" if self._modus == "vorlage" else "",
-                         "aus" if self.denken_aus() else "wie vom Server vorgegeben")
+                         "nur bei Websuche" if self.denken_websuche() else "aus" if self.denken_aus() else "an" if self.denken_an() else "wie vom Server vorgegeben")
         return self._modus
 
     def _kurz_anfragen(self, anfrage: dict) -> httpx.Response:
@@ -506,6 +507,10 @@ class GehirnLokal(GehirnBasis):
             fest += WERKZEUGE_ALS_TEXT.replace("{liste}", liste)
         return {"role": "system", "content": fest}
 
+    @staticmethod
+    def _nicht_denken(system: dict) -> dict:
+        return {**system, "content": system["content"] + "\n/no_think"}
+
     def aufwaermen(self):
         """Systemprompt und Werkzeugliste einmal vorab schicken, damit der Server sie zwischenspeichert.
         Sonst liest er sie erst bei der ersten echten Frage ein – nach einem Neustart kostete das rund 3 s."""
@@ -514,8 +519,11 @@ class GehirnLokal(GehirnBasis):
             if self._kennt("smarthome_schalten"):      # der kurze Prompt zum Schalten zuerst, der große bleibt der jüngste
                 self.schalt_absicht("Hallo")
             fest, _ = self._system_texte()
+            system = self._system_nachricht(fest)
+            if self.denken_aus():
+                system = self._nicht_denken(system)         # muss Zeichen für Zeichen der Anfang der ersten Frage sein
             anfrage = {"model": self.c["modell"], "stream": False, "max_tokens": 1,
-                       "messages": [self._system_nachricht(fest), {"role": "user", "content": "Hallo"}],
+                       "messages": [system, {"role": "user", "content": "Hallo"}],
                        **(self.c.get("extra") or {})}
             if self._werkzeuge_modus() == "nativ":
                 anfrage = {"model": anfrage.pop("model"), "tools": self._tools(), **anfrage}
@@ -982,7 +990,7 @@ class GehirnLokal(GehirnBasis):
         mit_denken = not ohne_denken and (websuche_denken or self.denken_an())
         if ohne_denken and nachrichten and nachrichten[0]["role"] == "system":
             # "/no_think" verstehen Qwen 3 und SmolLM3 auch, wenn der Server chat_template_kwargs nicht weitergibt
-            nachrichten = [{**nachrichten[0], "content": nachrichten[0]["content"] + "\n/no_think"}] + nachrichten[1:]
+            nachrichten = [self._nicht_denken(nachrichten[0])] + nachrichten[1:]
         elif mit_denken and self.MIT_DENKEN and nachrichten and nachrichten[0]["role"] == "system":
             # Gegenstück für denken: an / websuche – falls der Server enable_thinking nicht an die Vorlage weitergibt
             nachrichten = [{**nachrichten[0], "content": nachrichten[0]["content"] + "\n/think"}] + nachrichten[1:]

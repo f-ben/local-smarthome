@@ -94,8 +94,8 @@ SCHALT_AUFTRAG = ("smarthome_schalten", "aktion_planen")
 
 # „Stop“, während ein Timer klingelt, meint das Klingeln und nicht die Musik (28.12.2026)
 NUR_STOPP = re.compile(
-    r"^\W*((bitte|jetzt|ok|okay|ja)\W+)*((mach|schalt|stell|stopp?|beende)\w*\s+)?((den|das|der)\s+)?((timer|wecker|alarm|klingeln|piepen)\W*)?"
-    r"(stopp?|stoppen|aus|ab|halt|ruhe|genug|schluss|still|beenden|ausschalten|ausmachen|hör auf|aufhören)?(\W+(bitte|jetzt|danke|timer|wecker))*\W*$",
+    r"^\W*((bitte|jetzt|ok|okay|ja)\W+)*((mach|schalt|stell|stopp?|beende)\w*\s+)?((den|das|der)\s+)?((timer|wecker|alarm|klingeln|piepen|bimmeln|gebimmel|geklingel|gepiepe)\W*)?"
+    r"(stopp?|stoppen|aus|ab|halt|ruhe|genug|schluss|still|beenden|ausschalten|ausmachen|hör auf|aufhören)?(\W+zu\W+(klingeln|piepen|bimmeln))?(\W+(bitte|jetzt|danke|timer|wecker))*\W*$",
     re.IGNORECASE)
 
 # Aufträge, die ohne Werkzeugaufruf nicht erledigt sein können. Kleine Modelle sagen sonst "Steht auf der Liste."

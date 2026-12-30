@@ -158,6 +158,7 @@ def test_claude_stellt_die_falsche_behauptung_richtig(cfg):
 
 @pytest.mark.parametrize("satz, ja", [
     ("stop", True), ("Stopp!", True), ("timer stop", True), ("mach den Timer aus", True), ("hör auf", True), ("ruhe", True),
+    ("hör auf zu bimmeln", True), ("stopp das Gebimmel", True), ("timer stopp bitte", True),
     ("ja", False), ("ok", False), ("danke", False), ("Licht aus", False), ("Musik stopp", False), ("Timer 10 Minuten", False),
 ])
 def test_nur_stopp(satz, ja):
@@ -171,6 +172,19 @@ def test_stop_beendet_das_klingeln_und_nicht_die_musik(cfg):
     g.werkzeuge._w_musik_steuern = lambda **k: musik.append(k) or "gestoppt"
     assert _sag(g, "stop") == "Okay, das Klingeln ist aus."
     assert not api.anfragen and not musik and g.runden[-1][0]["content"] == "stop"
+
+
+@pytest.mark.parametrize("satz", ["stop", "timer stop"])
+def test_stop_beendet_das_klingeln_am_pc(cfg, satz):
+    """„stop“ am PC löschte „0 Timer“ und hielt die Musik an, der Timer bimmelte weiter (30.12.2026)."""
+    from assistent.timerliste import HandyTimer
+
+    g, _, api = _bauen(cfg, [_text("Gut.")])
+    gemeldet, gesagt = [], []
+    timer = HandyTimer([{"id": "k", "name": "Tee", "dauer_s": 5, "rest_s": 0, "klingelt": True},
+                        {"id": "l", "name": "Nudeln", "dauer_s": 600, "rest_s": 300}], 600, gemeldet.append, geraet="PC")
+    assert g.fragen(satz, gesagt.append, handy_timer=timer) == "Okay, das Klingeln ist aus."
+    assert gemeldet == [{"loeschen": ["k"]}] and not api.anfragen and [t["id"] for t in timer.timer] == ["l"]
 
 
 def test_licht_aus_laesst_den_timer_klingeln(cfg):

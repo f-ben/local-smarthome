@@ -172,7 +172,7 @@ def auswaehlen(timer: list[dict], name: str = "", dauer_s: float | None = None) 
 class HandyTimer:
     """Timer-Werkzeuge für eine Frage aus der Handy-App: arbeiten auf den Timern des Handys.
 
-    liste: von der App, je {"id", "name", "dauer_s", "rest_s"}; melden(daten): schickt das Ereignis „timer“."""
+    liste: von der App, je {"id", "name", "dauer_s", "rest_s"}, beim Klingeln auch "klingelt": true; melden(daten): schickt das Ereignis „timer“."""
 
     def __init__(self, liste, klingeln_s: int, melden: Callable[[dict], None], zone=None,
                  geraet: str = "Handy"):
@@ -182,19 +182,33 @@ class HandyTimer:
         self.melden = melden
         self.zone = zone
         self.timer: list[dict] = []
+        self.klingelnd: list[dict] = []        # abgelaufen, das Gerät klingelt noch
         for t in (liste if isinstance(liste, list) else [])[:MAX_HANDY_TIMER]:
             try:
                 tid = str(t["id"]).strip()[:40]
                 dauer, rest = float(t.get("dauer_s") or 0), float(t.get("rest_s") or 0)
             except (KeyError, TypeError, ValueError, AttributeError):
                 continue
-            if tid and 0 < dauer <= MAX_TIMER_S and rest > 0:
+            if tid and t.get("klingelt") is True:
+                self.klingelnd.append({"id": tid, "name": str(t.get("name") or "Timer").strip()[:60] or "Timer"})
+            elif tid and 0 < dauer <= MAX_TIMER_S and rest > 0:
                 self.timer.append({"id": tid, "name": str(t.get("name") or "Timer").strip()[:60] or "Timer",
                                    "dauer_s": dauer, "ende": jetzt + rest})
 
     def kontext(self) -> str:
         """Zeile für „Stand jetzt“ statt der Timer im Wohnzimmer."""
-        return (f"Laufende Timer {self.auf}: " + auflisten(self.timer)) if self.timer else ""
+        return " ".join(([f"Gerade klingelt {self.auf}: {', '.join(t['name'] for t in self.klingelnd)} (aus mit timer_loeschen)."]
+                         if self.klingelnd else [])
+                        + ([f"Laufende Timer {self.auf}: " + auflisten(self.timer)] if self.timer else []))
+
+    def klingeln_stoppen(self) -> bool:
+        """Klingelnde Timer auf dem Gerät ausmachen; True = es hat gerade geklingelt."""
+        if not self.klingelnd:
+            return False
+        self.melden({"loeschen": [t["id"] for t in self.klingelnd]})
+        log.info("Handy-Timer: Klingeln aus (%s)", ", ".join(t["name"] for t in self.klingelnd))
+        self.klingelnd = []
+        return True
 
     def ausfuehren(self, name: str, eingabe: dict) -> str:
         eingabe = eingabe if isinstance(eingabe, dict) else {}
@@ -225,9 +239,12 @@ class HandyTimer:
                 f"läuft ab {ablauf_text(t['ende'], self.zone)}.")
 
     def _loeschen(self, name: str, dauer_s) -> str:
+        geklingelt = self.klingeln_stoppen()
+        if geklingelt and (not self.timer or not dauer_s and (not name or _ALLGEMEIN.match(name))):
+            return "Klingeln gestoppt."
         weg, fehler = auswaehlen(self.timer, name, dauer_s)
         if fehler:
-            return fehler
+            return "Klingeln gestoppt." if geklingelt else fehler
         ids = [t["id"] for t in weg]
         self.timer = [t for t in self.timer if t["id"] not in ids]
         self.melden({"loeschen": ids})

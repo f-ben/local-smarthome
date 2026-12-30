@@ -169,6 +169,8 @@ class Bruecke:
         if art == "chat" and daten["ereignis"] in ("fertig", "fehler"):
             d = daten["daten"]
             self._am_fenster("antwort", d.get("antwort") or d.get("fehler") or "Die Antwort ist da.")
+        elif art == "timer":
+            self._am_fenster("timer_zeigen")         # „stop“ im Chat räumt auch das Popup weg
 
     def _am_fenster(self, was: str, *werte):
         """Punkt und Popups sind Beiwerk: Geht dabei etwas schief, darf die Antwort oder der Timer nicht daran hängen."""
