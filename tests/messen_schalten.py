@@ -53,6 +53,8 @@ _echt = werkzeuge.ausfuehren
 # Alles außer dem Haus nur so tun als ob: keine Suche im Netz, keine Musik, keine Timer
 werkzeuge.ausfuehren = lambda name, eingabe: _echt(name, eingabe) if name.startswith("smarthome") else "Das geht gerade nicht."
 freigaben.GRUND = "erlaubt"      # das nachgebaute Haus ist ganz freigegeben
+gesucht = []      # die Suche vorab läuft nicht über ausfuehren: auch sie darf nicht ins Netz
+werkzeuge._w_websuche = lambda anfrage="", **k: (gesucht.append(anfrage), {"treffer": [], "hinweis": "Nichts gefunden."})[1]
 werkzeuge._registrierung = lambda ids: {}      # Aliase stehen schon in der Geräteliste
 gehirn = GehirnLokal(cfg, werkzeuge)
 V2 = hasattr(gehirn, "schalt_absicht")
@@ -108,3 +110,5 @@ for teil in ("ueben", "neu", "frisch", "zwei", "um"):
         zeiten = sorted(x["dauer"] for x in d)
         print(f"  {teil:6}: sauber {sum(x['sauber'] for x in d)}/{len(d)}, richtig {sum(x['richtig'] for x in d)}/{len(d)}, "
               f"Zeit im Mittel {statistics.median(zeiten):.1f} s, langsamste {zeiten[-1]:.1f} s\n         {gruppen}")
+if gesucht:
+    print(f"  im Netz gesucht hätte es {len(gesucht)}-mal: {sorted(set(gesucht))}")

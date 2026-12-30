@@ -31,9 +31,20 @@ Mit der echten Suche (gemma-4-26b, neun Fragen, zwei Durchgänge) stimmten Postl
 zwischen kleinen Orten findet die Websuche nicht: Köln–Fleckenberg „nichts Genaues gefunden“, Nürnberg–Schmallenberg einmal 320, einmal
 400 km geschätzt. Dafür bräuchte es einen Routendienst.
 
-**Nachtrag Wetter (30.12.2026):** Wetterfragen fehlten in der Messung, am Pi suchte Gemma dabei jedes Mal erst im Netz. Seit das Modell
-zuerst das Thema nennt, mit drei Wetterfragen dazu (29 Fragen): gemma-4-26b 87 von 87, Ornith ohne Denken 52 von 58, Nemotron 47 von 58.
-Nemotron sucht beim Wetter an einem anderen Ort („am Wochenende in Hamburg“) weiter im Netz.
+**Nachtrag Wetter (30.12.2026):** Wetterfragen fehlten in der Messung, am Pi suchte Gemma dabei jedes Mal erst im Netz. Seitdem nennt das
+Modell zuerst das Thema. Mit drei Wetterfragen dazu (29 Fragen, drei Durchgänge, ohne Denkphase), richtig von 87:
+
+| Modell | richtig | Suche nötig (39) | keine Suche nötig (48) | unnötig gesucht |
+|---|---|---|---|---|
+| gemma-4-26b (OVH) | **87** | 39 | 48 | 0 |
+| Ornith-1.5-9B | **80** | 35 | 45 | 0 |
+| gemma-4-E4B | **79** | 38 | 41 | 1 |
+| Nemotron-3.5-Bolt-E4B | **71** | 39 | 32 | 6 |
+| Qwen3.5-4B | **69** | 32 | 37 | 4 |
+| Qwen3.5-2B | **45** | 5 | 40 | 3 |
+
+Nemotron sucht beim Wetter an einem anderen Ort („am Wochenende in Hamburg“) weiter im Netz. Qwen3.5-2B kommt mit der Frage nach dem Thema nicht
+zurecht und sucht seitdem fast nie (vorher 19 von 39).
 
 Alles Folgende ist der Vergleich vor dem Einbau. `tests/messen_suche.py` kennt davon noch `eingebaut`, `wortliste` und `modell`.
 

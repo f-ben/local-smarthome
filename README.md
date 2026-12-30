@@ -63,22 +63,22 @@ wie das Modell Werkzeuge bekommen muss (z. B. über die eigene Modellvorlage), u
 die Denkphase aus (siehe [Gehirn](docs/GEHIRN_UND_WEBSUCHE.md#andere-und-kleine-modelle)).
 
 **Empfehlung:** **Nemotron** für den Lautsprecher im Alltag – es schaltet am zuverlässigsten und antwortet schnell.
-**Ornith** liegt knapp dahinter und ist die bessere Wahl, wenn Gespräche, Websuche und Musik wichtiger sind als
-Tempo.
+**Ornith** liegt knapp dahinter und ist die bessere Wahl, wenn Websuche, Musik und ausführliche Antworten wichtiger sind
+als das Schalten.
 
-Vergleich kleiner Modelle auf einem eigenen Server (24. und 25.12.2026, für alle dieselben Fragen, je zwei Läufe: 113 Schaltsätze in
-nachgebauten Häusern, 50 Fragen zur Werkzeugwahl, 16 Rezepte für die Einkaufsliste, 42 Sätze zu Radio und Musik, 14 Fragen wie in der
-App; Details in
-[Gehirn](docs/GEHIRN_UND_WEBSUCHE.md#modellvergleich-kleiner-modelle-24122026)). Die Spalte „Websuche“ kam am 30.12.2026 dazu: 26 Fragen, je
-drei Läufe, ohne Denkphase. Gezählt sind richtige Antworten, egal ob dafür eine Suche nötig war oder nicht ([Messung](docs/MESSUNG_WEBSUCHE.md)):
+Vergleich kleiner Modelle auf einem eigenen Server (alles neu gemessen am 30.12.2026, für alle dieselben Fragen, ohne Denkphase: 123
+Schaltsätze in nachgebauten Häusern, 50 Fragen zur Werkzeugwahl, 16 Rezepte für die Einkaufsliste, 42 Sätze zu Radio und Musik, 29 Fragen zur
+Websuche, 14 Fragen wie in der App; je zwei bis drei Läufe, Einzelheiten in
+[Gehirn](docs/GEHIRN_UND_WEBSUCHE.md#modellvergleich-kleiner-modelle-24122026) und [Messung der Websuche](docs/MESSUNG_WEBSUCHE.md)).
+„Websuche“ zählt richtige Antworten, egal ob dafür eine Suche nötig war oder nicht.
 
 | Platz | Modell | Quantisierung | Größe | Vision | Schalten | Werkzeugwahl | Rezepte | Radio, Musik | Websuche | Kurzurteil | Nachteil |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` | Q3_K_XL | 5,6 GB | ✅ | 99 % | 93 % | 97 % | 94 % | 79 % | Schaltet am zuverlässigsten und schnell – erste Wahl für den Alltag | Nachrichten nur oberflächlich, zeigt bei Rezeptsuchen gern nur Bilder oder Videos; antwortet auf einfache Fragen ohne Suche öfter falsch oder gar nicht |
-| 2 | `Ornith-1.5-9B-GGUF` | Q4_K_M | 6,4 GB | ✅ | 96 % | 97 % | 91 % | 99 % | 95 % | Beste Gespräche und Websuche, am besten bei Musik, schaltet im Zweifel meist lieber nichts | Am langsamsten, ändert bei Rezepten ab und zu eine Menge |
-| 3 | `gemma-4-E4B-it-GGUF` | Q4_K_XL | 6,2 GB | ✅ | 97 % | 90 % | 100 % | 88 % | 92 % | Am schnellsten, Rezepte fehlerfrei | Verspricht Korrekturen, ohne sie zu machen; fragt bei Radio nach, statt es einzuschalten |
-| 4 | `Qwen3.5-4B-GGUF` | Q4_K_XL | 3,6 GB | ✅ | 92 % | 93 % | 97 % | 96 % | 82 % | Bestes Verhältnis von Speicher zu Leistung | Schaltet gelegentlich das Falsche |
-| 5 | `Qwen3.5-2B-GGUF` | Q4_K_XL | 2,0 GB | ✅ | 54 % | 75 % | 81 % | 77 % | 62 % | Kleinstes Modell, höchstens für ganz einfache Befehle | Zu ungenau für den Alltag, erfindet Fakten |
+| 1 | `NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF` | Q3_K_XL | 5,6 GB | ✅ | 99 % | 90 % | 100 % | 94 % | 82 % | Schaltet am zuverlässigsten und schnell, Rezepte fehlerfrei – erste Wahl für den Alltag | Nachrichten ungenau, zeigt bei Rezeptsuchen nur Bilder, antwortet auf einfache Fragen öfter falsch oder gar nicht |
+| 2 | `Ornith-1.5-9B-GGUF` | Q4_K_M | 6,4 GB | ✅ | 94 % | 96 % | 91 % | 98 % | 92 % | Am besten bei Werkzeugwahl, Musik und Websuche, zeigt Rezepte vollständig, schaltet im Zweifel meist lieber nichts | Lässt beim Schalten öfter etwas aus, etwas langsamer, erzählt seine Schritte mit, rechnet im Kopf falsch |
+| 3 | `gemma-4-E4B-it-GGUF` | Q4_K_XL | 6,2 GB | ✅ | 97 % | 87 % | 100 % | 86 % | 91 % | Am schnellsten, Rezepte fehlerfrei, gut bei der Websuche | Verspricht Korrekturen, ohne sie zu machen; fragt bei Radio nach, statt es einzuschalten; Nachrichten ungenau |
+| 4 | `Qwen3.5-4B-GGUF` | Q4_K_XL | 3,6 GB | ✅ | 94 % | 91 % | 97 % | 95 % | 79 % | Bestes Verhältnis von Speicher zu Leistung, beste Nachrichten | Schaltet gelegentlich das Falsche, sagt, dass es die Uhrzeit nicht kennt |
+| 5 | `Qwen3.5-2B-GGUF` | Q4_K_XL | 2,0 GB | ✅ | 60 % | 76 % | 66 % | 80 % | 52 % | Kleinstes Modell, höchstens für ganz einfache Befehle | Zu ungenau für den Alltag, erfindet Fakten, sucht fast nie im Netz |
 
 Außer Konkurrenz: Das größere `gemma-4-26b-a4b` bei einem Cloud-Anbieter (OVH) beantwortete bei der Websuche alle Fragen richtig (100 %).
 Die anderen Spalten sind dafür nicht gemessen.

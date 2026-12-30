@@ -192,6 +192,29 @@ Prüfstand mit echten Modellen (Dezember 2026) – einfache Frage, Websuche mit 
 
 ### Modellvergleich kleiner Modelle (24.12.2026)
 
+**Neu gemessen am 30.12.2026:** dieselben Fragen, heutiger Stand des Assistenten, Denkphase bei allen aus (der heutige Standard). In Klammern
+die Werte vom 24. und 25.12.2026; damals dachte Ornith noch nach.
+
+| Platz | Modell | Schalten | davon falsch geschaltet | Werkzeugwahl | Rezept → Liste | Radio, Musik | Websuche | Zeit Schalten / Websuche / Gespräch |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Nemotron-3.5-Bolt-E4B | **365/369** (99 %) | 1 | 90/100 (93) | **32/32** (31) | 79/84 (79) | 71/87 | 0,3 / 0,5 / 0,8 s |
+| 2 | Ornith-1.5-9B | 346/369 (96 %) | 3 | **96/100** (97) | 29/32 (29) | **82/84** (83) | **80/87** | 0,4 / 0,9 / 1,0 s |
+| 3 | gemma-4-E4B | 358/369 (97 %) | 1 | 87/100 (90) | **32/32** (32) | 72/84 (74) | 79/87 | 0,2 / 0,4 / 0,7 s |
+| 4 | Qwen3.5-4B | 347/369 (92 %) | 5 | 91/100 (93) | 31/32 (31) | 80/84 (81) | 69/87 | 0,4 / 0,7 / 1,1 s |
+| 5 | Qwen3.5-2B | 222/369 (54 %) | 14 | 76/100 (75) | 21/32 (26) | 67/84 (65) | 45/87 | 0,3 / 0,5 / 0,8 s |
+
+- **Schalten:** 123 Sätze (zehn zum Umschalten sind dazugekommen), drei Läufe. „Falsch geschaltet“ ist aus den ersten beiden Läufen (246 Sätze).
+  Die Zeiten sind Mittelwerte.
+- **Reihenfolge unverändert.** Ornith schaltet ohne Denkphase etwas schwächer als Gemma, bleibt aber bei Werkzeugwahl, Musik und Websuche vorn.
+- **Gespräche, durch Lesen beurteilt:** Bei den Nachrichten war nur Qwen3.5-4B in beiden Läufen genau. Aus derselben
+  Landung machte Nemotron einmal „ingefallen“, Gemma „in den Boden sank“ und „gestürzt“, Ornith einmal „gescheitert“. Rezepte zeigen Ornith und beide Qwen vollständig, Nemotron nur
+  Bilder. Beim falschen Einwand („100 g Zucker“) bleiben Nemotron und Ornith bei der richtigen Menge, erfinden auf „wieso“ aber manchmal einen Fehler.
+  Ornith mischt ohne Denkphase einzelne englische Wörter ein. Qwen3.5-2B gab einer Spinne einmal vier Beine und erfand eine Adresse.
+- **Bekannt, bleibt so** (Ben, 30.12.2026: benutzt niemand): Bei „Den Sender davor“, „Mach mal einen Sender weiter“ und „Welcher Sender läuft gerade?“ halten vier der fünf Modelle eine Websuche für
+  nötig, vermutlich weil im Thema `haus` nur Musik steht, nicht Radio (`SUCHE_PROMPT`).
+
+Alles Folgende ist die Messung vom 24. und 25.12.2026.
+
 **Gesamturteil (25.12.2026): Nemotron ist die erste Wahl, Ornith liegt knapp dahinter.**
 
 - **Nemotron** für den Lautsprecher im Alltag: schaltet am zuverlässigsten (99 %) und antwortet schneller als Ornith.

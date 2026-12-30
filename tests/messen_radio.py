@@ -99,6 +99,8 @@ werkzeuge = Werkzeuge(cfg, ansage=lambda t: None)
 haus = Haus()
 werkzeuge.ha_http = httpx.Client(transport=httpx.MockTransport(lambda req: haus.http(req)))
 freigaben.GRUND = "erlaubt"      # das nachgebaute Haus ist ganz freigegeben
+gesucht = []      # die Suche vorab läuft nicht über ausfuehren: auch sie darf nicht ins Netz
+werkzeuge._w_websuche = lambda anfrage="", **k: (gesucht.append(anfrage), {"treffer": [], "hinweis": "Nichts gefunden."})[1]
 werkzeuge._registrierung = lambda ids: {}
 (basis / "musik").mkdir()
 if not a.ohne_sammlung:
@@ -176,3 +178,5 @@ for teil, saetze in (("ueben", UEBEN), ("frisch", FRISCH)):
                 print(f"  ✗ {satz!r} (vorher {vorher}) → erwartet {erwartet}\n      {aufrufe}\n      Antwort: {antwort[:160]!r}")
     if n:
         print(f"  {teil}: {gut}/{n} richtig, im Mittel {statistics.median(zeiten):.1f} s, langsamste {max(zeiten):.1f} s")
+if gesucht:
+    print(f"  im Netz gesucht hätte es {len(gesucht)}-mal: {sorted(set(gesucht))}")
