@@ -108,6 +108,19 @@ RAEUME_SPERRE_S = 10    # Home Assistant antwortet nicht: so lange nicht noch ei
 NAHE_TAGE = {0: "heute, ", 1: "morgen, ", 2: "übermorgen, "}
 
 
+def _stunde_text(s: dict, heute) -> str:
+    """Eine Zeile je Zeitraum, das spart gegenüber einzelnen Feldern die Hälfte: „morgen 6 bis 9 Uhr: Regen, 2 bis 4 Grad, Regen 80 %“"""
+    def uhr(z) -> str:
+        return f"{z.hour}:{z.minute:02d}" if z.minute else str(z.hour)
+
+    tag = NAHE_TAGE.get((s["von"].date() - heute).days, "").strip(", ")
+    ende = "24" if s["bis"].hour == s["bis"].minute == 0 else uhr(s["bis"])
+    unten, oben = _ganz(s["min"]), _ganz(s["max"])
+    regen = f"{s['prozent']} %" if s["prozent"] is not None else f"{s['mm']:g} mm".replace(".", ",")
+    return (f"{tag} {uhr(s['von'])} bis {ende} Uhr: {WMO.get(s['code'], 'unbekannt')}, "
+            f"{unten if unten == oben else f'{unten} bis {oben}'} Grad, Regen {regen}").strip()
+
+
 BROWSER_KENNUNG = "Mozilla/5.0 (X11; Linux aarch64) local-smarthome"
 SPRACHEN = "de-DE,de;q=0.9,en;q=0.5"
 
@@ -229,7 +242,7 @@ class Werkzeuge:
             },
             {
                 "name": "wetter",
-                "description": "Aktuelles Wetter, Vorhersage für 7 Tage, Sonnenaufgang und Sonnenuntergang für den Wohnort. "
+                "description": "Aktuelles Wetter, Verlauf in Stunden bis morgen Nacht, Vorhersage für 7 Tage, Sonnenaufgang und Sonnenuntergang für den Wohnort. "
                                "Koordinaten nur angeben, wenn ein anderer Ort genannt wird.",
                 "input_schema": {
                     "type": "object",
@@ -718,6 +731,9 @@ class Werkzeuge:
             f"{e['tag'].split(', ')[-1]} {e['wetter']} {t['min']} bis {t['max']} Grad, Regen "
             + (f"{t['mm']} mm" if t["prozent"] is None else f"{t['prozent']} %")
             for e, t in zip(tage_liste, d["tage"])))
+        stunden = [_stunde_text(s, d["heute"]) for s in d.get("stunden") or []]
+        if stunden:
+            log.info("Wetter in Stunden: %s", "; ".join(stunden))
         ergebnis = {
             "jetzt": {
                 "temperatur_grad": _ganz(c["temperatur"]),
@@ -726,6 +742,7 @@ class Werkzeuge:
                 "wind_kmh": _ganz(c["wind_kmh"]),
                 "luftfeuchte_prozent": c["feuchte"],
             },
+            **({"naechste_stunden": stunden} if stunden else {}),
             "vorhersage": tage_liste,
         }
         if d.get("kuerzer"):                 # OpenWeatherMap reicht kostenlos nur 5 Tage

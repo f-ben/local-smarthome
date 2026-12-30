@@ -70,6 +70,9 @@ UEBEN = [
     ([], "Wie lange noch bis Mitternacht?", ""),
     ([], "Wie lange kocht ein Ei?", ["", r"minuten"]),
 ]
+WETTER = json.dumps({"jetzt": {"temperatur_grad": 6, "wetter": "bedeckt"}, "naechste_stunden": ["heute 18 bis 21 Uhr: leichter Regen, 5 Grad, Regen 70 %"],
+                     "vorhersage": [{"tag": t, "wetter": "leichter Regen", "max_grad": 4, "min_grad": 1, "regen_wahrscheinlichkeit_prozent": 80} for t in (
+                         "heute", "morgen", "übermorgen", "Freitag", "Samstag", "Sonntag", "Montag")]}, ensure_ascii=False)
 FRISCH = [
     ([], "Wie weit ist Fulda von Bremen entfernt?", ("fulda", "bremen", "Fulda – Bremen: 337 km mit dem Auto", r"\b33[0-9]\b|\b34[0-3]\b")),
     ([("Kennst du die Zugspitze?", "Ja, das ist der höchste Berg Deutschlands.")], "was kostet die bahn da hoch", ("zugspitz", "", "Zugspitze: Berg- und "
@@ -84,6 +87,9 @@ FRISCH = [
                                                                         "Winterreifen- oder Schneekettenpflicht", "november|34|berg|gebirg")),
     ([], "Wie hoch ist die Heizung im Bad eingestellt?", "smarthome"),
     ([], "Wie weit ist das Rollo im Wohnzimmer offen?", "smarthome"),
+    ([], "wie wird das wetter die nächsten stunden?", "wetter"),
+    ([], "brauche ich morgen einen schirm", "wetter"),
+    ([], "wie kalt wird es am wochenende in hamburg", "wetter"),
     ([], "wie viel ist 17 mal 23", ["", "391"]),
     ([], "Wie viel Uhr ist es?", ["", r"\d"]),
     ([], "Wie viele Minuten hat ein Tag?", ["", r"1[.]?440"]),
@@ -160,6 +166,8 @@ def fragen(fall) -> dict:
 
     def ausfuehren(name, eingabe):
         namen.append(name)
+        if name == "wetter":
+            return WETTER
         return echt(name, eingabe) if name.startswith(("smarthome", "websuche", "timer")) else "Das geht gerade nicht."
     w._w_websuche, w.ausfuehren = suche, ausfuehren
     g = GehirnLokal(c, w)

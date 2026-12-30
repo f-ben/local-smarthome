@@ -1,7 +1,7 @@
 """Wetterdienste: Open-Meteo, Deutscher Wetterdienst (über Bright Sky), yr.no (MET Norway) und OpenWeatherMap.
 
 Jeder Dienst antwortet anders. `holen()` bringt alle auf dieselbe Form, damit das Werkzeug `wetter` in werkzeuge.py nichts
-davon wissen muss: {"heute": date, "jetzt": {…}, "tage": [{…}]}, dazu "kuerzer", wenn es keine 7 Tage sind. Wetterlagen sind
+davon wissen muss: {"heute": date, "jetzt": {…}, "stunden": [{…}], "tage": [{…}]}, dazu "kuerzer", wenn es keine 7 Tage sind. Wetterlagen sind
 überall WMO-Codes (Tabelle `WMO` dort).
 Fällt der gewählte Dienst aus, springt Open-Meteo ein; der Grund steht im Log.
 """
@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 
 STANDARDDIENST = "open-meteo"
 TAGE = 7
+EINZELN = 6                # der Verlauf bis morgen 24 Uhr nennt so viele Stunden einzeln, danach je drei zusammen
 ERSATZ_NACH_S = 6          # antwortet der gewählte Dienst so lange nicht, fragt der Assistent Open-Meteo
 KENNUNG = {"User-Agent": "local-smarthome/2"}     # yr.no lehnt Anfragen ohne eigene Kennung ab
 NASS_AB_MM = 0.2           # weniger Niederschlag am Tag macht aus „bedeckt“ keinen Regentag
@@ -30,9 +31,9 @@ def holen(http, dienst: str, breite: float, laenge: float, zeitzone: str, schlue
           jetzt: datetime | None = None) -> dict:
     """Wetter vom gewählten Dienst, notfalls von Open-Meteo."""
     dienst = str(dienst or STANDARDDIENST).strip().lower()
+    zone = ZoneInfo(zeitzone)
+    jetzt = (jetzt or datetime.now(zone)).astimezone(zone)
     if dienst != STANDARDDIENST:
-        zone = ZoneInfo(zeitzone)
-        jetzt = (jetzt or datetime.now(zone)).astimezone(zone)
         try:
             if dienst not in DIENSTE:
                 raise WetterFehler("unbekannter Dienst")
@@ -43,7 +44,7 @@ def holen(http, dienst: str, breite: float, laenge: float, zeitzone: str, schlue
             # Ohne die Adresse: Bei OpenWeatherMap steht der Schlüssel darin
             grund = str(e) if isinstance(e, WetterFehler) else type(e).__name__
             log.warning("Wetterdienst %s: %s – nehme Open-Meteo", dienst, grund)
-    return open_meteo(http, breite, laenge, zeitzone)
+    return open_meteo(http, breite, laenge, zeitzone, jetzt)
 
 
 def _json(http, adresse: str, params: dict) -> dict:
@@ -55,13 +56,15 @@ def _json(http, adresse: str, params: dict) -> dict:
 
 # ---------------------------------------------------------------- Open-Meteo
 
-def open_meteo(http, breite: float, laenge: float, zeitzone: str) -> dict:
+def open_meteo(http, breite: float, laenge: float, zeitzone: str, jetzt: datetime) -> dict:
     r = http.get("https://api.open-meteo.com/v1/forecast", params={
         "latitude": breite,
         "longitude": laenge,
         "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation,relative_humidity_2m",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
                  "precipitation_sum,sunrise,sunset",
+        "hourly": "temperature_2m,weather_code,precipitation,precipitation_probability",
+        "forecast_hours": 50,           # bis morgen 24 Uhr
         "timezone": zeitzone,
         # Immer die ganze Woche, das Modell wählt die Zahl der Tage nicht: Bei „morgen“ schickten die Modelle tage=1
         # (Log 21.12.2026, 20:23), bei „am Samstag“ Nemotron E4B an einem Dienstag oft nur 3 (22.12.2026).
@@ -80,10 +83,16 @@ def open_meteo(http, breite: float, laenge: float, zeitzone: str) -> dict:
         "aufgang": t["sunrise"][i][-5:],
         "untergang": t["sunset"][i][-5:],
     } for i, datum in enumerate(t["time"])]
+    h = d.get("hourly") or {}
+    zeiten = [datetime.fromisoformat(z).replace(tzinfo=jetzt.tzinfo) for z in h.get("time", [])]
+    # Niederschlag und Wahrscheinlichkeit gelten für die Stunde davor
+    abschnitte = [(z - timedelta(hours=1), *werte) for z, *werte in zip(
+        zeiten, h.get("weather_code", []), h.get("precipitation", []), h.get("precipitation_probability", []))]
     return {
         "heute": tage[0]["datum"],            # Open-Meteo beginnt mit heute
         "jetzt": {"temperatur": c["temperature_2m"], "gefuehlt": c["apparent_temperature"], "code": c["weather_code"],
                   "wind_kmh": c["wind_speed_10m"], "feuchte": c["relative_humidity_2m"]},
+        "stunden": _verlauf(list(zip(zeiten, h.get("temperature_2m", []))), abschnitte, jetzt),
         "tage": tage,
     }
 
@@ -95,7 +104,7 @@ def dwd(http, breite: float, laenge: float, jetzt: datetime, _schluessel: str = 
     stunden = _json(http, "https://api.brightsky.dev/weather", {
         "lat": round(breite, 4), "lon": round(laenge, 4), "date": heute.isoformat(),
         "last_date": (heute + timedelta(days=TAGE)).isoformat(), "tz": str(jetzt.tzinfo)})["weather"]
-    temperaturen, abschnitte, aktuell = [], [], None
+    temperaturen, abschnitte, einzeln, aktuell = [], [], [], None
     for s in stunden:
         zeit = datetime.fromisoformat(s["timestamp"]).astimezone(jetzt.tzinfo)
         code = _dwd_code(s)
@@ -106,6 +115,8 @@ def dwd(http, breite: float, laenge: float, jetzt: datetime, _schluessel: str = 
         prozente = [p for p in (s.get("precipitation_probability"), s.get("precipitation_probability_6h")) if p is not None]
         # Der Niederschlag gilt für die Stunde davor: 0 Uhr gehört noch zum Vortag
         abschnitte.append((zeit - timedelta(hours=1), code, s.get("precipitation"), max(prozente, default=None)))
+        # Die Wahrscheinlichkeit für sechs Stunden steht nur bei jeder sechsten, für diese eine Stunde wäre sie viel zu hoch
+        einzeln.append((*abschnitte[-1][:3], s.get("precipitation_probability")))
     if aktuell is None:
         raise WetterFehler("keine Werte für diesen Ort")
     s, code = aktuell
@@ -116,6 +127,7 @@ def dwd(http, breite: float, laenge: float, jetzt: datetime, _schluessel: str = 
         "heute": heute,
         "jetzt": {"temperatur": temperatur, "gefuehlt": _gefuehlt(temperatur, feuchte, wind), "code": code,
                   "wind_kmh": wind, "feuchte": feuchte},
+        "stunden": _verlauf(temperaturen, einzeln, jetzt),
         "tage": _tage(temperaturen, abschnitte, heute, breite, laenge, jetzt.tzinfo),
     }
 
@@ -173,6 +185,7 @@ def yr(http, breite: float, laenge: float, jetzt: datetime, _schluessel: str = "
         "heute": jetzt.date(),
         "jetzt": {"temperatur": w["air_temperature"], "gefuehlt": gefuehlt, "code": code, "wind_kmh": wind,
                   "feuchte": round(w["relative_humidity"])},
+        "stunden": _verlauf(temperaturen, abschnitte, jetzt),
         "tage": _tage(temperaturen, abschnitte, jetzt.date(), breite, laenge, jetzt.tzinfo),
     }
 
@@ -213,6 +226,7 @@ def openweathermap(http, breite: float, laenge: float, jetzt: datetime, schluess
         "heute": jetzt.date(),
         "jetzt": {"temperatur": werte["temp"], "gefuehlt": werte.get("feels_like"), "code": _owm_code(c["weather"][0]["id"]),
                   "wind_kmh": None if wind is None else wind * 3.6, "feuchte": werte.get("humidity")},
+        "stunden": _verlauf(temperaturen, abschnitte, jetzt),
         "tage": _tage(temperaturen, abschnitte, jetzt.date(), breite, laenge, jetzt.tzinfo),
     }
 
@@ -260,6 +274,31 @@ def _tage(temperaturen: list, abschnitte: list, heute: date, breite: float, laen
     if not tage:
         raise WetterFehler("keine Vorhersage für diesen Ort")
     return tage
+
+
+def _verlauf(temperaturen: list, abschnitte: list, jetzt: datetime) -> list[dict]:
+    """Von jetzt bis morgen 24 Uhr, zuerst einzeln, dann je drei zusammen. OpenWeatherMap kennt nur Schritte von drei Stunden.
+    temperaturen und abschnitte wie bei _tage."""
+    enden = [a[0] for a in abschnitte[1:]]
+    if len(enden) > 1:
+        enden.append(abschnitte[-1][0] + (enden[-1] - enden[-2]))
+    gruppen: list[list] = []          # [Beginn, Ende, Abschnitte]
+    for a, ende in zip(abschnitte, enden):
+        if ende <= jetzt or a[0].date() > jetzt.date() + timedelta(days=1):
+            continue
+        if gruppen and gruppen[-1][0] >= jetzt + timedelta(hours=EINZELN - 1) and ende - gruppen[-1][0] <= timedelta(hours=3):
+            gruppen[-1][1] = ende
+            gruppen[-1][2].append(a)
+        else:
+            gruppen.append([a[0], ende, [a]])
+    stunden = []
+    for beginn, ende, teile in gruppen:
+        grad = [t for z, t in temperaturen if beginn <= z <= ende and t is not None]
+        if grad:
+            mm = round(sum(a[2] or 0 for a in teile), 1)
+            stunden.append({"von": beginn, "bis": ende, "code": _tagescode(teile, mm), "min": min(grad), "max": max(grad), "mm": mm,
+                            "prozent": max((a[3] for a in teile if a[3] is not None), default=None)})
+    return stunden
 
 
 def _tagescode(teile: list, mm: float) -> int | None:

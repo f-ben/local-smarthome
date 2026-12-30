@@ -82,6 +82,15 @@ def test_bei_auftraegen_keine_vorentscheidung(cfg, monkeypatch, satz):
 
 
 @pytest.mark.such_entscheid
+@pytest.mark.parametrize("thema, erwartet", [("wetter", []), ("Waehrung", []), ("anderes", ["Wetter Frankfurt"]), (None, ["Wetter Frankfurt"])])
+def test_wetter_und_waehrung_nie_im_netz(cfg, monkeypatch, thema, erwartet):
+    """„wie wird das wetter morgen“ suchte erst bei Google, bevor es den Wetterdienst fragte (30.12.2026)."""
+    g, _, gesucht = _bauen(cfg, monkeypatch, [_json({"thema": thema, "suche": "Wetter Frankfurt"}), _text("Es regnet.")])
+    _fragen(g, "wie wird das wetter morgen")
+    assert gesucht == erwartet
+
+
+@pytest.mark.such_entscheid
 def test_abgeschaltet_keine_vorentscheidung(cfg, monkeypatch):
     cfg["websuche"]["vorab"] = False
     g, api, gesucht = _bauen(cfg, monkeypatch, [_text("Hallo!")])

@@ -27,6 +27,14 @@ def _open_meteo():
                       "sunset": [t + "T16:28" for t in tage]}}
 
 
+def _open_meteo_mit_stunden():
+    zeiten = [JETZT.replace(minute=0) + timedelta(hours=n) for n in range(50)]
+    return {**_open_meteo(), "hourly": {"time": [z.strftime("%Y-%m-%dT%H:%M") for z in zeiten], "temperature_2m": [5.0] * 50,
+                                        "weather_code": [63 if n == 2 else 3 for n in range(50)],
+                                        "precipitation": [1.5 if n == 2 else 0 for n in range(50)],
+                                        "precipitation_probability": [80 if n == 2 else 10 for n in range(50)]}}
+
+
 def _dwd(aendern=None):
     """169 Stunden: nachts 2, mittags 8 Grad, trocken und bedeckt."""
     stunden = []
@@ -118,6 +126,35 @@ def test_alle_dienste_liefern_dieselbe_form(cfg, monkeypatch, dienst, rechner, a
     for t in d["vorhersage"]:
         assert isinstance(t["max_grad"], int) and isinstance(t["min_grad"], int) and t["wetter"] in WMO.values()
         assert t["sonnenaufgang"].startswith("08:") and t["sonnenuntergang"].startswith("16:")
+
+
+@pytest.mark.parametrize("dienst, rechner, antwort, erste, letzte, regen", [
+    ("open-meteo", OM, _open_meteo_mit_stunden(), "heute 14 bis 15 Uhr: bedeckt, 5 Grad, Regen 10 %", "morgen 23 bis 24 Uhr: ",
+     "heute 15 bis 16 Uhr: Regen, 5 Grad, Regen 80 %"),
+    ("dwd", DWD, _dwd(), "heute 14 bis 15 Uhr: bedeckt, 2 Grad, Regen 5 %", "morgen 23 bis 24 Uhr: ", "morgen 11 bis 14 Uhr: bedeckt, 2 bis 8 Grad, Regen 5 %"),
+    ("yr", YR, _yr(), "heute 14 bis 15 Uhr: bedeckt, 5 Grad, Regen 0 mm", "morgen 23 bis 24 Uhr: ", "morgen 8 bis 11 Uhr: leichter Regen, 5 Grad, Regen 1,5 mm"),
+    ("openweathermap", OWM, _owm, "heute 14:20 bis 16 Uhr: bedeckt, 4 bis 6 Grad, Regen 10 %", "morgen 22 bis 1 Uhr: ",
+     "morgen 10 bis 13 Uhr: Regen, 4 bis 5 Grad, Regen 85 %")])
+def test_naechste_stunden_von_jedem_dienst(cfg, monkeypatch, dienst, rechner, antwort, erste, letzte, regen):
+    """„Wie wird das Wetter die nächsten Stunden?“ beantwortete die Websuche, das Werkzeug kannte nur ganze Tage (30.12.2026)."""
+    w, gefragt = _werkzeuge(cfg, dienst, {rechner: antwort}, monkeypatch)
+    stunden = w._w_wetter()["naechste_stunden"]
+    assert set(gefragt) == {rechner} and stunden[0] == erste and stunden[-1].startswith(letzte) and regen in stunden
+    assert len(stunden) <= 20 and not any("None" in s or "unbekannt" in s for s in stunden)
+
+
+def test_dwd_sechs_stunden_wahrscheinlichkeit_gilt_nicht_fuer_eine_stunde(cfg, monkeypatch):
+    def aendern(stunden):
+        stunden[18].update(precipitation_probability=20, precipitation_probability_6h=90)
+    w, _ = _werkzeuge(cfg, "dwd", {DWD: _dwd(aendern)}, monkeypatch)
+    d = w._w_wetter()
+    assert "heute 17 bis 18 Uhr: bedeckt, 2 Grad, Regen 20 %" in d["naechste_stunden"]
+    assert d["vorhersage"][0]["regen_wahrscheinlichkeit_prozent"] == 90
+
+
+def test_ohne_stundenwerte_bleibt_die_tagesvorhersage(cfg, monkeypatch):
+    w, _ = _werkzeuge(cfg, "open-meteo", {OM: _open_meteo()}, monkeypatch)
+    assert "naechste_stunden" not in w._w_wetter()
 
 
 def test_dwd_rechnet_fehlende_werte_aus(cfg, monkeypatch):

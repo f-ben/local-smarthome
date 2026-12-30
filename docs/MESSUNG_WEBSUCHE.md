@@ -31,6 +31,10 @@ Mit der echten Suche (gemma-4-26b, neun Fragen, zwei Durchgänge) stimmten Postl
 zwischen kleinen Orten findet die Websuche nicht: Köln–Fleckenberg „nichts Genaues gefunden“, Nürnberg–Schmallenberg einmal 320, einmal
 400 km geschätzt. Dafür bräuchte es einen Routendienst.
 
+**Nachtrag Wetter (30.12.2026):** Wetterfragen fehlten in der Messung, am Pi suchte Gemma dabei jedes Mal erst im Netz. Seit das Modell
+zuerst das Thema nennt, mit drei Wetterfragen dazu (29 Fragen): gemma-4-26b 87 von 87, Ornith ohne Denken 52 von 58, Nemotron 47 von 58.
+Nemotron sucht beim Wetter an einem anderen Ort („am Wochenende in Hamburg“) weiter im Netz.
+
 Alles Folgende ist der Vergleich vor dem Einbau. `tests/messen_suche.py` kennt davon noch `eingebaut`, `wortliste` und `modell`.
 
 ### Einstufung im Assistenten

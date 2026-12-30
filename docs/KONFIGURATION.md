@@ -151,7 +151,8 @@ Pi selbst um. Das Modell soll Zahlen deshalb als **Ziffern** schreiben (steht so
 | `openweathermap` | OpenWeatherMap | `OPENWEATHERMAP_API_KEY` in `.env`, kostenlos | nur 5 Tage. „Heute“ gilt ab jetzt bis Mitternacht |
 
 Antwortet der gewählte Dienst nicht (oder fehlt der Schlüssel), nimmt der Assistent Open-Meteo; der Grund steht im Log
-(`Wetterdienst …`). Der Stromüberschuss ist davon unabhängig: `strom.modus: prognose` rechnet immer mit Open-Meteo, `schwelle` mit
+(`Wetterdienst …`). Jeder Dienst liefert außer den Tagen auch den Verlauf bis morgen 24 Uhr: sechs Stunden einzeln, danach je drei zusammen
+(OpenWeatherMap kennt nur Schritte von drei Stunden). Der Stromüberschuss ist davon unabhängig: `strom.modus: prognose` rechnet immer mit Open-Meteo, `schwelle` mit
 `strom.wetter_entity` aus Home Assistant. wetter.com fehlt, weil es dort keine kostenlose Schnittstelle gibt.
 
 ## bluetooth, web, steuerung

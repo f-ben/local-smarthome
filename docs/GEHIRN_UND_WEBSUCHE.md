@@ -429,6 +429,8 @@ Gesprächs, deshalb wird aus „wie weit ist das von 57392 weg“ eine Suche nac
 Frage, stehen aber nicht im Verlauf. Findet die Suche nichts, soll das Modell das sagen, den Grund nennen (z. B. „Google sperrt gerade wegen zu vieler Anfragen“) und aus seinem Wissen antworten.
 
 - Nicht gefragt wird bei Schaltbefehlen, klaren Aufträgen (`AUFTRAEGE`: Einkaufsliste, Musik, „such mir …“) und Anhängen.
+- Zuerst nennt das Modell das Thema (`wetter`, `haus`, `waehrung`, `anderes`). Bei Wetter und Währungen gibt es keine Suche, dafür sind eigene
+  Werkzeuge da. Ohne diese Angabe suchte Gemma bei jeder Wetterfrage erst im Netz (30.12.2026).
 - Gibt das Modell keine brauchbare Auskunft, gilt die alte Wortliste (`gehirn_saetze.faktenfrage`).
 - Im Log: `Suche nötig? 'Entfernung Nürnberg Schmallenberg' (0.4s)` oder `Suche nötig? nein`.
 

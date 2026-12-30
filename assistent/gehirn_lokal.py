@@ -925,7 +925,9 @@ class GehirnLokal(GehirnBasis):
         if d is None or "suche" not in d or not isinstance(d["suche"], (str, type(None))):
             log.warning("Ob gesucht werden muss, ließ sich nicht klären (%r)", d)
             return None
-        anfrage = MarkenFilter.MARKE.sub("", d["suche"] or "").strip()[:200]
+        # Für Wetter und Währungen gibt es eigene Werkzeuge. Ohne das Thema suchte Gemma bei jeder Wetterfrage im Netz (30.12.2026)
+        eigenes = {"wetter": "wetter", "waehrung": "wechselkurs"}.get(str(d.get("thema")).strip().lower())
+        anfrage = "" if eigenes and self._kennt(eigenes) else MarkenFilter.MARKE.sub("", d["suche"] or "").strip()[:200]
         log.info("Suche nötig? %s (%.1fs)", repr(anfrage) if anfrage else "nein", time.monotonic() - t)
         return anfrage
 
