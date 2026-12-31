@@ -78,7 +78,9 @@ Das Gehirn passt sich selbst an; einstellen muss man meist nichts (Schalter in [
   Standard, bei großen Modellen entschied dann der Server: Gemma 26B bei OVH dachte dann mit und brauchte 7 bis 11 s je Antwort statt 1 bis 2.
 - **Denken nur bei Websuche** (`denken: websuche`): sonst aus, aber an bei Fragen nach Aktuellem („Neues“,
   „Nachrichten“, „Rezept“, „Preis“ …), Suchaufträgen („such mir …“, „im Internet“) und Faktenfragen – und in jedem
-  Schritt nach einer Suche, also beim Lesen und Zusammenfassen der Treffer. Log: `Denkphase an (Websuche)`.
+  Schritt nach einer Suche, also beim Lesen und Zusammenfassen der Treffer. Log: `Denkphase an (Websuche)`. Sagt die
+  Vorab-Suche „keine Suche nötig“, bleibt die Denkphase aus, auch wenn die Wortliste passt (31.12.2026). Alle Änderungen an
+  Denkphase und Websuche: [AENDERUNGEN_SUCHE_DENKEN.md](AENDERUNGEN_SUCHE_DENKEN.md).
   Test am 21.12.2026 (je Modell mit Denken aus/an, 11 Fragen mit Websuche, Ketten, Wetter und Licht): Mit Denken lasen
   Nemotron E4B, Qwen3.5-4B und Gemma 4 E4B Seiten öfter selbst (`webseite_lesen`), trugen echte Mengen statt
   Zutaten aus dem Auszug ein und fassten konkrete Fakten zusammen; Qwen ohne Denken suchte bei „Was gibt es Neues

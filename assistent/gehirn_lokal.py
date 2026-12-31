@@ -112,6 +112,7 @@ class GehirnLokal(GehirnBasis):
         self._denk_abgelehnt: set[str] = set()   # Felder für die Denkphase, die der Server ablehnt (_mit_denkfeldern)
         self._angekuendigt = False       # „ich schau nach“ ist schon gesagt, nicht wiederholen
         self._vorab_gesucht = False      # vor dieser Antwort hat _vorab_suche schon gesucht
+        self._vorab_unnoetig = False     # die Vorentscheidung hat „keine Suche nötig“ gesagt
         self._json_mehr_platz = False    # _ki_json: Das Modell denkt trotzdem, die Antwort braucht mehr Tokens
         self._jetzt_denken = False       # denken: websuche – diese Anfrage mit Denkphase (siehe fragen)
 
@@ -569,11 +570,12 @@ class GehirnLokal(GehirnBasis):
                 # hängen sie an der Frage.
                 zusatz = f"\n\n{STAND_JETZT.format(kontext=kontext)}"
             system = self._system_nachricht(fest)
-            self._vorab_gesucht = self._angekuendigt = False
+            self._vorab_gesucht = self._vorab_unnoetig = self._angekuendigt = False
             # Beim Schalten, bei klaren Aufträgen und bei Anhängen gibt es vorab nichts zu entscheiden – das hielte nur auf
             vorab = self._vorab_kurs(text) or ("" if treffer or anhang or schalten.auftrag_im_satz(text) else self._vorab_suche(text))
             zusatz += vorab
-            suchfrage = suchfrage or bool(vorab) and self._vorab_gesucht
+            # Die Vorentscheidung geht der Wortliste vor: „wie viele Tage sind es …“ dachte 20 s und blieb leer (31.12.2026)
+            suchfrage = not self._vorab_unnoetig and (suchfrage or bool(vorab) and self._vorab_gesucht)
             self._quittung_beginnen(text, bool(anhang))
             bei_text = puffer = self._ton_puffer(bei_text)
             runde: list[dict] = [{"role": "user", "content": anhang.openai(text + zusatz) if anhang else text + zusatz}]
@@ -937,6 +939,7 @@ class GehirnLokal(GehirnBasis):
         if not (getattr(self.werkzeuge, "web_aktiv", False) and ws.get("vorab", True)):
             return ""
         anfrage = self._such_entscheid(self._frage_jetzt or text)
+        self._vorab_unnoetig = anfrage == ""   # nur ein klares Nein des Modells, nicht „keine Auskunft“
         if anfrage is None:         # keine Auskunft: wie früher nach der Wortliste
             anfrage = text.strip(" ?.!") if faktenfrage(text) else ""
         if not anfrage:

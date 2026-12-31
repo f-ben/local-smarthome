@@ -60,6 +60,10 @@ Windows-App (`windows/`, gehört nicht ins Pi-Paket): `docs/WINDOWS_APP.md`. Sie
 ## Regeln für Änderungen
 
 - **Jede Änderung mit Tests**; jeder behobene Fehler bekommt einen Regressionstest.
+- **Denkphase und Websuche – Protokoll ist Pflicht** (Ben, 31.12.2026): Vor jeder Änderung daran
+  `docs/AENDERUNGEN_SUCHE_DENKEN.md` lesen; im selben Arbeitsschritt dort eintragen, wann, warum und was geändert wurde, und
+  „So gilt es heute“ anpassen. Gilt auch für Standards, Wortlisten, Prompts, Suchmaschinen und Zeitgrenzen. Widerspricht
+  etwas einem früheren Eintrag, Ben das vorher sagen.
 - **Keine Hardware/Systemprogramme direkt** in Logik-Code: über die injizierbaren Funktionen (`run`, `ausfuehren`,
   `oeffnen`, `_bt`) gehen, damit Tests sie nachbauen können (siehe Fakes in `tests/`).
 - **RAM ist knapp** (1 GB): schwere Pakete lazy importieren; das Webinterface (`assistent/web/`) nutzt nur die

@@ -2529,9 +2529,11 @@ $("szstandard").onclick = () => {   // erst nur im Editor – „Speichern“ en
 window.addEventListener("beforeunload", (e) => { if (offen().length) e.preventDefault(); });
 
 /* ---------- System ---------- */
+const UPDATE_MAX = 50 * 1024 * 1024;   // wie aktualisieren.MAX_GROESSE
 $("updatestart").onclick = async () => {
   const f = $("updatedatei").files[0];
   if (!f) return meldung("updatemeldung", { fehler: "Erst die ZIP-Datei auswählen." });
+  if (f.size > UPDATE_MAX) return meldung("updatemeldung", { fehler: `Die Datei ist zu groß (${Math.round(f.size / 1048576)} MB, höchstens ${UPDATE_MAX / 1048576} MB). Ist ein Ordner wie windows/ mit im ZIP?` });
   $("updatestart").disabled = true; meldung("updatemeldung", { hinweis: "Spiele ein … (bei neuen Paketen kann das ein paar Minuten dauern)" });
   try {
     const j = await api("/api/update", f);

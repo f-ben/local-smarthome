@@ -218,3 +218,14 @@ def test_antwort_ohne_marken_auch_im_verlauf(cfg, monkeypatch):
     g, _, _ = _bauen(cfg, monkeypatch, [_text('<|"', '|>', "Etwa 290", " Kilometer.")])
     antwort, gesagt = _fragen(g, "Hallo")
     assert antwort == gesagt == "Etwa 290 Kilometer." and g.runden[-1][-1]["content"] == "Etwa 290 Kilometer."
+
+
+@pytest.mark.such_entscheid
+@pytest.mark.parametrize("satz", ["Wie viele Tage sind es vom 19.10.26 bis zum 31.12.26", "Was gibt es Neues von der ESA?"])
+def test_keine_suche_noetig_heisst_auch_keine_denkphase(cfg, monkeypatch, satz):
+    """Log 31.12.2026: „Suche nötig? nein“, trotzdem Denkphase wegen der Wortliste – 20 s, dann leere Antwort."""
+    cfg["lokal"]["denken"] = "websuche"
+    g, api, gesucht = _bauen(cfg, monkeypatch, [_json({"thema": "anderes", "suche": None}), _text("Das sind 73 Tage.")])
+    _fragen(g, satz)
+    assert gesucht == [] and not g._jetzt_denken
+    assert api.anfragen[1]["reasoning_effort"] == "none"

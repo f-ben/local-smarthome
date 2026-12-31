@@ -687,6 +687,17 @@ def test_update_ueber_web(web):
         srv.os._exit = alt
 
 
+def test_update_zu_gross_wird_verstaendlich_gemeldet(web, monkeypatch):
+    """31.12.2026: Ein ZIP mit 140 MB brach ab, der Browser zeigte nur „NetworkError“."""
+    c, app, fake, basis = web
+    c.anmelden()
+    monkeypatch.setattr(aktualisieren, "MAX_GROESSE", 1024 ** 2)
+    code, j = c("/api/update", roh=b"x" * (6 * 1024 ** 2))
+    assert code == 413 and "zu groß (6 MB, höchstens 1 MB)" in j["fehler"]
+    seite = (Path(aktualisieren.__file__).parent / "seite.html").read_text(encoding="utf-8")
+    assert "const UPDATE_MAX = 50 * 1024 * 1024;" in seite and "f.size > UPDATE_MAX" in seite
+
+
 # ---------------------------------------------------------------- Steuer-Schnittstelle des Assistenten
 
 def test_steuerung_zustand_und_sagen():

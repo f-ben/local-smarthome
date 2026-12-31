@@ -1084,7 +1084,16 @@ def handler_fuer(app: App):
             self._json(404, {"fehler": "nicht gefunden"})
 
         def _update(self):
-            roh = self._koerper(aktualisieren.MAX_GROESSE)
+            laenge, grenze = int(self.headers.get("Content-Length") or 0), aktualisieren.MAX_GROESSE
+            if laenge > grenze:
+                # Erst alles annehmen: Sonst reißt die Verbindung ab, und der Browser meldet nur „NetworkError“ (31.12.2026)
+                rest = min(laenge, 10 * grenze)
+                while rest > 0 and (stueck := self.rfile.read(min(rest, 65_536))):
+                    rest -= len(stueck)
+                self._ungelesen = max(laenge - 10 * grenze, 0)
+                return self._json(413, {"fehler": f"Die Datei ist zu groß ({laenge / 1024 ** 2:.0f} MB, höchstens "
+                                                  f"{grenze // 1024 ** 2} MB). Ist ein Ordner wie windows/ mit im ZIP?"})
+            roh = self._koerper(grenze)
             if roh is None:
                 return
             ergebnis = aktualisieren.einspielen(roh, app.basis, app.run)

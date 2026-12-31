@@ -27,7 +27,7 @@ def einspielen(daten: bytes, basis: Path, run: Callable | None = None) -> dict:
     if PREFIX + "assistent/__main__.py" not in namen:
         return {"fehler": "Das ist nicht das Paket local-smarthome.zip."}
     if sum(i.file_size for i in z.infolist()) > MAX_GROESSE:
-        return {"fehler": "Paket ist zu groß."}
+        return {"fehler": f"Paket ist entpackt zu groß (höchstens {MAX_GROESSE // 1024 ** 2} MB)."}
 
     req_alt = _lesen(basis / "requirements.txt")
     geschrieben, uebersprungen = [], []
