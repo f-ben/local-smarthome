@@ -24,7 +24,8 @@
 
 Die XVF3800 ist teuer. Günstigere Ideen und ihre Grenzen:
 
-- **Mehrere kleine Mikrofone in den Ecken des Raumes** (z. B. reSpeaker Lite): Idee für größere Räume, **noch nicht getestet**.
+- **Mehrere kleine Mikrofone in den Ecken des Raumes** (z. B. reSpeaker Lite): Idee für größere Räume, **noch nicht getestet**
+  ([PLAN_SATELLITEN.md](PLAN_SATELLITEN.md)).
 - **Tascam / beliebiges USB-Mikro**: funktioniert, aber ohne AEC hört das Mikro die eigene Ausgabe →
   Halbduplex (Mikro ist taub, solange er spricht). Wake-Word-Fehlauslösungen sind häufiger.
 - **INMP441 (I²S, MEMS)**: billig, aber ebenfalls ohne AEC und ohne Beamforming; braucht Overlay und eigenen

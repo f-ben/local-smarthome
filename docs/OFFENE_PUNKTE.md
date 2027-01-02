@@ -71,6 +71,8 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
 - **42.** Hörrichtung der XVF3800 fest auf den Sitzplatz stellen (`AEC_FIXEDBEAMSONOFF`, `AEC_FIXEDBEAMSAZIMUTH_VALUES`,
   `AEC_FIXEDBEAMSGATING`), damit sie nicht auf den Fernseher geht. Noch nicht gemessen, geht nur am Pi. Beim Testen kein
   `SAVE_CONFIGURATION`, dann ist nach dem Ausstecken alles wie vorher.
+- **43.** Mikrofon-**Satelliten** in den Ecken des Raums, die nur Ton liefern; das Hauptgerät kombiniert ihn (Ben, 02.01.2027). Testaufbau mit
+  vorhandenen Raspberry Pis, Tascam und HyperX, noch nicht begonnen, eigene Sitzung: [PLAN_SATELLITEN.md](PLAN_SATELLITEN.md).
 
 ## Als Nächstes
 

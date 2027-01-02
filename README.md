@@ -137,7 +137,7 @@ Runde 3D-Druck-Gehäuse für Mikrofon-Array (XVF3800) und Lautsprecher, wahlweis
   aufnehmen, auf ein NAS oder ein Laufwerk am Pi. Die Aufnahmen wertet man später am PC aus und findet so die passenden Einstellungen.
   Der Mitschnitt ist ab Werk aus und wird im Webinterface eingeschaltet ([docs/MIKROFON_MESSUNG.md](docs/MIKROFON_MESSUNG.md)).
 - **Mögliche Alternative, noch nicht getestet:** mehrere kleine Mikrofone in den Ecken des Raumes, zum Beispiel reSpeaker Lite. Ob das
-  besser funktioniert, muss sich erst in der Praxis zeigen.
+  besser funktioniert, muss sich erst in der Praxis zeigen ([Plan für einen Test](docs/PLAN_SATELLITEN.md)).
 - **Android-App: alltagstauglich.** Sie funktioniert sehr gut und ist die zuverlässige Alternative, wenn das Gerät im Raum einen nicht
   versteht ([docs/ANDROID_APP.md](docs/ANDROID_APP.md)).
 
@@ -195,6 +195,7 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 | [docs/SICHERHEIT.md](docs/SICHERHEIT.md) | Schlüssel, Passwörter, Netz, Rechte |
 | [docs/OFFENE_PUNKTE.md](docs/OFFENE_PUNKTE.md) | Ideen und angefangene Themen |
 | [docs/PLAN_SCHALTEN.md](docs/PLAN_SCHALTEN.md) | Plan für Version 2: Schalten über Home Assistant, Modellvergleich |
+| [docs/PLAN_SATELLITEN.md](docs/PLAN_SATELLITEN.md) | Plan: mehrere Mikrofone im Raum kombinieren, Testaufbau mit Raspberry Pis |
 | [docs/GESCHWINDIGKEIT.md](docs/GESCHWINDIGKEIT.md) | Messwerte, was schon schneller gemacht wurde, weitere Ideen |
 | [hardware/README.md](hardware/README.md) | 3D-Druck-Gehäuse (CM4 flach und Pi-5-Version) |
 | [CLAUDE.md](CLAUDE.md) | Hinweise für die Weiterentwicklung mit Claude Code |
