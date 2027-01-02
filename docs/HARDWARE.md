@@ -20,8 +20,11 @@
 | Lautsprecher | **Visaton FRS 5 X** (5 cm, 8 Ω) | in geschlossener Kammer, strahlt auf einen Schallkegel (Rundumklang) |
 | Rechner | CM4 + CM4-NANO (flaches Gehäuse) oder Pi 5 (hohes Gehäuse) | |
 
+**Erfahrung mit der XVF3800 (Januar 2027):** Die Aufnahme funktioniert noch nicht perfekt, für große Räume ist sie noch nicht gut genug.
+
 Die XVF3800 ist teuer. Günstigere Ideen und ihre Grenzen:
 
+- **Mehrere kleine Mikrofone in den Ecken des Raumes** (z. B. reSpeaker Lite): Idee für größere Räume, **noch nicht getestet**.
 - **Tascam / beliebiges USB-Mikro**: funktioniert, aber ohne AEC hört das Mikro die eigene Ausgabe →
   Halbduplex (Mikro ist taub, solange er spricht). Wake-Word-Fehlauslösungen sind häufiger.
 - **INMP441 (I²S, MEMS)**: billig, aber ebenfalls ohne AEC und ohne Beamforming; braucht Overlay und eigenen

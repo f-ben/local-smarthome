@@ -129,6 +129,18 @@ PC, hat dieselben Schnellzugriffe wie die Handy-App und einen Chat mit Mikrofon 
 Runde 3D-Druck-Gehäuse für Mikrofon-Array (XVF3800) und Lautsprecher, wahlweise **flach mit Compute Module 4**
 (links) oder **höher mit Raspberry Pi 5** (rechts). Dateien, Maße und Anleitung: [hardware/README.md](hardware/README.md).
 
+**Stand in der Praxis:**
+
+- **Mikrofon (XVF3800): noch nicht perfekt.** Die Aufnahme klappt nicht immer zuverlässig, und für große Räume ist sie noch nicht gut
+  genug. Läuft nebenher ein Fernseher, überhört das Gerät öfter das Wake Word.
+- **Mitschnitt zum Verbessern:** Damit es in den eigenen Räumen besser klappt, kann das Gerät das Mikrofon über mehrere Tage
+  aufnehmen, auf ein NAS oder ein Laufwerk am Pi. Die Aufnahmen wertet man später am PC aus und findet so die passenden Einstellungen.
+  Der Mitschnitt ist ab Werk aus und wird im Webinterface eingeschaltet ([docs/MIKROFON_MESSUNG.md](docs/MIKROFON_MESSUNG.md)).
+- **Mögliche Alternative, noch nicht getestet:** mehrere kleine Mikrofone in den Ecken des Raumes, zum Beispiel reSpeaker Lite. Ob das
+  besser funktioniert, muss sich erst in der Praxis zeigen.
+- **Android-App: alltagstauglich.** Sie funktioniert sehr gut und ist die zuverlässige Alternative, wenn das Gerät im Raum einen nicht
+  versteht ([docs/ANDROID_APP.md](docs/ANDROID_APP.md)).
+
 <p align="center">
   <img src="hardware/gehaeuse_cm4/bilder/3_explosion.png" alt="Explosionszeichnung Gehäuse mit CM4: Fuß mit Schallkegel, Körper, Lautsprecher, Trennplatte, CM4 mit CM4-NANO, XVF3800, Deckel mit Lochgitter" width="45%">
   <img src="hardware/gehaeuse_pi5/bilder/3_explosion.png" alt="Explosionszeichnung Gehäuse mit Raspberry Pi 5: Fuß mit Schallkegel, gelochter Körper, Lautsprecher, Trennplatte, Raspberry Pi 5, XVF3800, Deckel mit Lochgitter" width="45%">
