@@ -204,6 +204,17 @@ def test_passwort_hash():
     assert passwort_pruefen("abc12345", h) and not passwort_pruefen("falsch", h) and not passwort_pruefen("x", "kaputt")
 
 
+def test_neuer_name_steht_ohne_neustart_des_webinterface_oben(web):
+    """Ben, 31.12.2026: Oben links stand weiter „Jarvis“. Der Name kam aus dem Stand beim Start des Webinterface."""
+    c, app, *_ = web
+    c.anmelden()
+    pfad = app.basis / "config.yaml"
+    pfad.write_text("assistent:\n  name: Computer\n", encoding="utf-8")
+    assert c("/api/status")[1]["name"] == "Computer"
+    pfad.write_text("assistent: [kaputt\n", encoding="utf-8")
+    assert c("/api/status")[1]["name"] == "Computer"          # gerade nicht lesbar: der letzte bleibt
+
+
 def test_seite_und_anmeldung(web):
     c, app, _, _ = web
     code, seite = c("/")

@@ -70,6 +70,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import de.wohnzimmer.assistent.AppModell
@@ -92,7 +93,11 @@ fun UnterhaltungBildschirm(modell: AppModell) {
     val liste = rememberLazyListState()
     val mikro = mitMikrofon { modell.zuhoeren(Ziel.FRAGE) }
 
-    LaunchedEffect(Unit) { modell.kopfzeileLaden() }
+    // Auch wenn die App aus dem Hintergrund zurückkommt: Morgens läuft der Mitschnitt wieder, dann gehört das Ausrufezeichen hin
+    LifecycleResumeEffect(offline) {
+        modell.kopfzeileLaden()
+        onPauseOrDispose { }
+    }
     // Immer ganz ans Ende rollen (nicht nur an den Anfang der letzten Blase), auch während die Antwort wächst –
     // egal ob getippt oder gesprochen
     val letzteLaenge = z.nachrichten.lastOrNull()?.text?.length ?: 0
@@ -144,6 +149,18 @@ fun UnterhaltungBildschirm(modell: AppModell) {
                 else -> null
             },
             knopf = R.drawable.ic_aktualisieren, knopfText = "Neue Unterhaltung", onKnopf = modell::neueUnterhaltung,
+            linksDaneben = if (offline) emptyList() else listOfNotNull(
+                kopf.mikrofonAn?.let { an ->
+                    KopfKnopf(
+                        if (an) R.drawable.ic_mikro else R.drawable.ic_mikro_aus,
+                        if (an) "Mikrofon im Raum ausschalten" else "Mikrofon im Raum einschalten",
+                        rot = !an, onKlick = modell::mikrofonImRaumSchalten,
+                    )
+                },
+                if (kopf.mitschnitt) {
+                    KopfKnopf(R.drawable.ic_ausrufezeichen, "Im Raum nicht gehört melden", onKlick = modell::imRaumNichtGehoert)
+                } else null,
+            ),
         )
 
         LazyColumn(

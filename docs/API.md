@@ -62,8 +62,10 @@ Antwort: `{"token": "…", "name": "<Name des Assistenten>"}`. Den `token` gibt 
 | `GET /api/app/geraete` | – | `{geraete: [{entity, name, bereich}]}` – Lichter und Schalter aus Home Assistant (nur freigegebene) |
 | `POST /api/app/sprechen` | `{text, strom}` (höchstens 600 Zeichen) | Ton mit der eingestellten Stimme – für die Sprachausgabe „Remote“. `strom: true`: `audio/pcm` (16 bit, mono, Abtastrate im Kopf `X-Sample-Rate`) in Stücken (`chunked`), sobald die Stimme sie liefert; bricht der Ton ab, fehlt das Endstück. Ohne `strom` (App bis 22.12.2026): der ganze Satz als `audio/wav` |
 | `POST /api/app/hoeren` | rohe WAV-Datei (16 kHz, mono, 16 bit, max. 2 MB) | `{text}`, erkannt mit dem eingestellten `stt.anbieter` |
+| `POST /api/app/mikrofon` | `{an: true\|false}` | `{mikrofon_an}` – Mikrofon des Geräts im Raum ein- oder ausschalten (nicht das vom Handy). Stand: `assistent.mikrofon_an` im Status, `null` = nicht schaltbar |
+| `POST /api/app/nicht_gehoert` | `{}` | `{ok: true}` – im Raum nicht gehört: markiert im laufenden Mikrofon-Mitschnitt die letzten 2 Minuten; `400 {fehler}`, wenn keiner läuft (`assistent.mitschnitt` im Status) |
 | `POST /api/app/vergessen` | `{}` | `{ok: true}` – der Verlauf der App ist gelöscht, der im Wohnzimmer bleibt |
-| `GET /api/app/musik` | – | Musik vom NAS und Radio: `{eingerichtet, zustand: spielt\|pause\|gestoppt\|aus, name, position, anzahl, lautstaerke, titel: {pfad, kuenstler, album, titel, nummer, dauer}, zeit_s, dauer_s, bibliothek: {titel, listen, laeuft, eingelesen_um, fehler}}`; ohne Musik `{eingerichtet: false}`. Dazu `art` (`sammlung` oder `radio`), `sammlung` (gibt es eine Musiksammlung?) und beim Radio `sender: {id, name}` sowie `laeuft` (Titel, falls der Sender ihn mitschickt); `titel` ist dann der Sendername, `zeit_s` und `dauer_s` sind leer |
+| `GET /api/app/musik` | – | Musik vom NAS und Radio: `{eingerichtet, zustand: spielt\|pause\|gestoppt\|aus, name, position, anzahl, lautstaerke, lautstaerke_max, titel: {pfad, kuenstler, album, titel, nummer, dauer}, zeit_s, dauer_s, bibliothek: {titel, listen, laeuft, eingelesen_um, fehler}}`; ohne Musik `{eingerichtet: false}`. Dazu `art` (`sammlung` oder `radio`), `sammlung` (gibt es eine Musiksammlung?) und beim Radio `sender: {id, name}` sowie `laeuft` (Titel, falls der Sender ihn mitschickt); `titel` ist dann der Sendername, `zeit_s` und `dauer_s` sind leer |
 | `GET /api/app/radio` | – | `{sender: [{id, name, url}], stand}` – die Radiostationen in der eingetragenen Reihenfolge |
 | `POST /api/app/radio` | `{name, url}` anlegen · `{id, name, url}` ändern · `{loeschen: id}` | die neue Liste wie `GET`, dazu `ok`; `400 {fehler}` bei doppeltem oder fehlendem Namen, einer Adresse ohne `http(s)://`, mehr als 50 Sendern oder einer `id`, die es nicht mehr gibt. Gilt sofort |
 | `GET /api/app/musik/suche` | `?q=queen` | `{kuenstler: [{name, titel}], alben: [{name, kuenstler, titel}], titel: [...], listen: [...]}` |
@@ -253,6 +255,8 @@ Anmeldung gesperrt.
 | `/api/env` | Schlüssel maskiert | `{name, wert}`; `wert: ""` entfernt den Schlüssel |
 | `/api/dienst` | | `{aktion: start\|stop\|restart}` |
 | `/api/sagen` | | `{text}` – Assistent spricht den Text |
+| `/api/mikrofon` | | `{an: true\|false}` – Mikrofon des Geräts ein- oder ausschalten wie `POST /api/app/mikrofon` |
+| `/api/nicht_gehoert` | | `{}` – im laufenden Mikrofon-Mitschnitt die letzten 2 Minuten markieren |
 | `/api/fragen` | | `{text, laut, kachel, anhaenge}` – Unterhaltung der Übersicht und, mit `kachel: true` (keine Rückfragen), die Kacheln der Schnellzugriff-Vorschau, Server-Sent Events wie [Fragen](#fragen); derselbe Verlauf wie die App. `anhaenge` (optional) wie bei [Anhänge](#anhänge), der Körper darf dafür rund 67 MB groß sein (sonst `413`) |
 | `/api/schalten` | | `{entity}` – Licht oder Schalter umschalten wie `POST /api/app/schalten` (Vorschau im Schnellzugriff) |
 | `/api/vergessen` | | `{}` – neue Unterhaltung (Verlauf der App/Übersicht löschen) |
@@ -287,7 +291,9 @@ Webinterface reicht die App- und Verwaltungsanfragen dorthin weiter.
 
 | Endpunkt | Inhalt |
 |---|---|
-| `GET /zustand` | Zustand, Pegel, Wake-Word-Score, letzte Frage und Antwort |
+| `GET /zustand` | Zustand, Pegel, Wake-Word-Score, letzte Frage und Antwort, Mikrofon an (`mikrofon_an`), Stand des Mikrofon-Mitschnitts (`mikro_messung`, sonst null) |
+| `POST /mikrofon` | `{an: true\|false}` → `{mikrofon_an}`; 400, wenn `an` kein Wahrheitswert ist. Gespeichert in `daten/mikrofon.json`, gilt auch nach einem Neustart |
+| `POST /nicht_gehoert` | im laufenden Mikrofon-Mitschnitt die letzten 2 Minuten markieren; 400, wenn keiner läuft |
 | `GET /freigaben/live` | Geräteliste und Änderungen aus Home Assistant für `/api/freigaben/live` |
 | `GET /appstatus` | wie `/zustand` plus Lautstärke, Ausgabe, Timer, Stromverbrauch (`strom.zaehler_sensor`) und Gerätezustände (`?geraete=…`). Der Stromwert wird höchstens einmal pro Minute aus Home Assistant gelesen; beim ersten Abruf wird bis 2 s gewartet, danach nie |
 | `POST /sagen` | `{text}` – Assistent spricht |

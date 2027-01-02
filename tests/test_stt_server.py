@@ -58,7 +58,7 @@ def test_pi_spricht_mit_eigenem_server(stt, tmp_path, monkeypatch):
     cfg = _cfg(tmp_path, url)
     assert cfg["stt"]["url"] == url + "/audio/transcriptions" and cfg["stt"]["api_key"] == "geheim"
     assert stt_erstellen(cfg).transkribieren(np.zeros(16000, dtype=np.int16)) == "Mach das Licht an."
-    assert gesehen == [(16000, "Jarvis")]
+    assert gesehen == [(24000, "Jarvis")]      # davor 0,5 s Stille, damit Parakeet die Sprache sicherer trifft
 
 
 def test_eigener_server_bekommt_keinen_groq_schluessel(tmp_path, monkeypatch):

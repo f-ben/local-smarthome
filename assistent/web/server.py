@@ -188,6 +188,7 @@ class App:
     def __init__(self, cfg: dict, basis: Path = BASIS, run=ausfuehren, bt=None, audioweg=None, modelle=None,
                  musikquelle=None):
         self.cfg = cfg
+        self._name_stand = 0                # config.yaml-Stand, aus dem der Name stammt
         self.basis = Path(basis)
         self.run = run
         self.musikquelle = musikquelle or Musikquelle(run)
@@ -393,6 +394,21 @@ class App:
     def config_lesen(self) -> dict:
         pfad = self.basis / "config.yaml"
         return {"text": pfad.read_text(encoding="utf-8") if pfad.exists() else ""}
+
+    def name(self) -> str:
+        """assistent.name, wie er jetzt in config.yaml steht. self.cfg ist der Stand vom Start des Webinterface, und der
+        Knopf „Neustart“ startet nur den Assistenten: Ein neuer Name kam sonst nie oben links an."""
+        pfad = self.basis / "config.yaml"
+        try:
+            stand = pfad.stat().st_mtime_ns
+            if stand != self._name_stand:          # die Seite fragt alle paar Sekunden
+                daten = yaml_laden(pfad.read_text(encoding="utf-8"), "config.yaml") or {}
+                self._name_stand = stand
+                self.cfg.setdefault("assistent", {})["name"] = str((daten.get("assistent") or {}).get("name")
+                                                                    or STANDARD["assistent"]["name"])
+        except Exception:  # noqa: BLE001
+            log.debug("Name nicht aus config.yaml lesbar", exc_info=True)      # dann gilt der letzte
+        return str(self.cfg.get("assistent", {}).get("name") or "Assistent")
 
     def config_speichern(self, text: str) -> dict:
         if len(text) > 200_000:
@@ -663,7 +679,7 @@ def handler_fuer(app: App):
                 return self._json(*app.steuerung_anfrage("/geraete", timeout=15))
             if p == "/api/status":
                 return self._json(200, {"system": app.system.status(), "assistent": app._steuerung("/zustand"),
-                                        "name": app.cfg["assistent"]["name"]})
+                                        "name": app.name()})
             if p == "/api/assistent":
                 return self._json(200, app._steuerung("/zustand"))
             if p == "/api/logs":
@@ -749,9 +765,11 @@ def handler_fuer(app: App):
                     pfad += "?geraete=" + quote(geraete[:600], safe=",")
                 code, z = app.steuerung_anfrage(pfad, timeout=5)
                 assistent = {k: z.get(k) for k in ("zustand", "spricht", "letzte_frage", "letzte_antwort", "letzte_zeit",
-                                                     "lautstaerke", "ausgabe", "timer", "strom_kw",
+                                                     "lautstaerke", "ausgabe", "timer", "strom_kw", "mikrofon_an",
                                                      "geraete")} if code == 200 else None
-                return self._json(200, {"name": app.cfg.get("assistent", {}).get("name", "Assistent"),
+                if assistent is not None:    # der Ausrufezeichen-Knopf der App ist nur zu sehen, solange der Mitschnitt läuft
+                    assistent["mitschnitt"] = (z.get("mikro_messung") or {}).get("zustand") == "läuft"
+                return self._json(200, {"name": app.name(),
                                         "assistent": assistent, "pc_musik": True})   # Windows-App: Musik per Chat geht
             if p == "/api/app/befehle":
                 return self._json(200, {"befehle": app.app_befehle()})
@@ -788,7 +806,7 @@ def handler_fuer(app: App):
                     time.sleep(1)
                     return self._json(401, {"fehler": "Code falsch oder abgelaufen – im Webinterface neu erzeugen"})
                 return self._json(200, {"token": ergebnis["token"],
-                                        "name": app.cfg.get("assistent", {}).get("name", "Assistent")})
+                                        "name": app.name()})
             geraet = self._app_geraet()
             if geraet is None:
                 return
@@ -819,6 +837,10 @@ def handler_fuer(app: App):
             if p == "/api/app/sprechen":         # App bis 0.3: ganzer Satz als WAV
                 code, art, roh = app.steuerung_roh("/sprechen", {"text": str(d.get("text", ""))[:600]})
                 return self._senden(code, roh, art)
+            if p == "/api/app/mikrofon":         # das Mikrofon am Gerät im Raum, nicht das vom Handy
+                return self._json(*app.steuerung_anfrage("/mikrofon", {"an": d.get("an")}))
+            if p == "/api/app/nicht_gehoert":    # „im Raum nicht gehört“: wie der Knopf in der Übersicht, mit der App hat es nichts zu tun
+                return self._json(*app.steuerung_anfrage("/nicht_gehoert", {}))
             if p == "/api/app/vergessen":
                 return self._json(*app.steuerung_anfrage("/vergessen", {}))
             if p == "/api/app/musik":
@@ -996,6 +1018,10 @@ def handler_fuer(app: App):
             if p == "/api/system/neustart":
                 rc, aus = app.system.neustarten()
                 return self._befehl_ergebnis(rc, aus)
+            if p == "/api/mikrofon":
+                return self._json(200, app._steuerung("/mikrofon", {"an": d.get("an")}))
+            if p == "/api/nicht_gehoert":
+                return self._json(200, app._steuerung("/nicht_gehoert", {}))
             if p == "/api/sagen":
                 return self._json(200, app._steuerung("/sagen", {"text": str(d.get("text", ""))[:500]}))
             if p == "/api/wlan":

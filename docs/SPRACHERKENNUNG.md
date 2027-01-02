@@ -15,6 +15,19 @@ bewusst nicht heimlich auf die Cloud aus.
 
 Als Dienst, auf dem Assistenten selbst oder auf einem Server: [SPRACHSERVER.md](SPRACHSERVER.md).
 
+## Parakeet und die falsche Sprache
+
+Parakeet v3 rät die Sprache selbst, einen Schalter „immer Deutsch“ gibt es nicht. Manche Aufnahmen stehen auf der Kippe: „Alexa,
+welche Timer hast du gerade?“ wurde je nach ein paar Zehntelsekunden Versatz zu „Alexa.“ oder „Alexa, you can't.“ (gemessen am
+31.12.2026; Lautstärke, Kanal und Stille am Ende halfen nicht). Dagegen gibt es zwei Dinge:
+
+- `stt.server_stille_davor_ms: 500`: eine halbe Sekunde Stille vor jeder Aufnahme. Zehn klare Befehle: 10 statt 9 richtig, die
+  Timer-Frage mit 0,4 bis 0,55 s 14 von 16, mit 0,1 oder 0,3 s 0 von 8.
+- `stt.server_zweiter_versuch: true`: Kam nichts oder Englisch zurück, obwohl länger gesprochen wurde, geht dieselbe Aufnahme mit 0,4 s
+  Stille noch einmal hin.
+
+Reicht das nicht: Canary lässt sich fest auf Deutsch stellen, siehe [OFFENE_PUNKTE.md](OFFENE_PUNKTE.md) Punkt 40.
+
 ## Auf dem PC (Windows)
 
 ```powershell

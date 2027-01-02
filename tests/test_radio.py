@@ -329,6 +329,13 @@ def test_mpv_optionen_fuer_sender(tmp_path):
     assert "--network-timeout=10" in befehle[0] and any("reconnect_streamed=1" in o for o in befehle[0])
 
 
+@pytest.mark.parametrize("mono", [False, True])
+def test_mono_fuer_die_echounterdrueckung(tmp_path, mono):
+    """Die XVF3800 kennt als Referenz nur den linken Kanal: Stereo-Musik blieb im Mikrofon (gemessen 31.12.2026)."""
+    m = Musik(_cfg(tmp_path, mono=mono, mpv_optionen=["--replaygain=album"]), beobachten=False)
+    assert m.mpv.optionen == (["--audio-channels=mono"] if mono else []) + ["--replaygain=album"]
+
+
 # ---------------------------------------------------------------- Ohne NAS
 
 def test_radio_ohne_nas(tmp_path):

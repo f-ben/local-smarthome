@@ -350,6 +350,42 @@ class ApiTest {
     }
 
     @Test
+    fun imRaumNichtGehoert() = runBlocking {
+        antworten["/api/app/nicht_gehoert"] = 200 to """{"ok": true}"""
+        Api(adresse, "k").imRaumNichtGehoert()
+        assertEquals("POST /api/app/nicht_gehoert", anfragen.single().first)          // keine Frage an die KI
+        antworten["/api/app/nicht_gehoert"] = 400 to """{"fehler": "Es läuft gerade kein Mikrofon-Mitschnitt."}"""
+        try {
+            Api(adresse, "k").imRaumNichtGehoert()
+            fail()
+        } catch (e: ApiFehler.Server) {
+            assertEquals("Es läuft gerade kein Mikrofon-Mitschnitt.", e.message)
+        }
+    }
+
+    @Test
+    fun mikrofonImRaumSchalten() = runBlocking {
+        antworten["/api/app/mikrofon"] = 200 to """{"mikrofon_an": false}"""
+        assertEquals(false, Api(adresse, "k").mikrofonSchalten(false))
+        assertEquals("POST /api/app/mikrofon", anfragen.single().first)
+        antworten["/api/app/status"] = 200 to """{"name": "Alexa", "assistent": {"zustand": "bereit", "mikrofon_an": false}}"""
+        assertEquals(false, Api(adresse, "k").status().assistent!!.mikrofonAn)
+        // älterer Pi bzw. Assistent ohne Mikrofon: kein Knopf
+        antworten["/api/app/status"] = 200 to """{"name": "Alexa", "assistent": {"zustand": "bereit"}}"""
+        assertEquals(null, Api(adresse, "k").status().assistent!!.mikrofonAn)
+        antworten["/api/app/status"] = 200 to """{"name": "Alexa", "assistent": {"zustand": "bereit", "mikrofon_an": null}}"""
+        assertEquals(null, Api(adresse, "k").status().assistent!!.mikrofonAn)
+    }
+
+    @Test
+    fun knopfNurMitMitschnitt() = runBlocking {
+        antworten["/api/app/status"] = 200 to """{"name": "Alexa", "assistent": {"zustand": "bereit", "mitschnitt": true}}"""
+        assertEquals(true, Api(adresse, "k").status().assistent!!.mitschnitt)
+        antworten["/api/app/status"] = 200 to """{"name": "Alexa", "assistent": {"zustand": "bereit"}}"""     // älterer Pi
+        assertEquals(false, Api(adresse, "k").status().assistent!!.mitschnitt)
+    }
+
+    @Test
     fun piNichtErreichbar() = runBlocking {
         val port = server.address.port
         server.stop(0)

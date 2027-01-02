@@ -58,7 +58,7 @@ SEITE_PROMPT = ("Entscheide, was der Nutzer möchte. Antworte nur mit JSON.\n"
 OHNE_WEBSUCHE_HINWEIS = """- Du hast keinen Internetzugang. Bei Fragen nach aktuellen Ereignissen, Preisen oder Öffnungszeiten sag ehrlich, dass du das nicht nachschauen kannst, statt zu raten."""
 
 SMARTHOME_HINWEIS = """
-- Zum Schalten im Haus (Licht, Geräte, Rollos, Heizung, Szenen) nutze "smarthome_schalten" und übergib den Auftrag als einen ganzen Satz, mit allen Räumen und Ausnahmen. Meldet es einen Fehler, sag das ehrlich. Ob etwas an, offen oder warm ist, fragst du mit "smarthome_frage".
+- Zum Schalten im Haus (Licht, Geräte, Rollos, Heizung, Szenen, Skripte) nutze "smarthome_schalten" und übergib den Auftrag als einen ganzen Satz, mit allen Räumen und Ausnahmen. Meldet es einen Fehler, sag das ehrlich. Ob etwas an, offen oder warm ist, fragst du mit "smarthome_frage".
 - Bei vagen Wünschen ("mach es gemütlich") formulierst du selbst einen klaren Auftrag, zum Beispiel gedimmtes Licht im genannten Raum.
 - "Bluetooth koppeln/pairing" ohne Box heißt: das Gerät als Lautsprecher fürs Handy sichtbar machen (bluetooth_koppeln). Geht es um eine Box, über die DU spielen sollst ("kopple die Box", "verbinde dich mit der Soundcore"), nimm box_neu_koppeln bzw. für bekannte Boxen ausgabe_waehlen.
 - Für die Einkaufsliste nutze immer die einkaufsliste-Werkzeuge (nicht smarthome_schalten). Auch Links (z. B. zum Rezept) dürfen als eigener Eintrag drauf. Beim Vorlesen die Artikel natürlich aufzählen ("Milch, Butter und drei Äpfel"), bei vielen erst die Anzahl nennen.
@@ -200,7 +200,7 @@ KOMPAKT_AUFTRAG = "Du bist ein Sprachassistent im Wohnzimmer. Antworte kurz auf 
 KOMPAKT_REGELN = {
     "websuche": "Für Aktuelles (Nachrichten, Preise, Termine, Rezepte) rufe websuche auf und fasse die Treffer in "
                 "eigenen Worten zusammen.",
-    "smarthome_schalten": "Für Licht, Geräte, Heizung, Rollos und Szenen rufe smarthome_schalten mit dem ganzen Auftrag als "
+    "smarthome_schalten": "Für Licht, Geräte, Heizung, Rollos, Szenen und Skripte rufe smarthome_schalten mit dem ganzen Auftrag als "
                           "Satz auf. Fragen nach dem Zustand im Haus beantwortest du mit smarthome_frage.",
     "einkaufsliste_hinzufuegen": "Für die Einkaufsliste rufe einkaufsliste_hinzufuegen mit allen Artikeln als Liste "
                                  "auf (nur die Zutat, ohne Mengen). Ein Link zum Rezept darf als eigener Eintrag "

@@ -107,9 +107,25 @@ def raumliste(geraete: list[dict]) -> list[str]:
     return sorted(raeume) + sorted((etagen | aliase) - raeume)
 
 
-def schalt_prompt(raeume=()) -> str:
+ABLAEUFE_HOECHSTENS = 40       # so viele Namen stehen höchstens im Prompt
+
+
+def ablaeufe(geraete: list[dict]) -> list[tuple[str, str]]:
+    """Freigegebene Skripte und Schalter aus Vorlagen als (Name, Geräteart), für die Prompts. Ihr Name verrät nicht, dass man sie
+    schalten kann: Aus „Staubsauger wischen“ machte gemma-4 „Staubsaugerroboter starten“ und traf die Kindersicherung (01.01.2027)."""
+    aus = {(" ".join(g["name"].split()), _art(g["entity_id"])) for g in geraete if g.get("darf") and g["name"].strip() and (
+        _art(g["entity_id"]) == "script" or _art(g["entity_id"]) == "switch" and g.get("integration") == "template")}
+    if len(aus) > ABLAEUFE_HOECHSTENS:
+        log.info("%d Skripte und Vorlagen freigegeben, die KI bekommt nur %d davon genannt", len(aus), ABLAEUFE_HOECHSTENS)
+    return sorted(aus)[:ABLAEUFE_HOECHSTENS]
+
+
+def schalt_prompt(raeume=(), ablaeufe=()) -> str:
     dienste = "\n".join(f"- {DIENST_TEXTE[d]}" for d in DIENSTE)
     liste = f"\nRaumliste: {', '.join(raeume)}" if raeume else ""
+    if ablaeufe:
+        liste += ("\nDiese Abläufe startet man über ihren Namen, auch wenn nur der Name gesagt wird: dienst turn_on, der Name genau so in "
+                  "geraete, domain in Klammern: " + ", ".join(f"{name} ({domain})" for name, domain in ablaeufe))
     return SCHALT_PROMPT.replace("{dienste}", dienste).replace("{raeume}", liste).rstrip()
 
 
@@ -976,7 +992,7 @@ def _aktion_lesen(roh, haus: _Haus, satz: str, auswahl: Auswahl | None) -> _Akti
     if geraete:
         for g in geraete:
             try:
-                genannt[g] = _geraet(g, bereiche, pool, domain, werte or wertfehler, haus, auswahl)
+                genannt[g] = _geraet(g, bereiche, pool, domain, dienst, werte or wertfehler, haus, auswahl)
             except SchaltFehler as e:       # der unpassende Wert zuerst: Darauf bekommt die KI einen zweiten Versuch (27.12.2026)
                 raise wertfehler or e
             ids |= genannt[g]
@@ -996,7 +1012,18 @@ def _aktion_lesen(roh, haus: _Haus, satz: str, auswahl: Auswahl | None) -> _Akti
     return _Aktion(domain, dienst, werte, rest, verschont, alle and not geraete, genannt, ueberall=not geraete and not bereiche)
 
 
-def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, auswahl) -> set[str]:
+def _namensgleich(wunsch: str, bereiche, domain: str, haus: _Haus) -> list[str]:
+    """Skripte, die genau so heißen wie gesagt, und umgekehrt: „Staubsauger wischen“ kann ein Skript sein oder ein Schalter aus einer
+    Vorlage, das hört niemand heraus. Nur der ganze Name zählt, denn was ein Skript tut, ist nicht zu sehen."""
+    arten = AN_AUS if domain == "script" else ("script",) if domain in AN_AUS else ()
+    name = haus.w(wunsch) - _ALLGEMEIN
+    dort = set().union(*(haus.im_raum(b, arten) for b in bereiche)) if bereiche and arten else set()
+    return [e for e in haus.art(*arten) if haus.heisst(e, name) and (not bereiche or e in dort or not haus.raum[e])]
+
+
+def _geraet(wunsch, bereiche, pool, domain, dienst, werte, haus: _Haus, auswahl) -> set[str]:
+    if domain == "script":      # „Starte das Skript Staubsauger wischen“
+        wunsch = re.sub(r"^\s*(das\s+)?skript\s+", "", wunsch, flags=re.IGNORECASE)
     ohne_raum = [e for e in haus.art(domain) if not haus.raum[e]] if bereiche else []
     andere = [d for d in AN_AUS if d != domain] if domain in AN_AUS and not werte else []
     # dieselben Räume, aber die anderen Gerätearten
@@ -1018,6 +1045,11 @@ def _geraet(wunsch, bereiche, pool, domain, werte, haus: _Haus, auswahl) -> set[
     eigen = haus.w(wunsch) - _ALLGEMEIN
     if treffer and andere and eigen and not any(haus.heisst(e, eigen) for e in treffer):
         genau = [e for e in haus.art(*andere) if e in dort and haus.heisst(e, eigen) and not _weg(haus.alle[e])]
+        if genau:
+            treffer, klar = genau, haus.eindeutig(wunsch, genau)
+    # Ein gleichnamiges Gerät geht vor, das Skript kommt erst danach
+    if dienst == "turn_on" and not werte and not any(haus.heisst(e, eigen) for e in (*treffer, *(x for x in haus.art(*andere) if x in dort))):
+        genau = _namensgleich(wunsch, bereiche, domain, haus)
         if genau:
             treffer, klar = genau, haus.eindeutig(wunsch, genau)
     if not treffer and andere:      # andere Geräteart, aber nur wenn der ganze Name passt („Lampe“ ist kein Ventilator)

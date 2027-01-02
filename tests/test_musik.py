@@ -533,10 +533,44 @@ def test_start_mit_umgerechneter_lautstaerke(musik):
     assert musik.mpv.volume == mpv_lautstaerke(40)
 
 
-def test_standard_lautstaerke_ist_60():
+def test_standard_lautstaerke_und_grenze_sind_40():
+    """Radio bei 100 % war 13 dB lauter als die Stimme bei 70 % (gemessen 31.12.2026). Bens Vorgabe: höchstens 40 %."""
     from assistent.config import STANDARD
 
-    assert STANDARD["musik"]["lautstaerke"] == 60
+    assert STANDARD["musik"]["lautstaerke"] == STANDARD["musik"]["max_prozent"] == 40
+
+
+@pytest.fixture
+def begrenzt(bib, tmp_path):
+    def bauen(**mehr):
+        cfg = {"daten_ordner": str(tmp_path / "daten"),
+               "musik": {"ordner": str(bib.ordner), "lautstaerke": 40, "schritt": 10, "max_prozent": 40, **mehr}}
+        return Musik(cfg, bibliothek=bib, mpv=MpvAttrappe(), beobachten=False)
+    return bauen
+
+
+def test_lauter_als_die_grenze_geht_nicht(begrenzt):
+    from assistent.musik import ERLEDIGT
+
+    m = begrenzt()
+    m.abspielen("Queen", "kuenstler")
+    assert m.status()["lautstaerke_max"] == 40
+    for befehl in (("lauter",), ("lautstaerke", 80), ("lauter", 50)):
+        text = m.steuern(*befehl)
+        assert text == "Die Musik steht jetzt auf 40 Prozent, lauter geht nicht."
+        assert not text.startswith(ERLEDIGT)             # wird gesprochen, nicht nur der Bestätigungston
+        assert m.lautstaerke == 40 and m.mpv.volume == mpv_lautstaerke(40)
+    assert m.steuern("leiser") == "Musik auf 30 Prozent." and m.steuern("lauter") == "Musik auf 40 Prozent."
+
+
+def test_gespeicherte_lautstaerke_ueber_der_grenze(begrenzt, tmp_path):
+    """In musik.json stand noch 100 %: Nach dem Update darf die Musik trotzdem nicht lauter starten."""
+    (tmp_path / "daten").mkdir(exist_ok=True)
+    (tmp_path / "daten" / "musik.json").write_text('{"lautstaerke": 100}', encoding="utf-8")
+    m = begrenzt()
+    m.abspielen("Queen", "kuenstler")
+    assert m.lautstaerke == 40 and m.mpv.volume == mpv_lautstaerke(40)
+    assert begrenzt(max_prozent=100).lautstaerke == 100
 
 
 def test_ausgabe_pruefen_meldet_fehlende_ausgabe(musik, caplog):

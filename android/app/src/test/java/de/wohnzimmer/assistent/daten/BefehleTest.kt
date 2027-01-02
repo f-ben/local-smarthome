@@ -49,6 +49,8 @@ class BefehleTest {
         val z = AssistentZustand(zustand = "bereit", letzteAntwort = "Licht ist an, 60 Prozent.", letzteZeit = 1000.0)
         assertEquals("bereit", BefehleLogik.zustandText(z))
         assertEquals("spricht gerade", BefehleLogik.zustandText(z.copy(spricht = true)))
+        assertEquals("Mikrofon aus", BefehleLogik.zustandText(z.copy(mikrofonAn = false)))
+        assertEquals("denkt nach", BefehleLogik.zustandText(z.copy(zustand = "arbeiten", mikrofonAn = false)))
         assertEquals("Assistent läuft nicht", BefehleLogik.zustandText(null))
         assertEquals("„Licht ist an, 60 Prozent.“", BefehleLogik.grosseZeile(z, 1100.0))
         assertEquals("Alles ruhig", BefehleLogik.grosseZeile(z, 1000.0 + 601))

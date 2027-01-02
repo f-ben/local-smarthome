@@ -46,6 +46,12 @@ Neuer Eintrag:
 - **Beleg:** Test, Messung, Commit
 ```
 
+### 31.12.2026, 11:57 – Ben stellt die Denkphase auf seinem Pi auf „aus“
+- **Warum:** „Travis“ (ein Hörfehler) wurde im Netz gesucht, dann dachte Gemma 26B bei OVH 19,7 s nach und kam leer zurück.
+- **Geändert:** nur Bens `config.yaml`: `lokal.denken: websuche` → `aus`. Am Programm und am Standard (`aus`) ändert sich nichts.
+  Gegen den Grund vom 21.12. spricht: Den Vorteil beim Lesen von Webseiten zeigten damals kleine Modelle, Gemma 26B war nicht dabei.
+- **Beleg:** Log vom 31.12.2026, 11:52 und 11:57
+
 ### 31.12.2026 – „Keine Suche nötig“ heißt auch keine Denkphase
 - **Warum:** „Wie viele Tage sind es vom … bis zum …“: Vorentscheidung sagte „nein“, die Wortliste schaltete trotzdem die
   Denkphase ein. 20 s, leere Antwort, zweiter Versuch ohne Denken. Von Ben so entschieden.

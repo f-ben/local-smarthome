@@ -180,6 +180,26 @@ def test_auswahl_zeigt_den_wert_aus_der_config(anbieter):
     assert len(regler.ALLE["websuche.anbieter"]["optionen"]) == 4          # die Vorlage selbst bleibt unverändert
 
 
+@pytest.mark.parametrize("vorher, gewaehlt, nachher", [(0, True, 1), (1, False, 0)])
+def test_mikrofon_kanal_als_schalter(tmp_path, vorher, gewaehlt, nachher):
+    """In config.yaml steht die Kanalnummer, nicht true/false (False == 0 ging sonst als fertiger Wert durch)."""
+    m, _ = _modelle(tmp_path, text=f"audio:\n  kanal: {vorher}   # Mikro\n")
+
+    def lesen():
+        return next(r for g in m.regler()["gruppen"] for r in g["regler"] if r["schluessel"] == "audio.kanal")
+    assert lesen()["wert"] is not gewaehlt and lesen()["texte"] == ["Kanal 0", "Kanal 1"]
+    assert m.regler_speichern({"audio.kanal": gewaehlt})["ok"]
+    assert f"kanal: {nachher}   # Mikro" in (tmp_path / "config.yaml").read_text(encoding="utf-8")
+    assert type(laden(tmp_path / "config.yaml")["audio"]["kanal"]) is int and lesen()["wert"] is gewaehlt
+    assert "fehler" in m.regler_speichern({"audio.kanal": 2})
+
+
+def test_musik_mono_als_schalter(tmp_path):
+    m, _ = _modelle(tmp_path, text="musik:\n  aktiv: true\n")
+    assert m.regler_speichern({"musik.mono": True})["ok"]
+    assert laden(tmp_path / "config.yaml")["musik"]["mono"] is True
+
+
 def test_regler_speichern_behaelt_kommentare_und_startet_nicht_neu(tmp_path):
     text = "audio:\n  lautstaerke: 70   # Start\n  halbduplex: false\n"
     m, neustarts = _modelle(tmp_path, text=text)

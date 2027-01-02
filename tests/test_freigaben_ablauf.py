@@ -11,7 +11,7 @@ import urllib.request
 import httpx
 import pytest
 
-from assistent import freigaben, steuerung
+from assistent import freigaben, schalten, steuerung
 from assistent.freigaben import NichtFreigegeben
 from assistent.werkzeuge import Trockenmodus
 
@@ -371,6 +371,100 @@ def test_unbekannter_inhalt_wird_einzeln_freigegeben(bauen, e, aktion, satz):
     assert "nicht freigegeben" in _sag(g, satz) and not haus.gesendet
     g, haus, _ = bauen(_ki(aktion), integration=alle, entitaet={"k_" + e: "erlaubt"})
     assert "freigegeben" not in _sag(g, satz) and geschaltet(haus) == [e]
+
+
+# ---------------------------------------------------------------- Skripte und Vorlagen am Namen erkennen
+
+ABLAEUFE = {"k_switch.sauger": "erlaubt", "k_script.waesche": "erlaubt"}
+
+
+def _geraet(e, name, **mehr):
+    return {"entity_id": e, "name": name, "zustand": "off", "bereich": "", "etage": "", "klasse": "", "mitglieder": [], "darf": True, **mehr}
+
+
+WISCHEN = _geraet("script.wischen", "Staubsauger wischen")
+SPERRE = _geraet("switch.dock", "Roborock Dock Kindersicherung", bereich="Flur")
+
+
+def _ziele(geraete, aktion, satz=""):
+    return sorted(e for s in schalten.planen([aktion], geraete, satz).schritte for e in s.ids)
+
+
+@pytest.mark.parametrize("domain", ["switch", "light", "media_player", "script"])
+@pytest.mark.parametrize("ding", [WISCHEN, _geraet("switch.wischen", "Staubsauger wischen")])
+def test_skript_und_schalter_werden_am_ganzen_namen_gefunden(domain, ding):
+    """01.01.2027: „Staubsauger wischen“ kam als Schalter und hätte als Skript nie gefunden werden können (und umgekehrt)."""
+    for name in ("Staubsauger wischen", "Skript Staubsauger wischen"):
+        if domain == "script" or not name.startswith("Skript"):
+            assert _ziele([SPERRE, ding], A(domain, "turn_on", name), name) == [ding["entity_id"]]
+
+
+def test_skript_im_genannten_raum():
+    assert _ziele([SPERRE, WISCHEN], A("switch", "turn_on", "Staubsauger wischen", bereiche=["Flur"]), "Staubsauger wischen im Flur") == ["script.wischen"]
+    kueche = {**WISCHEN, "bereich": "Küche"}
+    with pytest.raises(schalten.SchaltFehler, match="finde ich nicht"):
+        _ziele([SPERRE, kueche], A("switch", "turn_on", "Staubsauger wischen", bereiche=["Flur"]), "Staubsauger wischen im Flur")
+
+
+@pytest.mark.parametrize("aktion", [A("switch", "turn_on", "Staubsauger"), A("switch", "turn_on", "Staubsaugerroboter"),
+                                    A("switch", "turn_off", "Staubsauger wischen")])
+def test_skript_nur_mit_ganzem_namen_und_nur_zum_starten(aktion):
+    with pytest.raises(schalten.SchaltFehler, match="finde ich nicht"):
+        _ziele([SPERRE, WISCHEN], aktion)
+
+
+@pytest.mark.parametrize("domain", ["switch", "light"])
+def test_gleichnamiges_geraet_geht_vor(domain):
+    assert _ziele([WISCHEN, _geraet("switch.wischen", "Staubsauger wischen")], A(domain, "turn_on", "Staubsauger wischen")) == ["switch.wischen"]
+
+
+def test_gesperrtes_skript_bleibt_gesperrt():
+    with pytest.raises(schalten.Gesperrt, match="Staubsauger wischen ist nicht freigegeben"):
+        _ziele([{**WISCHEN, "darf": False}], A("switch", "turn_on", "Staubsauger wischen"), "Staubsauger wischen")
+
+
+def test_ki_bekommt_die_namen_der_freigegebenen_ablaeufe(bauen):
+    g, haus, api = bauen(_aufrufe(("smarthome_schalten", {"satz": "Wäsche-Check"})), _ki(A("switch", "turn_on", "Wäsche-Check")), _text("Läuft."),
+                         entitaet=ABLAEUFE)
+    _sag(g, "Wäsche-Check")
+    assert geschaltet(haus) == ["script.waesche"]
+    werkzeug = next(t for t in api.anfragen[0]["tools"] if t["function"]["name"] == "smarthome_schalten")["function"]["description"]
+    assert "„Staubsauger saugen“, „Wäsche-Check“" in werkzeug       # schon bei der ersten Frage, ohne Schalten davor
+    absicht = api.anfragen[1]["messages"][0]["content"]
+    assert "Staubsauger saugen (switch), Wäsche-Check (script)" in absicht
+
+
+def test_namen_folgen_den_freigaben(bauen):
+    g, haus, _ = bauen(entitaet={"k_script.waesche": "erlaubt"})
+    w = g.werkzeuge
+    w.ablaeufe_auffrischen()
+    assert w.ablaeufe == [("Wäsche-Check", "script")]
+    w._ha = None        # unverändert: Home Assistant wird nicht noch einmal gefragt
+    w.ablaeufe_auffrischen()
+    del w._ha
+    erlauben(w, entitaet={"k_script.waesche": "verboten"})
+    w.ablaeufe_auffrischen()
+    assert w.ablaeufe == [] and "Abläufe" not in w._schalt_definition()["description"]
+
+
+def test_ohne_home_assistant_geht_die_frage_weiter(bauen):
+    g, _, _ = bauen(entitaet=ABLAEUFE)
+    w, versuche = g.werkzeuge, []
+
+    def weg(*a, **k):
+        versuche.append(a)
+        raise httpx.ConnectError("weg")
+    w._ha = weg
+    w.ablaeufe_auffrischen()
+    w.ablaeufe_auffrischen()
+    assert len(versuche) == 1 and w.ablaeufe == []       # nicht bei jeder Frage wieder warten
+
+
+def test_name_eines_ablaufs_ist_kein_abgeschriebenes_beispiel(bauen):
+    """Bei freier Formulierung setzt das Modell den Namen aus der Beschreibung ein. Genau das soll es."""
+    g, _, _ = bauen()
+    g.werkzeuge.ablaeufe = [("Boden im Flur wischen", "script")]
+    assert g._aufruf_pruefen("smarthome_schalten", {"satz": "Boden im Flur wischen"}, "Mach bitte sauber", [])[1] is None
 
 
 # ---------------------------------------------------------------- Datei fehlt oder ist beschädigt

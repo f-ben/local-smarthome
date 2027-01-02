@@ -54,12 +54,16 @@ STANDARD: dict = {
         "start_timeout_s": 5,
         "nachfrage_s": 5,
         "nachfrage_modus": "aus",
-        "vad_aggressivitaet": 2,
+        "sprachpruefung": "genau",   # genau (Silero: Sprache oder Geräusch?) | einfach (webrtcvad mit vad_aggressivitaet)
+        "sprache_ab": 0.4,           # nur genau: ab dieser Wahrscheinlichkeit gilt es als Sprache
+        "vad_aggressivitaet": 2,     # nur einfach
     },
     "stt": {
         "anbieter": "groq",      # groq | openai | server (eigener Rechner) | vosk | lokal (beide auf dem Pi)
         "server_url": "",        # nur server: z. B. http://192.168.1.100:8190/v1
         "server_modell": "",     # nur server: falls er einen Modellnamen verlangt
+        "server_stille_davor_ms": 500,     # nur server: Stille vor der Aufnahme, Parakeet versteht dann sicherer
+        "server_zweiter_versuch": True,    # nur server: nichts oder Englisch verstanden → noch einmal, leicht verschoben
         "modell": "",
         "url": "",
         "prompt": "",
@@ -151,14 +155,28 @@ STANDARD: dict = {
         "benutzer": "",                    # leer = als Gast; das Passwort kennt nur der Pi (/etc/local-smarthome)
         "smb_optionen": "",                # nur bei alten NAS nötig, z. B. vers=1.0
         "ordner": "/mnt/local_smarthome_musik",            # hier wird die Freigabe eingehängt (oder ein lokaler Ordner)
-        "lautstaerke": 60,                 # Start-Lautstärke der Musik in % (gleiche Kurve wie audio.lautstaerke;
+        "lautstaerke": 40,                 # Start-Lautstärke der Musik in % (gleiche Kurve wie audio.lautstaerke;
                                            # danach gilt die zuletzt gesagte, daten/musik.json)
+        "max_prozent": 40,                 # lauter geht die Musik nicht: Radio ist bei gleicher Prozentzahl rund 8 dB lauter
+                                           # als die Stimme (gemessen 31.12.2026); 100 = keine Grenze
         "schritt": 10,                     # „lauter“/„leiser“ um so viele Prozentpunkte
         "beim_sprechen": "pausieren",      # pausieren | leiser | aus – solange der Assistent zuhört/spricht
         "leiser_prozent": 30,              # nur leiser: so viel Prozent der Lautstärke bleiben
         "einlesen_stunden": 1,             # Sammlung so oft neu einlesen, nur Neues/Geändertes (0 = nur per Knopf)
         "max_titel": 500,                  # höchstens so viele Titel in einer Abspielliste
+        "mono": False,                     # beide Seiten gemischt: hilft der Echounterdrückung der XVF3800, die nur links kennt
         "mpv_optionen": [],                # zusätzliche Optionen für mpv, z. B. ["--replaygain=album"]
+    },
+    "mikro_messung": {
+        # Mikrofon tagelang mitschneiden, um die besten Einstellungen zu finden (docs/MIKROFON_MESSUNG.md).
+        # Beide Kanäle, ohne Verstärkung: 230 MB je Stunde, also 2,8 GB am Tag bei 12 Stunden
+        "aktiv": False,
+        "tage": 0,                         # danach hört der Mitschnitt von selbst auf; 0 = läuft, bis man ihn ausschaltet
+        "von_uhr": 7, "bis_uhr": 19,       # nur in dieser Zeit
+        "max_gb": 0,                       # mehr Ton kommt nicht aufs NAS (danach nur noch die Messwerte); 0 = keine Grenze
+        # Speicherort: leer = NAS, Ordner local-smarthome-mikrofon neben der Musik; \\server\freigabe\ordner = anderer
+        # NAS-Ordner (Anmeldung wie bei der Musik); /pfad = Ordner am Pi, z. B. ein USB-Laufwerk
+        "ordner": "",
     },
     "timer": {
         # So lange piept ein abgelaufener Timer (Wohnzimmer und Handy-App), wenn ihn niemand stoppt.

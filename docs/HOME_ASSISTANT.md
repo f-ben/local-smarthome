@@ -83,6 +83,10 @@ Gespeichert wird in `daten/freigaben.json`. Ist die Datei beschädigt, wird nich
    Prompt mit allen Werkzeugen.
 2. **Geräte suchen:** Das macht das Programm, mit den Namen und Räumen aus Home Assistant. Abkürzungen, Zusammenschreibung und
    Tippfehler im Gerätenamen stören nicht. Nur wenn ein Name unklar ist, darf die KI aus den echten Geräten auswählen.
+   - **Skripte und Schalter aus Vorlagen** („Staubsauger wischen“) erkennt man nicht am Namen. Deshalb bekommt die KI die Namen der
+     freigegebenen genannt, höchstens 40, und übergibt sie unverändert. Nach einer Änderung der Freigaben gelten die neuen Namen ab der
+     nächsten Frage. Hält die KI ein Skript für einen Schalter oder umgekehrt, findet das Programm es trotzdem, aber nur zum Starten
+     und nur, wenn der ganze Name passt. Ein gleichnamiges Gerät geht vor.
 3. **Prüfen:** erlaubte Geräteart, erlaubter Dienst, Wertgrenzen (Heizung 5 bis 30 Grad) und ob Richtung, Räume, Zahlen, Namen und
    Ausnahmen zum gesprochenen Satz passen. Auch umgekehrt: Fehlt ein genannter Raum oder bei mehreren Wünschen eine Geräteart
    („Kaffeemaschine und Küchenlicht aus“, aber nur die Kaffeemaschine kam an), gilt das als Fehler. Passt etwas nicht, bekommt die KI den Grund und **einen** zweiten Versuch. Passt es

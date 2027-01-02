@@ -16,8 +16,8 @@ from assistent.einrichten import adressen_eintragen, main
 WURZEL = Path(__file__).resolve().parent.parent
 GIT_BASH = Path("C:/Program Files/Git/bin/bash.exe")     # "bash" ist unter Windows oft nur der WSL-Platzhalter
 BASH = (str(GIT_BASH) if GIT_BASH.exists() else None) if sys.platform == "win32" else shutil.which("bash")
-SKRIPTE = ("install.sh", "web_einrichten.sh", "pipewire_einrichten.sh", "musik_einrichten.sh", "searxng_einrichten.sh",
-           "stt_server/einrichten_debian.sh")
+SKRIPTE = ("install.sh", "web_einrichten.sh", "pipewire_einrichten.sh", "musik_einrichten.sh", "log_einrichten.sh",
+           "searxng_einrichten.sh", "stt_server/einrichten_debian.sh")
 brauchtbash = pytest.mark.skipif(not BASH, reason="braucht bash")
 
 SUDO = """#!/bin/bash
@@ -86,7 +86,7 @@ def pi(tmp_path):
     return Pi(tmp_path)
 
 
-GERAET = ["install.sh", "web_einrichten.sh", "pipewire_einrichten.sh", "musik_einrichten.sh"]
+GERAET = ["install.sh", "web_einrichten.sh", "pipewire_einrichten.sh", "musik_einrichten.sh", "log_einrichten.sh"]
 PARAKEET, VOSK, PHONON, SUCHE = ("stt_server/einrichten_debian.sh --parakeet", "stt_server/einrichten_debian.sh --vosk",
                                  "stt_server/einrichten_debian.sh --sprachausgabe", "searxng_einrichten.sh")
 ALLE_AKTIV = "local-smarthome-web local-smarthome-sprachausgabe"
@@ -195,6 +195,90 @@ def test_plan_und_uebersicht_aendern_nichts(pi):
     assert code == 0 and not pi.aufrufe
     for skript in SKRIPTE:
         assert skript in text
+
+
+# ---------------------------------------------------------------- log_einrichten.sh
+
+class Log:
+    """log_einrichten.sh mit /etc und /var unter tmp; journald ist nachgebaut und speichert nur, wenn es so eingestellt ist."""
+
+    def __init__(self, tmp: Path):
+        self.wurzel, self.skript, self.protokoll, self.bin = tmp / "wurzel", tmp / "log_einrichten.sh", tmp / "p.txt", tmp / "bin"
+        self.datei = self.wurzel / "etc/systemd/journald.conf.d/90-local-smarthome.conf"
+        text = (WURZEL / "log_einrichten.sh").read_text(encoding="utf-8")
+        _datei(self.skript, re.sub(r"(?m)^(ORDNER|DATEI)=/", rf"\1={self.wurzel.as_posix()}/", text))
+        self.wurzel.mkdir()
+        merken = '#!/bin/bash\necho "$(basename "$0") $*" >> "$PROTOKOLL"\n'
+        _datei(self.bin / "sudo", SUDO)
+        for name in ("systemctl", "systemd-tmpfiles"):
+            _datei(self.bin / name, merken)
+        _datei(self.bin / "journalctl", merken + f'''cd "{self.wurzel.as_posix()}"
+if [ "$1" = --flush ] && [ -z "${{KAPUTT:-}}" ] && grep -q "^Storage=persistent" etc/systemd/journald.conf.d/*; then
+  mkdir -p var/log/journal/abc; touch var/log/journal/abc/system.journal
+fi
+''')
+        _datei(self.bin / "findmnt", '#!/bin/bash\necho "${DATEISYSTEM:-ext4}"\n')
+        _datei(self.bin / "df", '#!/bin/bash\nprintf "Kopf\\n/dev/root 30000 1000 %s 4%% /\\n" "${FREI_MB:-20000}"\n')
+
+    def __call__(self, *optionen, **umgebung):
+        env = {**os.environ, "PROTOKOLL": self.protokoll.as_posix(), "WARTEN": "0", **umgebung}
+        r = subprocess.run(_bash(self.bin, self.skript.as_posix(), *optionen), env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+        return r.returncode, r.stdout.decode("utf-8")
+
+    @property
+    def einstellung(self) -> list[str]:
+        return self.datei.read_text(encoding="utf-8").splitlines()[1:]
+
+
+@pytest.fixture
+def log(tmp_path):
+    return Log(tmp_path)
+
+
+@brauchtbash
+def test_log_dauerhaft_mit_groessengrenze(log):
+    code, text = log()
+    assert code == 0 and "dauerhaft gespeichert, höchstens 200 MB" in text and "!!" not in text, text
+    assert log.einstellung == ["[Journal]", "Storage=persistent", "SystemMaxUse=200M"]
+    protokoll = log.protokoll.read_text(encoding="utf-8")
+    assert protokoll.index("systemctl restart systemd-journald") < protokoll.index("journalctl --flush")
+    assert "local-smarthome" not in protokoll                # der Assistent läuft weiter
+
+
+@brauchtbash
+def test_log_neuer_lauf_behaelt_die_grenze(log):
+    assert log("--groesse", "500")[0] == 0 and "SystemMaxUse=500M" in log.einstellung
+    assert log()[0] == 0 and "SystemMaxUse=500M" in log.einstellung
+    assert log("--groesse=100")[0] == 0 and log.einstellung.count("SystemMaxUse=100M") == 1 and len(log.einstellung) == 3
+
+
+@brauchtbash
+def test_log_ausschalten_und_status(log):
+    assert "nicht eingerichtet" in log("--status")[1] and not log.datei.exists()
+    log()
+    assert "höchstens 200 MB" in log("--status")[1]
+    code, text = log("--aus")
+    assert code == 0 and log.einstellung == ["[Journal]", "Storage=volatile"]
+    assert (log.wurzel / "var/log/journal/abc/system.journal").exists() and "sudo rm -r" in text     # löscht nichts selbst
+    assert "nicht eingerichtet" in log("--status")[1]
+
+
+@brauchtbash
+@pytest.mark.parametrize("optionen", [("--groesse", "10"), ("--groesse", "9999"), ("--groesse", "200M"), ("--groesse", "0200"),
+                                      ("--groesse",), ("--groesse=",), ("--quatsch",)])
+def test_log_falsche_optionen_aendern_nichts(log, optionen):
+    code, text = log(*optionen)
+    assert code == 1 and "FEHLER" in text and not log.datei.exists() and not log.protokoll.exists()
+
+
+@brauchtbash
+def test_log_warnt_und_meldet_fehlschlag(log):
+    code, text = log(DATEISYSTEM="tmpfs", FREI_MB="120")
+    assert code == 0 and "nicht auf der Speicherkarte" in text and "Nur noch 120 MB frei" in text
+    shutil.rmtree(log.wurzel / "var")
+    code, text = log(KAPUTT="ja")
+    assert code == 1 and "kam kein Log an" in text
 
 
 # ---------------------------------------------------------------- Server-Skripte

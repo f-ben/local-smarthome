@@ -120,6 +120,10 @@ Berechtigung, zeigt die App „Pi nicht erreichbar – VPN starten“ und öffne
    bis 6 Zeilen in die Höhe, kein seitliches Scrollen; Eingabetaste = senden), Bilder in der Antwort (Vollbild mit
    Zoom). „Antwort auch auf dem Gerät im Raum ausgeben“ steht in den Einstellungen.
    Langes Tippen auf eine Nachricht kopiert ihren Text. Antwort erscheint Wort für Wort (SSE). Kopfzeile zeigt den Zustand des Assistenten (bereit/hört zu/spricht).
+   Das Mikrofon oben schaltet das Mikrofon des Geräts **im Raum** aus und wieder ein (rot und durchgestrichen = aus), nicht das
+   vom Handy: Sprechen in der App geht weiter.
+   Läuft am Pi der Mikrofon-Mitschnitt, steht zwischen Mikrofon und „Neue Unterhaltung“ ein Ausrufezeichen: meldet, dass das Gerät
+   **im Raum** nicht gehört hat (siehe [MIKROFON_MESSUNG.md](MIKROFON_MESSUNG.md)), nichts davon geht an die KI.
 2. **Einkaufsliste** – offene Einträge (einzeilig, lange Texte seitlich wischen), Antippen = abhaken (wird
    `entfernen`, steht dann als erledigt), aufklappbar „Erledigte anzeigen“ mit Zurücklegen und ✕ = ganz löschen,
    Feld „Hinzufügen“ mit Spracheingabe; im Offline-Modus roter Balken „OFFLINE MODUS“ und „2 Änderungen warten“.

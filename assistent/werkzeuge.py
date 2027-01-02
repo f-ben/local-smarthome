@@ -105,6 +105,7 @@ _DOCH_EIN_AUFTRAG = re.compile(r"[,:](?!\d)\s*\w|[;\n–—]|\s-\s|\b(dann|sonst
 _NUR_LESEN = re.compile(r"/api/template|/api/services/(todo/get_items|weather/get_forecasts)\?return_response")
 LESE_ARTEN = (*schalten.DIENSTE, "sensor", "binary_sensor")       # was smarthome_geraete auflistet
 RAEUME_SPERRE_S = 10    # Home Assistant antwortet nicht: so lange nicht noch einmal nur für die Raumliste warten
+ABLAEUFE_SPERRE_S = 60  # dasselbe für die Namen der Skripte: Die holt jede Frage, auch eine, die nichts schaltet
 NAHE_TAGE = {0: "heute, ", 1: "morgen, ", 2: "übermorgen, "}
 
 
@@ -535,11 +536,13 @@ class Werkzeuge:
         (GehirnBasis.schalt_absicht), Geräte sucht und prüft das Programm (schalten.py)."""
         return {
             "name": "smarthome_schalten",
-            "description": "Schaltet oder verstellt etwas im Haus: Licht, Steckdosen, Geräte, Rollos, Heizung, Szenen. Übergib den "
+            "description": "Schaltet oder verstellt etwas im Haus: Licht, Steckdosen, Geräte, Rollos, Heizung, Szenen, Skripte. Übergib den "
                            "Auftrag als einen ganzen deutschen Satz mit allen Geräten, Räumen, Werten und Ausnahmen, so wie er "
                            "gesagt wurde. Bezieht er sich auf etwas von vorher, setz Gerät und Raum ein. Ein Aufruf reicht, auch "
                            "für mehrere Geräte. Geräte musst du nicht vorher suchen. Mehrere Farben nennst du zusammen in "
-                           "einem Satz, sie werden auf die Lampen verteilt.",
+                           "einem Satz, sie werden auf die Lampen verteilt." + (
+                               " Diese Abläufe startet es über ihren Namen, auch wenn nur der Name gesagt wird. Übergib den Namen "
+                               "unverändert: " + ", ".join(f"„{name}“" for name, _ in self.ablaeufe) + "." if self.ablaeufe else ""),
             "input_schema": {
                 "type": "object",
                 "properties": {"satz": {"type": "string", "description": "Der ganze Auftrag"}},
@@ -1592,6 +1595,9 @@ class Werkzeuge:
     ).replace("{%- for", "{%- set alle = states | map(attribute='entity_id') | list -%}{%- for", 1)
 
     _raeume: tuple[float, list[str]] = (0.0, [])        # (vorher nicht noch einmal versuchen, letzte Raumliste)
+    ablaeufe: list[tuple[str, str]] = []        # freigegebene Skripte und Vorlagen (schalten.ablaeufe), Stand der letzten Geräteliste
+    _ablaeufe_stand: tuple | None = None        # Stempel der Freigaben, zu dem sie gehören
+    _ablaeufe_sperre = 0.0
 
     def live(self):
         """Die offene Verbindung zu Home Assistant (ha_live.py), eine für das ganze Programm."""
@@ -1609,6 +1615,7 @@ class Werkzeuge:
     def schaltgeraete(self) -> list[dict]:
         """Alle schaltbaren Geräte mit Raum, Etage, Gruppenmitgliedern, Aliasen und Freigabe ("stufe", "darf"). Jedes Mal frisch aus
         Home Assistant. Lässt sich die Registrierung nicht lesen, gibt es eine Ausnahme: Ohne sie ist nicht zu sehen, was frei ist."""
+        stand = self.freigaben.stempel()
         daten = self._ha("POST", "/api/template", json={
             "template": self._SCHALT_TEMPLATE.replace("DOMAINS", json.dumps(list(schalten.DIENSTE)))})
         daten = json.loads(daten) if isinstance(daten, str) else daten
@@ -1629,6 +1636,7 @@ class Werkzeuge:
                 g["inhalt"] = lampen.get(g.get("geraet") or "", [])
         einordnen({g["entity_id"]: g for g in geraete}, self.freigaben, {m for g in geraete for m in g.get("weg") or ()})
         self._raeume = (0.0, schalten.raumliste(geraete))
+        self.ablaeufe, self._ablaeufe_stand = schalten.ablaeufe(geraete), stand
         return geraete
 
     def raeume(self) -> list[str]:
@@ -1641,6 +1649,20 @@ class Werkzeuge:
                 log.warning("Raumliste nicht abrufbar: %s", e)
                 self._raeume = (time.monotonic() + RAEUME_SPERRE_S, liste)
         return self._raeume[1]
+
+    def ablaeufe_auffrischen(self) -> None:
+        """Vor jeder Frage: Wurde seit der letzten Geräteliste etwas freigegeben oder gesperrt, die Namen neu holen. Sonst kostet es
+        nur einen Blick auf die Datei. Skripte und Vorlagen gehen nur einzeln frei, ohne Datei gibt es also keine."""
+        if not self.ha_aktiv or time.monotonic() < self._ablaeufe_sperre:
+            return
+        stand = self.freigaben.stempel()
+        if stand is None or stand == self._ablaeufe_stand:
+            return
+        try:
+            self.schaltgeraete()
+        except Exception as e:  # noqa: BLE001 – ohne die Namen geht es auch, nur etwas ungenauer
+            log.warning("Skripte und Vorlagen nicht abrufbar: %s", e)
+            self._ablaeufe_sperre = time.monotonic() + ABLAEUFE_SPERRE_S
 
     def schalt_plan(self, aktionen, satz: str = "", auswahl=None) -> schalten.Plan:
         ha = self.cfg["homeassistant"]

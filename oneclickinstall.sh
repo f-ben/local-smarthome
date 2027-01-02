@@ -66,6 +66,8 @@ AUF DEM GERÄT MIT MIKROFON UND LAUTSPRECHER (nicht auslagerbar)
                    pipewire_einrichten.sh · PipeWire und Dienst bt-agent · $(zustand bt-agent)
   Musik            spielt Musik vom NAS
                    musik_einrichten.sh · kein eigener Dienst, der Assistent spielt sie ab
+  Dauerhaftes Log  das Log übersteht einen Neustart, höchstens 200 MB
+                   log_einrichten.sh · kein eigener Dienst, stellt systemd-journald ein
 
 HIER ODER AUF EINEM ANDEREN SERVER
 
@@ -231,7 +233,7 @@ done
 
 echo
 echo "Das wird installiert ($RAM MB Arbeitsspeicher, davon etwa $(belegt) MB gebraucht):"
-if [ "$GERAET" = ja ]; then echo "  Assistent, Webinterface, Ton/Bluetooth, Musik: hier installieren"; fi
+if [ "$GERAET" = ja ]; then echo "  Assistent, Webinterface, Ton/Bluetooth, Musik, dauerhaftes Log: hier installieren"; fi
 for name in $GEWAEHLT; do echo "  ${TITEL[$name]}: $(beschreiben "$name")"; done
 echo "  Alle Dienste erklärt: bash oneclickinstall.sh --uebersicht"
 [ "$NUR_PLAN" = nein ] || exit 0
@@ -247,7 +249,7 @@ hier() { [ "${WAHL[$1]:-}" = hier ] || [ "${WAHL[$1]:-}" = vosk ]; }
 if [ "$GERAET" = ja ]; then
   [ "$(id -u)" -ne 0 ] || abbruch "Nicht als root starten, sondern als normaler Nutzer (die Skripte rufen sudo selbst auf)."
 fi
-for datei in install.sh web_einrichten.sh pipewire_einrichten.sh musik_einrichten.sh searxng_einrichten.sh stt_server/einrichten_debian.sh; do
+for datei in install.sh web_einrichten.sh pipewire_einrichten.sh musik_einrichten.sh log_einrichten.sh searxng_einrichten.sh stt_server/einrichten_debian.sh; do
   [ -f "$DIR/$datei" ] || abbruch "$datei fehlt im Ordner $DIR."
 done
 
@@ -321,6 +323,7 @@ datei.chmod(0o600)
 
   ausfuehren "Ton und Bluetooth (pipewire_einrichten.sh)" bash "$DIR/pipewire_einrichten.sh" || true
   ausfuehren "Musik vom NAS (musik_einrichten.sh)" bash "$DIR/musik_einrichten.sh" || true
+  ausfuehren "Dauerhaftes Log (log_einrichten.sh)" bash "$DIR/log_einrichten.sh" || true
 fi
 
 # ---------------------------------------------------------------- Dienste, die auch woanders laufen können

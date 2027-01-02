@@ -91,3 +91,23 @@ def test_wachhalten_spielt_stille_im_leerlauf(monkeypatch):
     ls.abspielen(np.ones(1500, dtype=np.float32) * 0.5)
     assert _warten(lambda: not ls.beschaeftigt())
     assert any(b.any() for b in FakeStream.instanzen[0].bloecke)
+
+
+# ---------------------------------------------------------------- Mikrofon-Kanal (Schalter im Webinterface)
+
+def _mikro(monkeypatch, kanaele, kanal):
+    modul = types.ModuleType("sounddevice")
+    modul.InputStream = lambda **kw: types.SimpleNamespace(**kw)
+    monkeypatch.setitem(sys.modules, "sounddevice", modul)
+    m = audio.Mikrofon("default", kanaele, kanal)
+    m.stream.callback(np.array([[10 + k for k in range(kanaele)]] * 4, dtype=np.int16), 4, None, None)
+    return int(m.lesen(0)[0])
+
+
+def test_mikrofon_nimmt_den_gewaehlten_kanal(monkeypatch):
+    assert _mikro(monkeypatch, 2, 0) == 10 and _mikro(monkeypatch, 2, 1) == 11
+
+
+def test_mikrofon_kanal_gibt_es_nicht(monkeypatch, caplog):
+    """Kanal 1 bei einem Mono-Mikrofon: Jeder Block scheiterte, der Assistent hörte nichts."""
+    assert _mikro(monkeypatch, 1, 1) == 10 and "Kanal 1 gibt es nicht" in caplog.text

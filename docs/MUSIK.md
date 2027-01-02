@@ -64,6 +64,9 @@ Hört der Assistent zu oder spricht er, pausiert die Musik und läuft danach wei
 wird sie stattdessen nur leiser. Sagt man „Pause“, bleibt sie natürlich pausiert. Klingelt ein Timer, pausiert sie
 ebenfalls. „Stop“ meint dann das Klingeln, die Musik läuft danach weiter.
 
+Hört er das Wake Word bei laufender Musik schlecht: `musik.mono` und `audio.kanal: 1`, beides als Schalter im Webinterface
+(siehe [FEHLERSUCHE.md](FEHLERSUCHE.md#wake-word-und-aufnahme)). `musik.mono` gilt für Sammlung und Radio, nicht für Musik vom Handy.
+
 ## Handy-App: Reiter „Musik“
 
 ![Entwurf des Reiters: Radio, Sender bearbeiten, Sammlung](android/mockup_radio.png)
@@ -193,7 +196,8 @@ Die erste Gruppe **Musiksteuerung** zeigt und kann dasselbe wie der obere Teil d
 | „Der Server ist nicht erreichbar“ | NAS aus oder andere Adresse |
 | „alte SMB-Version“ | unter „Optionen für alte NAS“ `vers=1.0` eintragen |
 | „mpv ist nicht installiert“ | `bash musik_einrichten.sh` |
-| Musik zu leise/laut im Vergleich zur Stimme | „Musik auf 30 Prozent“ oder Regler in der App; die Stimme ist getrennt (`audio.lautstaerke`) |
+| Musik zu leise/laut im Vergleich zur Stimme | „Musik auf 30 Prozent“ oder Regler in der App; die Stimme ist getrennt (`audio.lautstaerke`). Radio ist bei gleicher Prozentzahl rund 8 dB lauter als die Stimme |
+| Musik geht nicht lauter als 40 % | Gewollt: `musik.max_prozent`, im Webinterface unter Musik „Höchste Lautstärke der Musik“ |
 | „Den Sender … erreiche ich gerade nicht.“ | Adresse falsch oder veraltet, Sender gestört oder kein Internet. Die Adresse am PC im Browser oder in VLC öffnen; `daten/mpv.log` nennt den Grund |
 | „Es ist noch kein Radiosender eingetragen.“ | Sender im Webinterface oder in der App eintragen |
 | Radio verstummt | Der Assistent verbindet von selbst neu; nach 8 vergeblichen Versuchen gibt er auf, im Log steht „bleibt weg – aufgegeben“. „Mach das Radio an“ startet neu |

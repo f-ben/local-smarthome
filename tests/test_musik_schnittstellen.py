@@ -34,7 +34,7 @@ def _cfg(tmp_path, **musik):
 def _werkzeuge_mit_musik(tmp_path, **musik):
     ordner = tmp_path / "musik"
     _anlegen(ordner)
-    cfg = _cfg(tmp_path, ordner=str(ordner), **musik)
+    cfg = _cfg(tmp_path, ordner=str(ordner), **{"lautstaerke": 60, "max_prozent": 100, **musik})    # die Grenze hat eigene Tests
     w = Werkzeuge(cfg, ansage=lambda t: None)
     bib = Bibliothek(ordner, tmp_path / "daten" / "musik.db", tags_lesen=_tags_aus(SAMMLUNG))
     bib.einlesen()
@@ -383,6 +383,21 @@ def test_lautstaerke_bei_laufender_musik_gilt_der_musik(tmp_path):
     w.ausfuehren("musik_steuern", {"aktion": "stopp"})
     assert w.ausfuehren("lautstaerke_setzen", {"prozent": 40}) == "Lautstärke jetzt 40 Prozent."
     assert w.lautsprecher.lautstaerke == 40 and "Lautstärke: 40 Prozent." in w.kontext()
+
+
+def test_grenze_gilt_per_sprache_und_in_der_app(tmp_path):
+    """Bens Vorgabe (31.12.2026): Musik am Pi höchstens 40 %; der Assistent sagt es, statt nur den Ton zu spielen."""
+    from assistent.steuerung import musik_hinweis
+    from assistent.werkzeuge import ha_erledigt
+
+    w = _werkzeuge_mit_musik(tmp_path, lautstaerke=40, max_prozent=40)
+    w.lautsprecher = LautsprecherAttrappe()
+    w.ausfuehren("musik_abspielen", {"suche": "Queen"})
+    for name, eingabe in (("lautstaerke_setzen", {"prozent": 80}), ("musik_steuern", {"aktion": "lauter"})):
+        text = w.ausfuehren(name, eingabe)
+        assert text == "Die Musik steht jetzt auf 40 Prozent, lauter geht nicht." and musik_hinweis(text) == text
+        assert not ha_erledigt("musik_steuern", text)
+        assert w._musik.lautstaerke == w._musik.status()["lautstaerke_max"] == 40 and w.lautsprecher.lautstaerke == 70
 
 
 def test_lautstaerke_ohne_musik_einrichtung(tmp_path):

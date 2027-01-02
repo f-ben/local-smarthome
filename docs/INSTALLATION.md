@@ -5,7 +5,7 @@ Fragen beantworten, den Rest im Browser einstellen.
 
 ## Welche Dienste gibt es, und wo laufen sie?
 
-Der Assistent besteht aus mehreren Teilen. Vier gehören fest auf das Gerät mit Mikrofon und Lautsprecher, drei kannst
+Der Assistent besteht aus mehreren Teilen. Fünf gehören fest auf das Gerät mit Mikrofon und Lautsprecher, drei kannst
 du dort **oder auf einem anderen Server** laufen lassen, zwei bringst du selbst mit.
 
 **Auf dem Gerät mit Mikrofon und Lautsprecher**
@@ -16,6 +16,7 @@ du dort **oder auf einem anderen Server** laufen lassen, zwei bringst du selbst 
 | Webinterface | Einstellungen, Logs, Updates, Zugang für die Handy-App | `web_einrichten.sh` | `local-smarthome-web` | 80 |
 | Ton und Bluetooth | Bluetooth-Boxen, Handy als Musikquelle | `pipewire_einrichten.sh` | PipeWire, `bt-agent` | – |
 | Musik | spielt Musik vom NAS und Internetradio | `musik_einrichten.sh` | keiner, der Assistent spielt sie ab | – |
+| Dauerhaftes Log | das Log übersteht einen Neustart, höchstens 200 MB | `log_einrichten.sh` | keiner, stellt `systemd-journald` ein | – |
 
 **Hier oder auf einem anderen Server**
 
@@ -247,6 +248,19 @@ bash musik_einrichten.sh
 Installiert `mpv` und `cifs-utils`, den Einhäng-Helfer und dessen sudo-Regel. Danach im Webinterface unter
 Musik → Musik vom NAS die Freigabe eintragen. Auch wer nur Radio hören will, braucht das Skript (wegen `mpv`) und trägt
 dann unter Musik → Radiostationen die Sender ein. Details: [MUSIK.md](MUSIK.md).
+
+### log_einrichten.sh
+
+```bash
+bash log_einrichten.sh                    # andere Grenze: --groesse 500 · anzeigen: --status · abschalten: --aus
+```
+
+Auf dem Raspberry Pi kann das Log nur im Arbeitsspeicher liegen, dann ist es nach jedem Neustart weg. Das Skript lässt es
+dauerhaft in `/var/log/journal` speichern, höchstens 200 MB; danach fallen die ältesten Einträge weg. Was seit dem letzten
+Start im Log steht, wird übernommen, der Assistent läuft weiter. Die Einstellung steht in
+`/etc/systemd/journald.conf.d/90-local-smarthome.conf` und gilt für das Log des ganzen Geräts. Ein neuer Lauf ohne `--groesse` behält die
+eingestellte Grenze. Geschrieben wird gesammelt alle paar Minuten, das schont die Speicherkarte; zieht jemand den Stecker, können
+deshalb die letzten Minuten fehlen.
 
 ### stt_server/einrichten_debian.sh
 

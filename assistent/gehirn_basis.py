@@ -179,6 +179,8 @@ class GehirnBasis:
 
             if deckung(kopie, text) > 0:   # „Zeig mir ein Video, wie man Brot backt“ → „Brot backen Anleitung“ ist richtig
                 kopie = None
+        if kopie and name == "smarthome_schalten" and kopie.strip().casefold() in {n.casefold() for n, _ in self.werkzeuge.ablaeufe}:
+            kopie = None        # der Name eines Skripts steht dort, damit das Modell ihn so übergibt
         if kopie:
             # SmolLM3 schickte bei „Licht im Büro auf 50 %“ das Beispiel „Dimme das Licht in der Küche auf 30 Prozent“
             log.warning("%s nicht ausgeführt: %r ist ein Beispiel aus der Beschreibung, gesagt war %r", name, kopie, text)
@@ -331,7 +333,7 @@ class GehirnBasis:
     def schalt_absicht(self, satz: str, vorher=None, fehler: str = "") -> list[dict] | None:
         """KI-Schritt 1: gesprochener Satz → Aktionen. [] = da ist nichts zu schalten, None = Antwort unbrauchbar.
         vorher, fehler: der erste Versuch passte nicht – mit dem Grund noch einmal."""
-        prompt = schalten.schalt_prompt(self.werkzeuge.raeume())
+        prompt = schalten.schalt_prompt(self.werkzeuge.raeume(), self.werkzeuge.ablaeufe)
         t = time.monotonic()
         nochmal = [json.dumps({"aktionen": vorher}, ensure_ascii=False),
                    f"Das stimmt nicht: {fehler} Schreib das JSON für denselben Satz noch einmal richtig."] if fehler else []
@@ -934,6 +936,7 @@ class GehirnBasis:
         self._frage_jetzt = text.removesuffix(KACHEL_HINWEIS)       # sonst gälte der Hinweis als weiterer Wunsch (27.12.2026)
         self._verlauf_vorbereiten()
         self._adressen.merken_frage(text)
+        getattr(self.werkzeuge, "ablaeufe_auffrischen", lambda: None)()
         return self._klingeln_beenden(text, bei_text) or self._rueckfrage_beantworten(text, bei_text)
 
     def _klingeln_beenden(self, text: str, bei_text: Callable[[str], None]) -> str | None:

@@ -19,7 +19,9 @@ Ohne SSH, z. B. vom PC oder per VPN von unterwegs: mit dem Schlüssel eines geko
 
 | Symptom | Ursache / Lösung |
 |---|---|
+| Reagiert gar nicht, Übersicht zeigt „Mikrofon ist aus“ | Das Mikrofon wurde in der Übersicht oder in der App ausgeschaltet, das gilt auch nach einem Neustart. Dort wieder einschalten. Im Log: `Mikrofon ausgeschaltet …` bzw. beim Start `Mikrofon ist noch ausgeschaltet` |
 | Niedrige Scores, reagiert schlecht | Resampler: `~/.asoundrc` mit `speexrate_medium` (install.sh) bzw. PipeWire; Pegel in `--test-mikro` prüfen, ggf. `mikro_verstaerkung` |
+| Hört das Wake Word nicht, solange Musik läuft (XVF3800) | Im Webinterface „Mikrofon-Kanal 1 benutzen“ und „Musik in Mono“ einschalten, dann neu starten. Gemessen am 31.12.2026 bei 100 % Lautstärke: Kanal 0 erkannte 0 von 4, Kanal 1 mit Mono 3 von 4, Kanal 1 mit Stereo 0 von 4. Nachmessen: `tests/messen_mikro.py` |
 | Fehlauslösungen (TV) | `wakeword.schwelle` hoch (0.8), `vad_schwelle: 0.5` |
 | Erste Wörter nach dem Wake Word fehlen | behoben: Vorlauf 1,2 s, Signaltöne machen im Halbduplex nicht taub. Tritt es wieder auf: Log `STT: '…'` ansehen |
 | Er hört sich selbst / antwortet sich | Mikro ohne AEC → `audio.halbduplex: true` |
@@ -72,13 +74,37 @@ ein). Deshalb wärmt der Assistent beim Start auf: `Gehirn … aufgewärmt in �
 
 Außerdem stehen im Log diese Messwerte:
 
-- `Aufnahme fertig nach Xs: …s Ton (davon …s vor der Erkennung), …s als Sprache erkannt, Ende durch …` – liegt „als
-  Sprache erkannt“ weit über der echten Sprechzeit, halten Geräusche die Aufnahme offen →
-  `aufnahme.vad_aggressivitaet: 3`. Endet sie durch die Höchstdauer, erst recht.
+- `Aufnahme fertig nach Xs: …s Ton (davon …s vor der Erkennung), …s als Sprache erkannt, Ende durch … · Grundgeräusch … dB, lauteste
+  Stelle … dB` – liegt „als
+  Sprache erkannt“ weit über der echten Sprechzeit, hält etwas die Aufnahme offen: Stimmen im Raum oder Fernseher, oder es gilt
+  der einfache Filter (`Einstellung Aufnahme: … Sprache erkennen: einfach`) → `aufnahme.sprachpruefung: genau`. Endet sie durch die Höchstdauer, erst recht. Dann steht dort auch `Vermutlich Dauergeräusch: …`.
 - `Gehirn Eigener Server → …: Xs, erstes Wort nach Ys, …` – Y ≈ X heißt: Modell denkt still nach (`reasoning_effort`) oder Server puffert.
 - `Sprachausgabe <Engine>: As gerechnet für Bs Ton` – A muss kleiner als B sein. Liegt A knapp darunter (CM4 mit `medium`),
   können bei langen Antworten Pausen zwischen Sätzen entstehen → `low`-Stimme oder kürzere Antworten. Sonst: **keine `high`-Stimme**
   (auf dem CM4 3–4× langsamer als Echtzeit), Temperatur/Drosselung prüfen (`vcgencmd get_throttled`), RAM (`free -m`).
+
+## Was im Log steht
+
+Beginnt das Log erst beim letzten Neustart, wird es nicht dauerhaft gespeichert: einmal `bash log_einrichten.sh` auf dem Pi ausführen
+(siehe [INSTALLATION.md](INSTALLATION.md#log_einrichtensh)). Danach zeigt `journalctl -u local-smarthome -b -1` das Log vor dem letzten Neustart.
+
+Seit 31.12.2026 ausführlicher. Der Ton selbst wird nie gespeichert, nur seine Lautstärke (0 dB = Vollausschlag, −90 dB = nichts).
+
+| Zeile | Bedeutung |
+|---|---|
+| `Mikrofon: Grundgeräusch jetzt −30 dB (vorher −50 dB)` | Im Raum ist es dauerhaft lauter geworden, seit dieser Uhrzeit. Geprüft wird jede Minute, gemeldet ab 6 dB Unterschied |
+| `Mikrofon liefert seit 5 s keinen Ton` | Mikrofon abgezogen oder Tonsystem hängt |
+| `Vermutlich Dauergeräusch: 10.6s als Sprache erkannt, verstanden nur '…'` | Ein Geräusch hielt die Aufnahme offen: Quelle abstellen, `aufnahme.sprachpruefung: genau` (Standard) oder `aufnahme.sprache_ab` höher |
+| `Genaue Spracherkennung fürs Satzende geht nicht …` | Das Modell `silero_vad.onnx` fehlt, es gilt der einfache Filter. `./install.sh` lädt es nach |
+| `Spracherkennung: 'Alexa.' passt nicht zu 2.2s Sprache, zweiter Versuch …` | Der Sprachserver hat nichts oder Englisch verstanden, dieselbe Aufnahme ging noch einmal hin |
+| `Wake Word fast erkannt (Score 0.66, nötig 0.75)` | Zu leise, zu weit weg oder Schwelle zu hoch (höchstens alle 5 s) |
+| `Nichts gesagt …`, `Nichts verstanden …`, `Nur das Wake Word verstanden …` | Warum auf ein Wake Word keine Antwort kam |
+| `Höre ohne Wake Word weiter zu …`, `Bereit – warte auf das Wake Word` | Nachfrage-Fenster offen, Gespräch zu Ende |
+| `Schnellbefehl: …` | Ohne die große Modellrunde erledigt: Stoppwort, klarer Musikwunsch oder Schaltbefehl |
+| `App, Schnellbefehl: …` | Taste in der Handy-App; ohne den Zusatz getippt oder gesprochen |
+| `Einordnung: …` | Klarer Auftrag, deshalb keine Zeile `Suche nötig?` |
+| `Zeiten (App): …` | Wartezeit einer Anfrage aus App, Web-Chat oder Windows-App |
+| `Radio: verbinde mit …`, `Musik: jetzt …`, `Musik pausiert …`, `Musik gestoppt: …, lief seit …` | Was wann spielte und warum es anhielt (Befehl, Gespräch, Stoppwort, Programmende) |
 
 ## Audio und Bluetooth
 

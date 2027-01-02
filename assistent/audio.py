@@ -21,10 +21,14 @@ class Mikrofon:
     def __init__(self, geraet: str | int, kanaele: int, kanal: int, verstaerkung: float = 1.0):
         import sounddevice as sd
 
+        if not 0 <= kanal < kanaele:       # sonst scheitert jeder Block, und der Assistent hört gar nichts
+            log.warning("Mikrofon: Kanal %s gibt es nicht (audio.eingangskanaele: %s) – nehme Kanal 0", kanal, kanaele)
+            kanal = 0
         self.kanal = kanal
         self.verstaerkung = float(verstaerkung)
         self.q: queue.Queue[np.ndarray] = queue.Queue(maxsize=250)
-        self.stumm = False
+        self.stumm = False                 # ausgeschaltet (Assistent.mikrofon_schalten): jeder Block wird sofort verworfen
+        self.abgriff = None                # bekommt jeden Block unverändert, alle Kanäle (mikro_messung.py)
         self.stream = sd.InputStream(
             device=None if geraet in ("", "default", None) else geraet,
             samplerate=RATE_IN,
@@ -37,8 +41,10 @@ class Mikrofon:
     def _callback(self, indata, frames, zeit, status):
         if status:
             log.debug("Mikrofon-Status: %s", status)
-        if self.stumm:
+        if self.stumm:                     # zuerst: aus heißt auch kein Mitschnitt
             return
+        if self.abgriff is not None:
+            self.abgriff(indata)
         block = indata[:, self.kanal].copy()
         if self.verstaerkung != 1.0:
             block = np.clip(block.astype(np.int32) * self.verstaerkung, -32768, 32767).astype(np.int16)

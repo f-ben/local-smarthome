@@ -32,7 +32,7 @@ Zeilenumbrüche (für Regel-Listen in `zusatz_regeln` besser).
 |---|---|---|
 | `system` | alsa | `alsa` oder `pipewire` (setzt `pipewire_einrichten.sh`) |
 | `eingang`, `ausgang` | default | Gerätename/-nummer (`--geraete`), meist `default` |
-| `eingangskanaele`, `kanal` | 2, 0 | XVF3800: Kanal 0 = aufbereitetes Signal. Tascam: 0 = links |
+| `eingangskanaele`, `kanal` | 2, 0 | XVF3800: Kanal 0 = stark gefiltert, löscht bei lauter Musik auch die Stimme; Kanal 1 = für Spracherkennung, besser fürs Wake Word bei Musik (mit `musik.mono`). Tascam: 0 = links, 1 = rechts. Schalter im Webinterface: Einstellungen → „Lautsprecher und Mikrofon“ |
 | `mikro_verstaerkung` | 1.0 | Software-Verstärkung, wenn `--test-mikro` zu leise zeigt |
 | `ausgangskanaele` | 1 | |
 | `lautstaerke` | 70 | 0–100, per Sprache änderbar |
@@ -64,7 +64,9 @@ Umstellen geht bequem im Webinterface (lädt fehlende Modelle mit Fortschrittsba
 | `start_timeout_s` | 5 | nach dem Wake Word so lange auf Sprache warten |
 | `nachfrage_modus` | aus | `aus`: nach jeder Antwort Mikro aus · `aktion`: weiter zuhören außer nach ausgeführten Befehlen · `frage`: nur nach Rückfragen · `immer` |
 | `nachfrage_s` | 5 | so lange wird im Nachfrage-Fenster zugehört |
-| `vad_aggressivitaet` | 2 | 0–3, höher filtert Geräusche stärker |
+| `sprachpruefung` | genau | Woran das Ende der Frage erkannt wird. `genau`: ein kleines Sprachmodell (Silero, kommt mit openWakeWord) trennt Sprache von Geräuschen · `einfach`: der Filter mit `vad_aggressivitaet`. Fehlt das Modell, gilt `einfach`. Reden andere im Raum weiter, bleibt die Aufnahme bei beiden offen |
+| `sprache_ab` | 0.4 | nur `genau`: ab dieser Wahrscheinlichkeit gilt es als Sprache. Höher = hört früher auf, schneidet aber eher Sätze mit Pausen ab |
+| `vad_aggressivitaet` | 2 | nur `einfach`: 0–3, höher filtert Geräusche stärker |
 
 ## stt (Spracherkennung)
 
@@ -72,6 +74,8 @@ Umstellen geht bequem im Webinterface (lädt fehlende Modelle mit Fortschrittsba
 |---|---|---|
 | `anbieter` | groq | **lokal:** `server` (eigener Rechner im Heimnetz, Parakeet oder Vosk – empfohlen), `vosk` (auf dem Pi), `lokal` (faster-whisper – auf dem CM4 zu langsam). **Cloud (Alternative):** `groq` (schnell, günstig), `openai` |
 | `server_url`, `server_modell` | leer | nur `server`, siehe [SPRACHERKENNUNG.md](SPRACHERKENNUNG.md) |
+| `server_stille_davor_ms` | 500 | nur `server`: so viel Stille kommt vor jede Aufnahme, Parakeet rät dann seltener die falsche Sprache. 0 = aus |
+| `server_zweiter_versuch` | true | nur `server`: Kam nichts oder Englisch zurück, obwohl länger gesprochen wurde, wird dieselbe Aufnahme leicht verschoben noch einmal erkannt (etwa 1 s, nur in diesen Fällen) |
 | `modell` | leer | leer = `whisper-large-v3-turbo` (Groq) bzw. `gpt-4o-mini-transcribe` |
 | `prompt` | leer | häufige Namen/Wörter, verbessert die Erkennung |
 
@@ -182,15 +186,22 @@ Radiosender stehen nicht hier, sondern in `daten/radio.json` (Webinterface oder 
 | `benutzer` | leer | leer = Gastzugang |
 | `smb_optionen` | leer | zusätzliche mount-Optionen für alte NAS, z. B. `vers=1.0` |
 | `ordner` | /mnt/local_smarthome_musik | hier wird die Freigabe eingehängt bzw. liegt die Musik |
-| `lautstaerke` | 60 | Start-Lautstärke der Musik in %, mit derselben Kurve wie `audio.lautstaerke` (60 % Musik ist etwas leiser als 70 % Stimme); danach gilt die zuletzt gesagte (`daten/musik.json`) |
+| `lautstaerke` | 40 | Start-Lautstärke der Musik in %, mit derselben Kurve wie `audio.lautstaerke` (40 % Radio ist etwa so laut wie 70 % Stimme); danach gilt die zuletzt gesagte (`daten/musik.json`) |
+| `max_prozent` | 40 | Lauter geht die Musik nicht, weder per Sprache noch im Webinterface oder in der App. Der Balken im Webinterface geht bis 100 % und zeigt die Grenze. 100 = keine Grenze. Gilt nicht für die Windows-App, wenn sie am PC spielt |
 | `schritt` | 10 | „lauter“/„leiser“ um so viele Prozentpunkte |
 | `beim_sprechen` | pausieren | `pausieren` \| `leiser` \| `aus` – solange der Assistent zuhört oder spricht |
 | `leiser_prozent` | 30 | nur `leiser`: so viel der Lautstärke bleibt |
 | `einlesen_stunden` | 1 | Sammlung so oft neu einlesen, gelesen werden nur neue oder geänderte Dateien (0 = nur per Knopf) |
 | `max_titel` | 500 | höchstens so viele Titel in einer Abspielliste |
+| `mono` | false | Musik und Radio in Mono. Die Echounterdrückung der XVF3800 kennt nur den linken Kanal; was nur rechts spielt, bliebe sonst im Mikrofon. Schalter im Webinterface: Reiter „Musik“ |
 | `mpv_optionen` | [] | zusätzliche Optionen für mpv, z. B. `["--replaygain=album"]` |
 
 Die meisten davon gibt es auch als Regler (Webinterface, Reiter „Musik“).
+
+## mikro_messung
+
+Mikrofon tagelang aufs NAS mitschneiden, um die besten Einstellungen zu finden: `aktiv` (false), `tage` (0 = ohne Ende), `von_uhr` (7),
+`bis_uhr` (19), `max_gb` (0 = keine Grenze), `ordner` (Speicherort, leer = neben der Musik auf dem NAS). Alles dazu in [MIKROFON_MESSUNG.md](MIKROFON_MESSUNG.md).
 
 ## timer
 
@@ -210,7 +221,20 @@ Android-App, siehe [ANDROID_APP.md](ANDROID_APP.md). Koppeln im Webinterface unt
 
 ## leds
 
-`aktiv`, `helligkeit` – LED-Ring der XVF3800 (ohne XVF3800 wirkungslos).
+LED-Ring der XVF3800 (ohne XVF3800 wirkungslos).
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `aktiv` | `true` | Leuchtring an oder aus |
+| `helligkeit` | `60` | Helligkeit in Prozent (0 bis 100), gilt für alle Farben |
+
+| Der Ring zeigt | Bedeutung |
+|---|---|
+| aus | wartet auf das Wake Word |
+| schwach blau, kräftig blau in Richtung der sprechenden Person | hört zu |
+| violett, atmend | denkt nach oder sucht, auch nach „Moment, ich schau nach“ |
+| türkis | spricht (auch Timer-Ansagen, danach wieder aus) |
+| rot | Fehler, bis die Fehlermeldung vorgelesen ist; dauerhaft: das Mikrofon ist ausgeschaltet (Webinterface oder App) |
 
 ## einkaufsliste, strom, homeassistant
 

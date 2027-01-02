@@ -17,12 +17,14 @@ import signal
 import sys
 import threading
 from collections import deque
+from pathlib import Path
 import time
 
 import numpy as np
 
 from . import audio
 from .config import laden
+from .hilfen import json_dict, json_schreiben
 
 log = logging.getLogger("assistent")
 
@@ -80,8 +82,6 @@ def _unscharf_entfernen(text: str, woerter: list[str]) -> str:
 def wakeword_entfernen(text: str, modell: str, unscharf: bool = False) -> str:
     """"Alexa, wann wurde …" → "wann wurde …". Name aus dem Modell: alexa, hey_jarvis, …/hey_claude.onnx.
     unscharf=True (Gespräch per Wake Word gestartet): auch ähnlich klingende Verschreibungen entfernen."""
-    from pathlib import Path
-
     name = Path(str(modell)).stem.lower()
     name = re.sub(r"_v\d+(\.\d+)*$", "", name)
     woerter = [w for w in re.split(r"[_\-\s]+", name) if w]
@@ -96,6 +96,8 @@ def wakeword_entfernen(text: str, modell: str, unscharf: bool = False) -> str:
     if unscharf and rest == text.strip():
         rest = _unscharf_entfernen(rest, woerter)
     return rest[:1].upper() + rest[1:] if rest else rest
+
+MIKRO_STUMM_S = 5.0      # so lange kein Ton vom Mikrofon: im Log melden
 
 
 def nachfrage_noetig(antwort: str, modus: str, aktion: bool = False) -> bool:
@@ -130,10 +132,14 @@ class Assistent:
     _klingelt = 0                  # so viele abgelaufene Timer piepen gerade
     _klingeln_gestoppt = float("-inf")     # wann zuletzt jemand das Klingeln gestoppt hat (time.monotonic)
     score_verlauf: deque = deque(maxlen=12)
+    _aufnahme_info: tuple[float, bool] | None = None   # (Sekunden Sprache, bis zur Höchstdauer?) der letzten Aufnahme, fürs Log
+    mikro_messung = None           # Mitschnitt über mehrere Tage (mikro_messung.py), None = aus
+    _wake_zeit = 0.0               # wann das laufende Gespräch mit dem Wake Word begann (time.time)
+    _led_fehler = False            # Fehler in diesem Durchgang: Leuchtring bleibt rot, auch während der Fehlermeldung
 
     def __init__(self, cfg: dict):
         from .gehirn import gehirn_erstellen
-        from .hoeren import Aufnahme, WakeWord, stt_erstellen
+        from .hoeren import Aufnahme, WakeWord, sprachpruefung_laden, stt_erstellen
         from .leds import Leds
         from .sprechen import Stimme
         from .werkzeuge import Werkzeuge
@@ -142,7 +148,7 @@ class Assistent:
         a, au, w = cfg["audio"], cfg["aufnahme"], cfg["wakeword"]
         self.leds = Leds(cfg["leds"]["aktiv"], cfg["leds"]["helligkeit"])
         self.tts, self.lautsprecher = _sprachausgabe(cfg)
-        self.stimme = Stimme(self.tts, self.lautsprecher, beim_sprechen=lambda: self.leds.setzen("sprechen"))
+        self.stimme = Stimme(self.tts, self.lautsprecher, beim_sprechen=self._led_sprechen)
         self._klingeln_stopp = threading.Event()
         self.werkzeuge = Werkzeuge(cfg, ansage=self.ansage, lautsprecher=self.lautsprecher,
                                     zwischendurch=self.stimme.sagen, fuellen=self._fuellsatz)
@@ -150,9 +156,16 @@ class Assistent:
         self.gehirn = gehirn_erstellen(cfg, self.werkzeuge)
         self.stt = stt_erstellen(cfg)
         self.wakeword = WakeWord(w["modell"], w["schwelle"], w.get("vad_schwelle", 0))
-        self.aufnahme = Aufnahme(au["vad_aggressivitaet"], au["stille_ende_ms"], au["max_sekunden"])
+        self.aufnahme = Aufnahme(au["vad_aggressivitaet"], au["stille_ende_ms"], au["max_sekunden"],
+                                 sprachpruefung_laden(au, self.wakeword), float(au["sprache_ab"]))
         self.mikro = audio.Mikrofon(a["eingang"], a["eingangskanaele"], a["kanal"], a.get("mikro_verstaerkung", 1.0))
+        self._mikrofon_laden()
         self._einstellungen_loggen()
+        from .mikro_messung import erstellen as messung_erstellen
+
+        self.mikro_messung = messung_erstellen(cfg, self._musik_stand)
+        if self.mikro_messung is not None:
+            self.mikro.abgriff = self.mikro_messung.ton
 
         self.zustand = "bereit"          # bereit | zuhoeren | arbeiten
         self.arbeiter: threading.Thread | None = None
@@ -173,6 +186,48 @@ class Assistent:
 
     def _ton(self, erzeuger):
         self.lautsprecher.abspielen(erzeuger(self.tts.rate), sprache=False)
+
+    def _led_sprechen(self):
+        self.leds.setzen("fehler" if self._led_fehler else "sprechen")
+
+    def _led_abgleichen(self):
+        """Ist gerade nichts zu hören, zeigt der Leuchtring wieder den Zustand: violett nach „Moment, ich schau nach“,
+        aus nach einer Timer-Ansage."""
+        if self._led_fehler or self.stimme.beschaeftigt():
+            return
+        if self.zustand == "arbeiten":
+            if self.arbeiter is not None and self.arbeiter.is_alive():
+                self.leds.setzen("denken")
+        else:
+            self.leds.setzen(self._led_ruhe() if self.zustand == "bereit" else self.zustand)
+
+    def _led_ruhe(self) -> str:
+        return "stumm" if self.mikro.stumm else "bereit"
+
+    def _mikrofon_datei(self) -> Path:
+        return Path(self.cfg["daten_ordner"]) / "mikrofon.json"
+
+    def _mikrofon_laden(self):
+        """Ausgeschaltet bleibt ausgeschaltet, auch nach Update, Neustart oder Stromausfall."""
+        try:
+            self.mikro.stumm = (json_dict(self._mikrofon_datei().read_text(encoding="utf-8")) or {}).get("an") is False
+        except (OSError, ValueError):
+            self.mikro.stumm = False
+
+    def mikrofon_schalten(self, an: bool):
+        """Knopf im Webinterface und in der App (läuft in deren Thread). Eine laufende Aufnahme verwirft die Hauptschleife.
+        Ein klingelnder Timer hört dabei auf: Ohne Mikrofon ginge das per Wake Word nicht."""
+        self.klingeln_stoppen()
+        if an != self.mikro.stumm:
+            return
+        if an:
+            self.mikro.leeren()
+        self.mikro.stumm = not an
+        log.info("Mikrofon eingeschaltet" if an else "Mikrofon ausgeschaltet – hört nichts, auch nicht das Wake Word")
+        try:
+            json_schreiben(self._mikrofon_datei(), {"an": an})
+        except OSError as e:
+            log.warning("Mikrofon: Zustand nicht gespeichert, gilt nur bis zum Neustart: %s", e)
 
     def ansage(self, text: str):
         """Für Timer: Alarm spielen und Text sprechen (auch aus anderen Threads), dann weiter piepen, bis
@@ -241,6 +296,8 @@ class Assistent:
             timeout, ignorieren, mindest = self.cfg["aufnahme"]["nachfrage_s"], 2, 3
             if self._rueckfrage:
                 timeout = max(float(timeout), 6.0)
+            log.info("Höre ohne Wake Word weiter zu (%s, %.0f s)", "wartet auf Ja oder Nein" if self._rueckfrage else "Nachfrage",
+                     float(timeout))
         else:
             self._ton(audio.ton_zuhoeren)
             timeout, ignorieren, mindest = self.cfg["aufnahme"]["start_timeout_s"], 4, 1
@@ -248,14 +305,18 @@ class Assistent:
         # damit Geräusche (Fernseher, Klappern) nicht ständig ein neues Gespräch auslösen
         self.aufnahme.starten(timeout, ignorieren=ignorieren, mindest_start=mindest, vorlauf=vorlauf)
         self.zustand = "zuhoeren"
+        self._led_fehler = False
         self.leds.setzen("zuhoeren")
 
     def _bereit(self, ton: bool = False):
         """Zurück zum Warten aufs Wake Word. ton=True: hörbar machen, dass das Mikro wieder zu ist."""
         if ton and self.zustand == "zuhoeren":
             self._ton(audio.ton_ende)
+        if self.zustand != "bereit":
+            log.info("Bereit – Mikrofon ist ausgeschaltet" if self.mikro.stumm else "Bereit – warte auf das Wake Word")
         self.zustand = "bereit"
-        self.leds.setzen("bereit")
+        self._led_fehler = False
+        self.leds.setzen(self._led_ruhe())
         if self._musik_pausieren:
             self._im_hintergrund(self.werkzeuge.bt.musik_fortsetzen, verzoegerung=0.6)
         self._musik_gespraech(False)
@@ -263,6 +324,31 @@ class Assistent:
     def _musik_objekt(self):
         """Der Abspieler, oder None: seit dem Start lief keine Musik (oder es gibt noch keine Werkzeuge)."""
         return getattr(getattr(self, "werkzeuge", None), "_musik", None)
+
+    def _musik_stand(self) -> tuple[bool, int]:
+        """(spielt, Lautstärke) für den Mitschnitt."""
+        musik = self._musik_objekt()
+        if musik is None:
+            return False, 0
+        s = musik.status()
+        return s["zustand"] == "spielt", int(s["lautstaerke"])
+
+    def _merken(self, art: str, **daten):
+        if self.mikro_messung is not None:
+            self.mikro_messung.ereignis(art, **daten)
+
+    def _nicht_gehoert(self, text: str) -> bool:
+        """„Hey Jarvis, du hast mich nicht gehört“: im Mitschnitt die Zeit vor diesem Wake Word markieren. Ohne
+        Mitschnitt ist es ein Satz wie jeder andere."""
+        from .mikro_messung import NICHT_GEHOERT
+
+        if self.mikro_messung is None or not NICHT_GEHOERT.match(text):
+            return False
+        if self.mikro_messung.nicht_gehoert(self._wake_zeit - 1.5 if self._mit_wakeword else None):
+            self._ton(audio.ton_bestaetigung)
+        else:
+            self.stimme.sagen("Der Mitschnitt läuft gerade nicht.")
+        return True
 
     def _stoppwort_musik(self, text: str) -> bool:
         """„Alexa, Stopp“ hält laufende Musik an (sonst liefe sie nach dem Gespräch weiter). „Nichts“, „danke“ nicht."""
@@ -313,8 +399,10 @@ class Assistent:
                  "an" if w.get("unterbrechen") else "aus")
         log.info("Einstellung Mikrofon: %s (Kanal %s, Verstärkung %s), Halbduplex %s", a["eingang"], a["kanal"],
                  a.get("mikro_verstaerkung", 1.0), "an" if a.get("halbduplex") else "aus")
-        log.info("Einstellung Aufnahme: Ende nach %d ms Stille, höchstens %d s, Nachfrage %s",
-                 int(au["stille_ende_ms"]), int(au["max_sekunden"]), au.get("nachfrage_modus", "aus"))
+        genau = getattr(getattr(self, "aufnahme", None), "pruefung", None) is not None
+        log.info("Einstellung Aufnahme: Ende nach %d ms Stille, höchstens %d s, Nachfrage %s, Sprache erkennen: %s",
+                 int(au["stille_ende_ms"]), int(au["max_sekunden"]), au.get("nachfrage_modus", "aus"),
+                 f"genau (ab {float(au['sprache_ab']):.2f})" if genau else f"einfach (Geräuschfilter {au['vad_aggressivitaet']})")
         for teil, obj in (("Spracherkennung", getattr(self, "stt", None)), ("Gehirn", getattr(self, "gehirn", None)),
                           ("Sprachausgabe", getattr(self, "tts", None))):
             log.info("Einstellung %s: %s", teil, getattr(obj, "beschreibung", "") or type(obj).__name__)
@@ -322,10 +410,33 @@ class Assistent:
 
     # ------------------------------------------------------------ Ein Durchgang
 
+    def _zweiter_versuch(self, text: str, pcm: np.ndarray, sprache_ms: int) -> str:
+        """Passt das Verstandene nicht zur Aufnahme, dieselbe Aufnahme noch einmal erkennen lassen (nur eigener Server)."""
+        from .hoeren import zweifelhaft
+
+        def zweifel(t: str) -> bool:
+            rest = wakeword_entfernen(t, self.cfg["wakeword"]["modell"], unscharf=self._mit_wakeword)
+            return zweifelhaft(rest, sprache_ms, self._mit_wakeword)
+
+        if not getattr(self.stt, "zweiter_versuch", False) or not zweifel(text):
+            return text
+        try:
+            neu = self.stt.nochmal(pcm)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Zweiter Versuch der Spracherkennung fehlgeschlagen (%s) – nehme den ersten", e)
+            return text
+        besser = not zweifel(neu)
+        log.info("Spracherkennung: %r passt nicht zu %.1fs Sprache, zweiter Versuch %r – %s", text, sprache_ms / 1000, neu,
+                 "genommen" if besser else "auch nicht besser, bleibe beim ersten")
+        self._merken("zweiter_versuch", erster=text, zweiter=neu, genommen=besser)
+        return neu if besser else text
+
     def _durchgang(self, pcm: np.ndarray, abbruch: threading.Event, vorab=None):
+        from .hoeren import geraeusch_hinweis
         from .sprechen import SatzSplitter
 
         self.nachfrage_erlaubt = self._rueckfrage = False
+        aufnahme_info, self._aufnahme_info = self._aufnahme_info, None
         self.leds.setzen("denken")
         messung = {"start": time.monotonic(), "stille_s": float(self.cfg["aufnahme"]["stille_ende_ms"]) / 1000}
         self._messung = messung
@@ -339,26 +450,40 @@ class Assistent:
                          messung["start"] - vorab.t0)
             else:
                 text = self.stt.transkribieren(pcm)
+            if aufnahme_info and not abbruch.is_set():
+                text = self._zweiter_versuch(text, pcm, int(aufnahme_info[0] * 1000))
             messung["stt_ende"] = time.monotonic()
         except Exception:  # noqa: BLE001
             log.exception("Spracherkennung fehlgeschlagen")
+            if abbruch.is_set():         # es läuft schon die nächste Frage
+                return
+            self._led_fehler = True
             self.leds.setzen("fehler")
             self.stimme.sagen("Ich konnte dich gerade nicht verstehen, die Spracherkennung ist nicht erreichbar.")
             return
+        if aufnahme_info and (hinweis := geraeusch_hinweis(aufnahme_info[0], text, aufnahme_info[1])):
+            log.warning("%s", hinweis)
         if abbruch.is_set():
+            log.info("Verworfen, es läuft schon die nächste Frage: %r", text)
             return
         if not text:
+            log.info("Nichts verstanden – die Spracherkennung lieferte keinen Text")
             self._ton(audio.ton_ende)
             return
         text = wakeword_entfernen(text, self.cfg["wakeword"]["modell"], unscharf=self._mit_wakeword)
         if not text:
+            log.info("Nur das Wake Word verstanden, keine Frage")
             self._ton(audio.ton_ende)
             return
         log.info("Du: %s", text)
         self.letzte_frage, self.letzte_antwort, self.letzte_zeit = text, "", time.time()
+        self._merken("frage", text=text, wakeword=self._mit_wakeword)
+        if self._nicht_gehoert(text):
+            return
         if STOPPWOERTER.match(text.strip()):
             getattr(self.gehirn, "rueckfrage_verwerfen", lambda: None)()
-            self._stoppwort_musik(text)
+            log.info("Schnellbefehl: Stoppwort, ohne KI beantwortet%s",
+                     "" if self._stoppwort_musik(text) else " (keine Musik anzuhalten)")
             self._ton(audio.ton_ende)
             return
 
@@ -404,8 +529,9 @@ class Assistent:
                 log.error("KI-Server meldet einen Fehler: %s", e)
             else:
                 log.exception("Anfrage an das Gehirn fehlgeschlagen")
-            self.leds.setzen("fehler")
             if not abbruch.is_set():
+                self._led_fehler = True
+                self.leds.setzen("fehler")
                 self.stimme.sagen(self._fehlertext(e))
 
     @staticmethod
@@ -451,6 +577,8 @@ class Assistent:
         name = self.cfg["assistent"]["name"]
         from .audioweg import starten_falls_pipewire
 
+        from .hoeren import PegelWaechter, pegel_db
+
         self.audioweg = starten_falls_pipewire(self.cfg)
         port = int(self.cfg.get("steuerung", {}).get("port", 0) or 0)
         if port:
@@ -470,7 +598,11 @@ class Assistent:
         if fuellsatz and hasattr(self.stimme, "vorrechnen"):
             self.stimme.vorrechnen(fuellsatz)   # im Stimmen-Thread, verzögert den Start nicht
         self.mikro.start()
+        if self.mikro_messung is not None:
+            self.mikro_messung.starten()
         log.info("%s ist bereit. Wake Word: %s", name, self.cfg["wakeword"]["modell"])
+        if self.mikro.stumm:
+            log.warning("Mikrofon ist noch ausgeschaltet – einschalten im Webinterface (Übersicht) oder in der App")
         self._ton(audio.ton_nachfrage)
         unterbrechen = self.cfg["wakeword"]["unterbrechen"]
         halbduplex = self.cfg["audio"].get("halbduplex", False)
@@ -481,8 +613,35 @@ class Assistent:
         # weiterredet ("Alexa wann wurde …"), hat dann schon angefangen: diese Frames mitnehmen.
         # Das Wake Word selbst landet so mit in der Aufnahme und wird nach der Erkennung entfernt.
         letzte = deque(maxlen=VORLAUF_FRAMES)
+        waechter = PegelWaechter()
+        ton_zuletzt, ton_fehlt = time.monotonic(), False
+        war_stumm = False
         while self.laeuft:
             frame = self.mikro.lesen(timeout=0.3)
+            stumm = self.mikro.stumm
+            if stumm:
+                frame, ton_zuletzt = None, time.monotonic()      # Stille ist jetzt gewollt, keine Warnung
+                if not war_stumm:          # nichts von vorher aufheben
+                    letzte.clear()
+                    self.wakeword.zuruecksetzen()
+                    self.pegel_db = -90.0
+                    self.score_verlauf.clear()
+                if self.zustand == "zuhoeren":
+                    log.info("Aufnahme verworfen, das Mikrofon wurde ausgeschaltet")
+                    self._vorab = None
+                    self._bereit(ton=True)
+            war_stumm = stumm
+            if frame is not None:
+                ton_zuletzt = time.monotonic()
+                if ton_fehlt:
+                    log.info("Mikrofon liefert wieder Ton")
+                ton_fehlt = False
+            elif not ton_fehlt and time.monotonic() - ton_zuletzt > MIKRO_STUMM_S:
+                ton_fehlt = True
+                log.warning("Mikrofon liefert seit %.0f s keinen Ton – ist es noch eingesteckt?", MIKRO_STUMM_S)
+            self._led_abgleichen()
+            if self.mikro_messung is not None:
+                self.mikro_messung.live(0.0, self.zustand, self.stimme.spricht())
             if halbduplex and frame is not None:
                 # Mikrofon ohne Echounterdrückung: eigene Sprache nicht hören (Signaltöne schon)
                 if self.stimme.spricht():
@@ -494,9 +653,13 @@ class Assistent:
             if self.zustand == "zuhoeren":
                 if frame is None:
                     if self.aufnahme.abgelaufen():
+                        self._nichts_gesagt()
                         self._bereit(ton=True)
                     continue
                 status = self.aufnahme.feed(frame)
+                if status in ("fertig", "leer"):
+                    self._merken("aufnahme", dauer_s=round(len(self.aufnahme.bloecke) * audio.FRAME / audio.RATE_IN, 1),
+                                 sprache_s=self.aufnahme.sprache_ms / 1000, ende=self.aufnahme.ende)
                 if status == "aufnahme":
                     self._vorab_pruefen()
                 if status == "fertig":
@@ -506,6 +669,7 @@ class Assistent:
                     vorab, self._vorab = self._vorab, None
                     if vorab is not None and vorab.sprache_ms != self.aufnahme.sprache_ms:
                         vorab = None
+                    self._aufnahme_info = (self.aufnahme.sprache_ms / 1000, self.aufnahme.hoechstdauer)
                     self.abbruch = threading.Event()
                     self.arbeiter = threading.Thread(
                         target=self._durchgang, args=(self.aufnahme.audio, self.abbruch, vorab), daemon=True)
@@ -513,20 +677,30 @@ class Assistent:
                 elif status in ("timeout", "leer"):
                     if status == "leer":
                         log.info("Nur Geräusch, keine Sprache – verworfen")
+                    else:
+                        self._nichts_gesagt()
                     self._bereit(ton=True)
                 continue
 
             if frame is not None:
                 letzte.append(frame)
-                rms = float(np.sqrt(np.mean(frame.astype(np.float32) ** 2))) + 1e-9
-                self.pegel_db = 0.7 * self.pegel_db + 0.3 * (20 * np.log10(rms / 32768))
+                db = pegel_db(frame)
+                waechter.feed(db)
+                self.pegel_db = 0.7 * self.pegel_db + 0.3 * db
                 wake = self.wakeword.erkannt(frame)
-                self.score_verlauf.append(float(getattr(self.wakeword, "letzter_score", 0.0)))
+                score = float(getattr(self.wakeword, "letzter_score", 0.0))
+                self.score_verlauf.append(score)
+                if self.mikro_messung is not None:
+                    self.mikro_messung.live(score, self.zustand, self.stimme.spricht())
+                if wake:
+                    self._wake_zeit = time.time()
+                    self._merken("wakeword", score=round(score, 3))
                 if wake and self.klingeln_stoppen():
                     log.info("Wake Word: klingelnden Timer gestoppt")
                 if wake and (self.zustand == "bereit" or unterbrechen):
                     if self.zustand == "arbeiten" or self.stimme.beschaeftigt():
-                        log.info("Unterbrochen")
+                        log.info("Unterbrochen (Wake Word, während %s)",
+                                 "die Antwort vorbereitet wurde" if not self.stimme.beschaeftigt() else "gesprochen wurde")
                         self._unterbrechen()
                     if self._musik_pausieren:
                         self._im_hintergrund(self.werkzeuge.bt.musik_pausieren)
@@ -539,18 +713,29 @@ class Assistent:
                 fertig = self.arbeiter is None or not self.arbeiter.is_alive()
                 if fertig and not self.stimme.beschaeftigt():
                     if self.nachfrage_erlaubt and (self.cfg["aufnahme"]["nachfrage_s"] > 0 or self._rueckfrage) \
-                            and not self.abbruch.is_set():
+                            and not self.abbruch.is_set() and not self.mikro.stumm:
                         self._zuhoeren(nachfrage=True)
                     else:
                         self._bereit()
 
+    def _nichts_gesagt(self):
+        from .hoeren import pegel_bereich
+
+        self._merken("nichts_gesagt", wakeword=self._mit_wakeword)
+        log.info("Nichts gesagt nach %s – Grundgeräusch %.0f dB, lauteste Stelle %.0f dB",
+                 "dem Wake Word" if self._mit_wakeword else "der Antwort",
+                 *pegel_bereich(self.aufnahme.bloecke or list(self.aufnahme.vorlauf)))
+
     def beenden(self, *_):
+        log.info("Assistent wird beendet")
         self.laeuft = False
         musik = self._musik_objekt()
         if musik is not None:
             musik.beenden()
         self._unterbrechen()
         self.leds.setzen("bereit")
+        if self.mikro_messung is not None:
+            self.mikro_messung.beenden()
 
 
 def _sprachausgabe(cfg: dict) -> tuple:
@@ -651,8 +836,6 @@ def test_sprache(cfg: dict, text: str):
 
 
 def systemprompt_befehl(cfg: dict, anlegen: bool):
-    from pathlib import Path
-
     from .gehirn_basis import GehirnBasis
     from .gehirn_texte import PLATZHALTER, SYSTEM_VORLAGE, vorlage_laden
     from .werkzeuge import Werkzeuge

@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import de.wohnzimmer.assistent.R
 
+/** Weiterer runder Knopf im Kopf, links neben dem eigentlichen. [text] liest die Vorlesehilfe vor; [rot]: etwas ist ausgeschaltet. */
+class KopfKnopf(@param:DrawableRes val bild: Int, val text: String, val rot: Boolean = false, val onKlick: () -> Unit)
+
 /** Kopf wie im Mockup: großer Titel, Unterzeile (optional mit Punkt), runder Knopf rechts. */
 @Composable
 fun Kopf(
@@ -48,8 +51,12 @@ fun Kopf(
     unterzeileFarbe: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     /** Rot hervorgehobener Zusatz hinter der Unterzeile, z. B. „2 Änderungen warten“. */
     zusatz: String? = null,
+    linksDaneben: List<KopfKnopf> = emptyList(),
 ) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Column(Modifier.weight(1f)) {
             Text(titel, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -58,14 +65,19 @@ fun Kopf(
                 zusatz?.let { Text("· $it", fontSize = 12.5.sp, color = Color(0xFFA24F48), fontWeight = FontWeight.SemiBold) }
             }
         }
-        if (knopf != null) {
-            Box(
-                Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClick = onKnopf),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(knopf), knopfText, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        linksDaneben.forEach { RunderKnopf(it.bild, it.text, it.rot, it.onKlick) }
+        if (knopf != null) RunderKnopf(knopf, knopfText, onKlick = onKnopf)
+    }
+}
+
+@Composable
+private fun RunderKnopf(@DrawableRes bild: Int, text: String, rot: Boolean = false, onKlick: () -> Unit) {
+    val farben = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).background(if (rot) farben.errorContainer else farben.surfaceVariant).clickable(onClick = onKlick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(bild), text, Modifier.size(19.dp), tint = if (rot) farben.error else farben.onSurfaceVariant)
     }
 }
 

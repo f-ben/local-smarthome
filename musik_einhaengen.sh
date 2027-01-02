@@ -6,6 +6,7 @@
 #   local-smarthome-musik-einhaengen einhaengen //server/freigabe/ordner [benutzer] [optionen]   (Passwort über stdin)
 #   local-smarthome-musik-einhaengen aushaengen
 #   local-smarthome-musik-einhaengen status
+#   local-smarthome-musik-einhaengen mikro-einhaengen [//server/freigabe/ordner] | mikro-aushaengen   Mikrofon-Mitschnitt (beschreibbar)
 #
 # Mehrfach ausführbar: schreibt Zugangsdaten und Units jedes Mal neu und hängt neu ein.
 set -euo pipefail
@@ -14,6 +15,11 @@ ZIEL=/mnt/local_smarthome_musik
 UNIT=mnt-local_smarthome_musik
 ZUGANG=/etc/local-smarthome/musik-zugang
 NUTZER="${SUDO_USER:-root}"
+MIKRO_ZIEL=/mnt/local_smarthome_mikro
+MIKRO_ORDNER=local-smarthome-mikrofon
+
+# Der Wert landet in einer systemd-Unit: keine Zeichen, die dort oder in der Shell etwas bedeuten
+MUSTER='^//[A-Za-z0-9._-]+(/[^/%$`"\\;|&<>*?'"'"']+)+$'
 
 fehler() { echo "FEHLER: $*" >&2; exit 2; }
 
@@ -40,8 +46,6 @@ case "${1:-}" in
     EXTRA="${4:-}"
     FREIGABE="${FREIGABE//\\//}"          # \\server\freigabe → //server/freigabe
     FREIGABE="${FREIGABE%/}"
-    # Der Wert landet in einer systemd-Unit: keine Zeichen, die dort oder in der Shell etwas bedeuten
-    MUSTER='^//[A-Za-z0-9._-]+(/[^/%$`"\\;|&<>*?'"'"']+)+$'
     [[ "$FREIGABE" =~ $MUSTER ]] || fehler "Freigabe '$FREIGABE' ungültig (Form: //server/freigabe/ordner)"
     [[ "$BENUTZER" =~ ^[A-Za-z0-9._@-]*$ ]] || fehler "Benutzername enthält unerlaubte Zeichen"
     [[ "$EXTRA" =~ ^[A-Za-z0-9=.,_-]*$ ]] || fehler "Optionen enthalten unerlaubte Zeichen"
@@ -107,11 +111,52 @@ UNIT
     systemctl daemon-reload
     echo "AUS: ausgehängt"
     ;;
+  mikro-einhaengen)
+    # Nur der Ordner für den Mitschnitt wird beschreibbar, die Musik bleibt nur lesend. Ohne Angabe liegt er neben der Musik;
+    # angemeldet wird immer wie bei der Musik. Nichts Dauerhaftes – nach einem Neustart ruft der Assistent es wieder auf.
+    MUSIK_UNIT="/etc/systemd/system/$UNIT.mount"
+    [ -f "$MUSIK_UNIT" ] || fehler "erst im Webinterface im Reiter Musik die Freigabe verbinden, der Mitschnitt nutzt ihre Anmeldung"
+    WHAT=$(sed -n 's/^What=//p' "$MUSIK_UNIT")
+    OPTIONEN=$(sed -n 's/^Options=//p' "$MUSIK_UNIT")
+    OPTIONEN="rw,${OPTIONEN#ro,}"
+    OPTIONEN="${OPTIONEN/file_mode=0444/file_mode=0644}"
+    OPTIONEN="${OPTIONEN/dir_mode=0555/dir_mode=0755}"
+    ORT="${2:-}"
+    if [ -z "$ORT" ]; then
+      # //server/freigabe/Musik → daneben, in //server/freigabe; ist die Musik selbst die Freigabe → darin
+      case "${WHAT#//}" in
+        */*/*) ORT="${WHAT%/*}/$MIKRO_ORDNER" ;;
+        *) ORT="$WHAT/$MIKRO_ORDNER" ;;
+      esac
+    fi
+    [[ "$ORT" =~ $MUSTER ]] || fehler "Speicherort '$ORT' ungültig (Form: //server/freigabe/ordner)"
+    # Mit .. käme das Anlegen (als root) aus der Freigabe heraus
+    case "$ORT/" in */../*|*/./*) fehler "Speicherort '$ORT' ungültig (.. geht nicht)" ;; esac
+    if mountpoint -q "$MIKRO_ZIEL"; then
+      [ "$(findmnt -n -o SOURCE "$MIKRO_ZIEL" 2>/dev/null)" = "$ORT" ] && { echo "OK: $ORT"; exit 0; }
+      umount "$MIKRO_ZIEL" || umount -l "$MIKRO_ZIEL"       # vorher war ein anderer Speicherort eingestellt
+    fi
+    REST="${ORT#//}"; SERVER="${REST%%/*}"; REST="${REST#*/}"
+    OBEN="//$SERVER/${REST%%/*}"                             # die Freigabe selbst
+    KURZ=$(mktemp -d /run/local-smarthome-mikro.XXXXXX)
+    trap 'umount "$KURZ" 2>/dev/null || true; rmdir "$KURZ" 2>/dev/null || true' EXIT
+    timeout 40 mount -t cifs "$OBEN" "$KURZ" -o "$OPTIONEN" || fehler "NAS nicht erreichbar oder Zugriff verweigert ($OBEN)"
+    if [ "$ORT" != "$OBEN" ]; then
+      mkdir -p "$KURZ/${ORT#"$OBEN"/}" || fehler "Der NAS-Benutzer der Musik darf in $OBEN nicht schreiben"
+    fi
+    install -d -m 755 "$MIKRO_ZIEL"
+    timeout 40 mount -t cifs "$ORT" "$MIKRO_ZIEL" -o "$OPTIONEN" || fehler "$ORT lässt sich nicht einhängen"
+    echo "OK: $ORT"
+    ;;
+  mikro-aushaengen)
+    if mountpoint -q "$MIKRO_ZIEL"; then umount "$MIKRO_ZIEL" || umount -l "$MIKRO_ZIEL"; fi
+    echo "AUS: ausgehängt"
+    ;;
   status)
     status
     ;;
   *)
-    echo "Aufruf: $0 einhaengen //server/freigabe [benutzer] [optionen] | aushaengen | status" >&2
+    echo "Aufruf: $0 einhaengen //server/freigabe [benutzer] [optionen] | aushaengen | status | mikro-einhaengen | mikro-aushaengen" >&2
     exit 2
     ;;
 esac

@@ -5,13 +5,17 @@ from __future__ import annotations
 import math
 import re
 
+from ..hilfen import speicherort
+
 ADRESSE = re.compile(r"^https?://[^\s\"'#]+$")
 SENSOR = re.compile(r"^sensor\.[a-z0-9_]{1,100}$")
+PFAD = re.compile(r"^/[^/%$`\"\\;|&<>*?']+(/[^/%$`\"\\;|&<>*?']+)*$")     # Ordner am Pi, Zeichen wie bei der Freigabe
 
 # art: zahl (min, max, schritt, einheit) | schalter (texte: statt „aus“/„an“; werte: was bei aus/an in config.yaml steht)
 #      | auswahl (optionen: [(wert, titel), …])
 #      | adresse (Textfeld für eine http(s)-Adresse, leer erlaubt; platzhalter)
 #      | sensor (Textfeld für einen Home-Assistant-Sensor „sensor.…“, leer erlaubt; platzhalter)
+#      | ordner (Textfeld für einen NAS-Ordner \\server\freigabe\ordner oder einen Pfad am Pi, leer erlaubt; platzhalter)
 GRUPPEN: list[dict] = [
     {"titel": "Lautsprecher und Mikrofon", "regler": [
         {"schluessel": "audio.lautstaerke", "titel": "Lautstärke", "art": "zahl", "min": 0, "max": 100, "schritt": 5,
@@ -19,6 +23,10 @@ GRUPPEN: list[dict] = [
         {"schluessel": "audio.mikro_verstaerkung", "titel": "Mikrofon-Verstärkung", "art": "zahl", "min": 0.5,
          "max": 8, "schritt": 0.1, "einheit": "×", "text": "Hebt leise Mikrofone digital an. Zu hoch: Rauschen "
          "und mehr Fehlauslöser. Den Pegel siehst du in der Übersicht."},
+        {"schluessel": "audio.kanal", "titel": "Mikrofon-Kanal 1 benutzen", "art": "schalter",
+         "texte": ["Kanal 0", "Kanal 1"], "werte": [0, 1], "text": "reSpeaker XVF3800: Kanal 0 filtert am stärksten und "
+         "löscht bei lauter Musik auch deine Stimme. Kanal 1 lässt mehr durch: besser fürs Wake Word bei Musik (am besten "
+         "zusammen mit „Musik in Mono“), rauscht aber etwas mehr. Stereo-Mikrofone: 0 = links, 1 = rechts."},
         {"schluessel": "audio.halbduplex", "titel": "Halbduplex", "art": "schalter",
          "text": "Mikrofon ist taub, solange der Assistent spricht. Für Mikrofone ohne Echounterdrückung."},
         {"schluessel": "audio.halbduplex_nachlauf_s", "titel": "Nachlauf nach dem Sprechen", "art": "zahl",
@@ -37,6 +45,24 @@ GRUPPEN: list[dict] = [
         {"schluessel": "wakeword.unterbrechen", "titel": "Unterbrechen erlaubt", "art": "schalter",
          "text": "Das Wake Word stoppt eine laufende Antwort."},
     ]},
+    {"titel": "Mikrofon-Mitschnitt", "regler": [
+        {"schluessel": "mikro_messung.aktiv", "titel": "Mitschneiden", "art": "schalter",
+         "text": "Nimmt das Mikrofon tagelang auf, um danach am PC die besten Einstellungen zu finden. Den Stand"
+         " siehst du in der Übersicht. Aus- und wieder "
+         "Einschalten (jeweils speichern) beginnt die Tage neu."},
+        {"schluessel": "mikro_messung.ordner", "titel": "Speicherort", "art": "ordner",
+         "platzhalter": r"\\192.168.1.250\public\local-smarthome-mikrofon", "text": "Leer = Ordner local-smarthome-mikrofon neben "
+         "der Musik auf dem NAS. Ein anderer NAS-Ordner geht als \\\\server\\freigabe\\ordner (angemeldet wird wie bei der Musik), ein "
+         "Laufwerk am Pi als Pfad, z. B. /mnt/usb/mikrofon. Der letzte Ordner wird angelegt, wenn er fehlt."},
+        {"schluessel": "mikro_messung.tage", "titel": "Dauer", "art": "zahl", "min": 0, "max": 14, "schritt": 1,
+         "einheit": "Tage", "text": "0 = läuft, bis du ihn ausschaltest. Sonst hört der Mitschnitt danach von selbst auf."},
+        {"schluessel": "mikro_messung.von_uhr", "titel": "Von", "art": "zahl", "min": 0, "max": 23, "schritt": 1,
+         "einheit": "Uhr", "text": "Nur in dieser Zeit wird aufgenommen."},
+        {"schluessel": "mikro_messung.bis_uhr", "titel": "Bis", "art": "zahl", "min": 1, "max": 24, "schritt": 1,
+         "einheit": "Uhr", "text": "Eine Stunde braucht 0,23 GB: 12 Stunden am Tag sind 2,8 GB, im Monat rund 84 GB."},
+        {"schluessel": "mikro_messung.max_gb", "titel": "Höchstens", "art": "zahl", "min": 0, "max": 100, "schritt": 1,
+         "einheit": "GB", "text": "0 = keine Grenze. Sonst kommen danach nur noch Messwerte dazu, kein Ton mehr. Auf dem NAS bleiben immer 10 GB frei."},
+    ]},
     {"titel": "Aufnahme", "regler": [
         {"schluessel": "aufnahme.stille_ende_ms", "titel": "Ende nach Stille", "art": "zahl", "min": 300,
          "max": 2000, "schritt": 50, "einheit": "ms", "text": "So lange Stille, bis die Frage als fertig gilt. "
@@ -51,7 +77,13 @@ GRUPPEN: list[dict] = [
          "schritt": 1, "einheit": "s", "text": "Danach wird die Aufnahme beendet, auch wenn noch gesprochen wird."},
         {"schluessel": "aufnahme.start_timeout_s", "titel": "Warten nach dem Wake Word", "art": "zahl", "min": 2,
          "max": 15, "schritt": 1, "einheit": "s", "text": "Kommt so lange keine Sprache, geht das Mikrofon wieder zu."},
-        {"schluessel": "aufnahme.vad_aggressivitaet", "titel": "Geräuschfilter", "art": "zahl", "min": 0, "max": 3,
+        {"schluessel": "aufnahme.sprachpruefung", "titel": "Sprache erkennen", "art": "auswahl",
+         "optionen": [["genau", "genau"], ["einfach", "einfach"]], "text": "Wann du fertig gesprochen hast. Genau: Ein Sprachmodell "
+         "trennt Sprache von Geräuschen, Klappern oder Tippen hält die Aufnahme nicht mehr offen. Einfach: der Geräuschfilter "
+         "unten. Reden andere im Raum weiter, hört er bei beiden weiter zu."},
+        {"schluessel": "aufnahme.sprache_ab", "titel": "Strenge bei „genau“", "art": "zahl", "min": 0.2, "max": 0.8,
+         "schritt": 0.05, "text": "Höher = hört früher auf, kann aber leise Wörter und Sätze mit Pausen abschneiden."},
+        {"schluessel": "aufnahme.vad_aggressivitaet", "titel": "Geräuschfilter bei „einfach“", "art": "zahl", "min": 0, "max": 3,
          "schritt": 1, "text": "0–3: höher filtert Geräusche stärker, schluckt aber auch leise Sprache."},
         {"schluessel": "aufnahme.nachfrage_modus", "titel": "Ohne Wake Word weiter zuhören", "art": "auswahl",
          "optionen": [["aus", "nie"], ["frage", "nur nach Rückfragen"], ["aktion", "außer nach ausgeführten Befehlen"],
@@ -162,11 +194,18 @@ GRUPPEN: list[dict] = [
          "optionen": [["pausieren", "Musik pausieren"], ["leiser", "Musik leiser"], ["aus", "weiterspielen"]],
          "text": "Was die Musik vom NAS macht, solange der Assistent zuhört oder spricht. Pausieren hilft der "
          "Spracherkennung am meisten."},
+        {"schluessel": "musik.mono", "titel": "Musik in Mono", "art": "schalter", "texte": ["Stereo", "Mono"],
+         "text": "Mischt linke und rechte Seite. Hilft der Echounterdrückung der reSpeaker XVF3800, das Wake Word bei "
+         "Musik zu hören. Mit nur einem Lautsprecher geht nichts verloren. Gilt für Sammlung und Radio, nicht für Musik "
+         "vom Handy."},
         {"schluessel": "musik.leiser_prozent", "titel": "So leise beim Sprechen", "art": "zahl", "min": 0,
          "max": 80, "schritt": 5, "einheit": "%", "text": "Nur bei „Musik leiser“: so viel der Lautstärke bleibt."},
         {"schluessel": "musik.lautstaerke", "titel": "Start-Lautstärke der Musik", "art": "zahl", "min": 5,
          "max": 100, "schritt": 5, "einheit": "%", "text": "Gilt, bis per Sprache oder App „lauter“/„leiser“ "
          "gesagt wird – danach merkt sich der Pi die zuletzt gewählte."},
+        {"schluessel": "musik.max_prozent", "titel": "Höchste Lautstärke der Musik", "art": "zahl", "min": 10,
+         "max": 100, "schritt": 5, "einheit": "%", "text": "Lauter geht die Musik nicht, weder per Sprache noch am Balken "
+         "oder in der App. Radio ist bei gleicher Prozentzahl deutlich lauter als die Stimme. 100 = keine Grenze."},
         {"schluessel": "musik.schritt", "titel": "Schritt für lauter/leiser", "art": "zahl", "min": 2, "max": 25,
          "schritt": 1, "einheit": "%", "text": "Um so viel ändert „lauter“ oder „leiser“ die Musik."},
         {"schluessel": "musik.einlesen_stunden", "titel": "Sammlung neu einlesen", "art": "zahl", "min": 0,
@@ -200,7 +239,7 @@ def _mit_wert(r: dict, wert) -> dict:
     der Browser den ersten an und überschreibt damit beim Speichern den echten."""
     if r["art"] == "auswahl" and wert not in [o[0] for o in r["optionen"]]:
         return dict(r, wert=wert, optionen=r["optionen"] + [[wert, str(wert)]])
-    if r["art"] in ("adresse", "sensor"):
+    if r["art"] in ("adresse", "sensor", "ordner"):
         return dict(r, wert=str(wert or ""))
     if "werte" in r:       # wie im Programm: Alles außer dem Wert für „aus“ gilt als an
         return dict(r, wert=wert != r["werte"][0])
@@ -219,7 +258,8 @@ def pruefen(schluessel: str, wert):
     if r is None:
         return None, f"Unbekannte Einstellung: {schluessel}"
     if r["art"] == "schalter":
-        if "werte" in r and wert in r["werte"]:      # schon so, wie es in config.yaml steht
+        # schon so, wie es in config.yaml steht (aber: False == 0, ein Haken bei werte [0, 1] ist kein fertiger Wert)
+        if "werte" in r and not isinstance(wert, bool) and wert in r["werte"]:
             return wert, ""
         if not isinstance(wert, bool):
             return None, f"{r['titel']}: an oder aus erwartet"
@@ -237,6 +277,15 @@ def pruefen(schluessel: str, wert):
         wert = wert.strip().lower()
         if wert and not SENSOR.match(wert):
             return None, f"{r['titel']}: muss „sensor.…“ heißen (nur Kleinbuchstaben, Ziffern, _)"
+        return wert, ""
+    if r["art"] == "ordner":
+        from .musikquelle import freigabe_gueltig
+
+        if not isinstance(wert, str) or len(wert) > 300:
+            return None, f"{r['titel']}: Text erwartet"
+        wert = speicherort(wert)
+        if wert and not (freigabe_gueltig(wert) if wert.startswith("//") else PFAD.match(wert)) or {".", ".."} & set(wert.split("/")):
+            return None, f"{r['titel']}: bitte \\\\server\\freigabe\\ordner oder einen Pfad am Pi wie /mnt/usb/mikrofon"
         return wert, ""
     if r["art"] == "auswahl":
         erlaubt = [o[0] for o in r["optionen"]]

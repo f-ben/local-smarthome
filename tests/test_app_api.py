@@ -328,6 +328,52 @@ def test_neue_unterhaltung(pi):
     assert anfrage(basis, "/api/app/vergessen", {})[0] == 401
 
 
+def test_ausrufezeichen_meldet_im_raum_nicht_gehoert(pi):
+    """Ben, 01.01.2027: Der Knopf in der App meldet, dass im Raum nichts gehört wurde – nicht, dass die App etwas überhörte."""
+    from assistent.mikro_messung import VOR_KNOPF_S, MikroMessung
+
+    basis, admin, _, a = pi
+    token = koppeln(basis, admin)
+    mitschnitt = lambda: anfrage(basis, "/api/app/status", token=token)[1]["assistent"]["mitschnitt"]  # noqa: E731
+    assert mitschnitt() is False
+    assert anfrage(basis, "/api/app/nicht_gehoert", {}, token=token) == (400, {"fehler": "Es läuft gerade kein Mikrofon-Mitschnitt."})
+
+    m = MikroMessung.__new__(MikroMessung)          # nur das Markieren, ohne Thread und NAS
+    ereignisse = []
+    m.zustand, m.uhr = "läuft", lambda: 1000.0
+    m.ereignis = lambda art, **d: ereignisse.append((art, d))
+    m.status = lambda: {"zustand": m.zustand}
+    a.mikro_messung = m
+    fragen = list(a._app_gehirn.fragen_gestellt) if getattr(a, "_app_gehirn", None) else []
+    assert mitschnitt() is True
+    assert anfrage(basis, "/api/app/nicht_gehoert", {}, token=token) == (200, {"ok": True})
+    # dieselbe Marke wie vom Knopf im Webinterface: die 2 Minuten Raumton davor
+    assert ereignisse == [("nicht_gehoert", {"quelle": "knopf", "bis": 1000.0, "von": 1000.0 - VOR_KNOPF_S})]
+    assert (list(a._app_gehirn.fragen_gestellt) if getattr(a, "_app_gehirn", None) else []) == fragen      # nichts an die KI
+    assert anfrage(basis, "/api/app/nicht_gehoert", {})[0] == 401
+    m.zustand = "nachts aus"
+    assert mitschnitt() is False
+
+
+def test_mikrofon_im_raum_aus_und_an(pi):
+    """Knopf in der App und im Webinterface: beide schalten dasselbe Mikrofon."""
+    from types import SimpleNamespace
+
+    basis, admin, _, a = pi
+    token = koppeln(basis, admin)
+    an = lambda: anfrage(basis, "/api/app/status", token=token)[1]["assistent"]["mikrofon_an"]  # noqa: E731
+    assert an() is None                                  # Assistent ohne Mikrofon: kein Knopf
+    a.mikro = SimpleNamespace(stumm=False)
+    a.mikrofon_schalten = lambda ein: setattr(a.mikro, "stumm", not ein)
+    assert an() is True
+    assert anfrage(basis, "/api/app/mikrofon", {"an": False}, token=token) == (200, {"mikrofon_an": False})
+    assert an() is False and admin("/api/assistent")[1]["mikrofon_an"] is False
+    assert anfrage(basis, "/api/app/mikrofon", {}, token=token)[0] == 400 and an() is False
+    for pfad in ("/api/app/mikrofon", "/api/mikrofon"):  # nicht gekoppelt bzw. nicht angemeldet
+        assert anfrage(basis, pfad, {"an": True})[0] == 401 and an() is False
+    assert admin("/api/mikrofon", {"an": True}) == (200, {"mikrofon_an": True}) and an() is True
+
+
 def test_kachel_schalten_sprechen_ueber_die_app(pi):
     import io
     import wave

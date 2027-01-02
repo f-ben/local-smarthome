@@ -37,7 +37,7 @@ Bei jedem Baustein steht die lokale Möglichkeit an erster Stelle, die Cloud-Die
 | **Spracherkennung** | **eigener Server** im Heimnetz (`stt.anbieter: server`): **Parakeet** (erkennt am besten, etwa 2 GB RAM) oder **Vosk** (klein, etwa 300 MB); auch Vosk oder Whisper direkt auf dem Pi | Groq, OpenAI Whisper |
 | **Sprachausgabe** | **Piper auf dem Pi** oder Phonon (auf dem Pi oder als Server im Heimnetz, `tts.engine: server`) | ElevenLabs, Gradium |
 | **Websuche** | **SearXNG** im Heimnetz (`websuche.anbieter: searxng`) | DuckDuckGo, Websuche von Claude |
-| **Wake Word, Aufnahme** | openWakeWord und WebRTC-VAD, immer lokal | – |
+| **Wake Word, Aufnahme** | openWakeWord und Silero (Sprache oder Geräusch?), immer lokal | – |
 | **Smarthome** | Home Assistant im Heimnetz | – |
 
 **Parakeet und Vosk** laufen zusammen mit Phonon (Sprachausgabe) und SearXNG auf einem Debian-Server oder in einer
@@ -84,7 +84,7 @@ Einstellungen → KI-Agent. Wer lieber einen Cloud-Dienst nutzt, wählt dort sta
 anderen OpenAI-kompatiblen Anbieter.
 
 ```
-Mikrofon ─► Wake Word (openWakeWord, lokal) ─► Aufnahme bis zur Pause (WebRTC-VAD, lokal)
+Mikrofon ─► Wake Word (openWakeWord, lokal) ─► Aufnahme bis zur Pause (Silero, lokal)
         ─► Spracherkennung (eigener Server im Heimnetz: Parakeet oder Vosk; alternativ Groq / OpenAI)
         ─► Gehirn: lokaler Server im Heimnetz (Streaming, Werkzeuge, Websuche über SearXNG; alternativ Claude)
         ─► Sätze sofort vorlesen (Piper oder Phonon, lokal) ─► USB-Lautsprecher oder Bluetooth-Box
@@ -148,7 +148,7 @@ Webinterfaces. Dort trägst du KI-Modell und Home Assistant ein und startest den
 
 | Teil | Wofür | Wo | Skript |
 |---|---|---|---|
-| Assistent, Webinterface, Bluetooth, Musik | hören, antworten, schalten, einstellen | Gerät mit Mikrofon und Lautsprecher | `install.sh`, `web_einrichten.sh`, `pipewire_einrichten.sh`, `musik_einrichten.sh` |
+| Assistent, Webinterface, Bluetooth, Musik, dauerhaftes Log | hören, antworten, schalten, einstellen | Gerät mit Mikrofon und Lautsprecher | `install.sh`, `web_einrichten.sh`, `pipewire_einrichten.sh`, `musik_einrichten.sh`, `log_einrichten.sh` |
 | Spracherkennung (Parakeet, Vosk) | aus Sprache wird Text | hier oder anderer Server | `stt_server/einrichten_debian.sh --parakeet` |
 | Sprachausgabe (Phonon) | natürlichere Stimme als Piper | hier oder anderer Server | `stt_server/einrichten_debian.sh --sprachausgabe` |
 | Websuche (SearXNG) | eigene Suchmaschine | hier oder anderer Server | `searxng_einrichten.sh` |
@@ -170,6 +170,7 @@ Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 | [docs/GEHIRN_UND_WEBSUCHE.md](docs/GEHIRN_UND_WEBSUCHE.md) | Lokaler Server (empfohlen) vs. Claude, Websuche mit SearXNG, Systemprompt, Aussprache |
 | [docs/HOME_ASSISTANT.md](docs/HOME_ASSISTANT.md) | Anbindung, Trockenmodus, Schalten, Rückfragen, erlaubte Domains, Einkaufsliste, Wäsche/Stromüberschuss |
 | [docs/MUSIK.md](docs/MUSIK.md) | Musik vom NAS: einrichten, Sprachbefehle, App, Fehlersuche |
+| [docs/MIKROFON_MESSUNG.md](docs/MIKROFON_MESSUNG.md) | Mikrofon tagelang mitschneiden und am PC die besten Einstellungen finden |
 | [docs/AUDIO_UND_BLUETOOTH.md](docs/AUDIO_UND_BLUETOOTH.md) | ALSA vs. PipeWire, Halbduplex, Bluetooth-Boxen, Handy als Quelle |
 | [docs/SPRACHSERVER.md](docs/SPRACHSERVER.md) | Spracherkennung und Sprachausgabe als Dienst (Parakeet, Vosk, Phonon), hier oder auf einem Server |
 | [docs/WEBINTERFACE.md](docs/WEBINTERFACE.md) | Funktionen, Updates per ZIP, Notfall-Hotspot |

@@ -51,8 +51,8 @@ sollte auch dabei sein, sonst lässt sich das Display nachts wohl nicht dimmen. 
 **Bedienung:** Uhr, Datum und laufender Timer. Antippen zeigt Lautstärke (− / +) und Mikrofon. Klingelt ein Timer, stoppt
 jedes Antippen. Nachts dunkel oder aus.
 
-**Stumm per Display** macht zuerst nur die Software: Der Assistent verwirft den Ton (`Mikrofon.stumm` in `audio.py` gibt es
-schon, wird nicht benutzt). Das geht auch mit dem Tascam. Hängt die Software, reagiert der Knopf nicht. Ob sich die XVF3800
+**Stumm per Display** macht zuerst nur die Software: Der Assistent verwirft den Ton (`Assistent.mikrofon_schalten`, seit
+02.01.2027 für die Knöpfe in Webinterface und App). Das geht auch mit dem Tascam. Hängt die Software, reagiert der Knopf nicht. Ob sich die XVF3800
 zusätzlich per USB stumm schalten lässt, zeigt Schritt 1 unten.
 
 **Schritte B**
@@ -105,7 +105,7 @@ Quellen: [Seeed-Wiki](https://wiki.seeedstudio.com/respeaker_xvf3800_introductio
 | jede Taste, wenn ein Timer klingelt | stoppt das Klingeln | – |
 
 - Lauter/leiser gilt wie beim Sprachbefehl der Musik, wenn welche läuft, sonst der Stimme. Bei der Stimme kommt ein kurzer Ton.
-- **Stumm:** LED-Ring rot (`"stumm"` gibt es in `leds.py` schon, wird nur nie benutzt). Eine laufende Aufnahme und das
+- **Stumm:** LED-Ring rot (gibt es schon, `Assistent.mikrofon_schalten`). Eine laufende Aufnahme und das
   Nachfrage-Fenster enden sofort. Timer, Musik, App und Webinterface laufen weiter.
 - Der Timer-Punkt ist wichtig: Stumm hört das Gerät das Wake Word nicht, ein Timer würde sonst bis zu 10 Minuten klingeln.
 
@@ -143,8 +143,8 @@ Gerechnet für `gehaeuse_cm4/d118`. Die Winkel stammen vom Produktfoto, auf ein 
    Firmware-Version; Stummzustand und Eingänge lesen; kommt bei Stumm wirklich Stille über USB; bleibt Stumm nach
    Stromausfall; lässt sich Stumm auch per USB setzen; Spannung an `VDDIO`. Mit dem Messschieber: Lage, Höhe und Hub der Taste.
 2. **Software Stumm.** Neue Datei `assistent/tasten.py`: fragt die Platine etwa zehnmal pro Sekunde ab, USB-Zugriff
-   injizierbar und mit `leds.py` geteilt. Dazu Verhalten in `__main__.py`, Feld `stumm` in `/zustand`, Anzeige im
-   Webinterface. Ohne XVF3800 (heute Tascam) passiert nichts.
+   injizierbar und mit `leds.py` geteilt. Dazu Verhalten in `__main__.py`, `mikrofon_an` in `/zustand` und Anzeige im
+   Webinterface gibt es schon. Ohne XVF3800 (heute Tascam) passiert nichts.
 3. **Gehäuse Stumm.** Platine drehen, Stößel, geschlossenes Feld; `passung.py` um Taste und Stößel erweitern; `pruefen.py`
    muss „ALLE OK“ melden. Zuerst nur ein Ringstück als Probe drucken.
 4. **Lauter/leiser.** Zwei Taster gegen `GND` an `X1D13` und `X1D34`, je ein Widerstand (10 kΩ) nach `VDDIO`, weil die

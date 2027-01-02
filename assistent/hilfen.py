@@ -23,6 +23,15 @@ def befehl_ausfuehren(befehl: list[str], timeout: float = 20.0, eingabe: str | N
         return 1, str(e)
 
 
+def speicherort(text) -> str:
+    r"""\\server\freigabe\ordner und smb://… → //server/freigabe/ordner; ein Pfad am Pi bleibt, wie er ist."""
+    t = str(text or "").strip()
+    if t.startswith("\\") or t.lower().startswith("smb:") or t.startswith("//"):
+        t = t.replace("\\", "/")
+        return "//" + (t[4:] if t.lower().startswith("smb:") else t).strip("/")
+    return t
+
+
 def json_dict(text) -> dict | None:
     """JSON-Objekt aus einem Text; None, wenn es keins ist (kein JSON, eine Liste, gar kein Text)."""
     try:

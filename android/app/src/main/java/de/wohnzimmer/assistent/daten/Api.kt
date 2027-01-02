@@ -85,6 +85,10 @@ data class AssistentZustand(
     @SerialName("strom_kw") val stromKw: Double? = null,
     /** Zustand der Geräte auf den Kacheln (nur die erfragten). */
     val geraete: Map<String, GeraetZustand> = emptyMap(),
+    /** Der Pi schneidet gerade das Mikrofon im Raum mit – nur dann lässt sich „im Raum nicht gehört“ melden. */
+    val mitschnitt: Boolean = false,
+    /** Mikrofon des Geräts im Raum; null = älterer Pi, der es nicht schalten kann. */
+    @SerialName("mikrofon_an") val mikrofonAn: Boolean? = null,
 )
 
 @Serializable
@@ -115,6 +119,12 @@ private data class GeraeteListe(val geraete: List<HaGeraet> = emptyList())
 
 @Serializable
 private data class SchaltAnfrage(val entity: String)
+
+@Serializable
+private data class MikrofonAnfrage(val an: Boolean)
+
+@Serializable
+private data class MikrofonAntwort(@SerialName("mikrofon_an") val mikrofonAn: Boolean)
 
 @Serializable
 private data class SprechAnfrage(val text: String, val strom: Boolean)
@@ -366,6 +376,15 @@ class Api(
     /** „Neue Unterhaltung“: Der Pi vergisst den bisherigen Verlauf der App. */
     suspend fun vergessen() {
         post("/api/app/vergessen", "{}")
+    }
+
+    /** Mikrofon des Geräts im Raum (nicht das vom Handy) ein- oder ausschalten; Ergebnis: ist es jetzt an? */
+    suspend fun mikrofonSchalten(an: Boolean): Boolean =
+        senden("/api/app/mikrofon", MikrofonAnfrage.serializer(), MikrofonAnfrage(an), MikrofonAntwort.serializer()).mikrofonAn
+
+    /** Das Gerät im Raum hat nicht reagiert: Der Pi markiert in seinem Mikrofon-Mitschnitt die letzten 2 Minuten. */
+    suspend fun imRaumNichtGehoert() {
+        post("/api/app/nicht_gehoert", "{}")
     }
 
     /** Musik vom NAS und Radio: was läuft, Lautstärke, Sammlung ({"eingerichtet": false}, wenn keine Musik eingerichtet ist). */

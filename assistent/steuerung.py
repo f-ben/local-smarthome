@@ -1,6 +1,8 @@
 """Interne Steuer-Schnittstelle des Assistenten – nur auf 127.0.0.1, für das Webinterface (und darüber die Handy-App).
 
 GET  /zustand   Zustand, Mikro-Pegel, Wake-Word-Score, letzte Frage/Antwort
+POST /mikrofon  {"an": false} – Mikrofon des Geräts aus- oder einschalten → {"mikrofon_an": false}
+POST /nicht_gehoert {} – im laufenden Mikrofon-Mitschnitt die letzten 2 Minuten markieren (mikro_messung.py)
 GET  /appstatus Zustand + Lautstärke, Ausgabe, laufende Timer, Stromverbrauch (strom.zaehler_sensor) – für die
                 Statuskarte der App
 POST /sagen     {"text": "..."} – Probesatz sprechen
@@ -79,7 +81,11 @@ class RuhigerServer(ThreadingHTTPServer):
 
 def zustand(a) -> dict:
     scores = list(getattr(a, "score_verlauf", []))
+    messung = getattr(a, "mikro_messung", None)
+    mikro = getattr(a, "mikro", None)
     return {
+        "mikrofon_an": not mikro.stumm if mikro is not None else None,
+        "mikro_messung": messung.status() if messung is not None else None,
         "zustand": a.zustand,
         "pegel_db": round(float(getattr(a, "pegel_db", -90.0)), 1),
         "wake_score": round(float(max(scores)), 2) if scores else 0.0,   # numpy-Werte → normale Zahl
@@ -304,6 +310,7 @@ def fragen(a, text: str, laut: bool, senden: Callable[[str, dict], None], kachel
     pc_musik: Zustand der Musik in der Windows-App – dann spielt sie dort (pcmusik.py), und Timer heißen „auf dem PC“.
     anhaenge: Dateien der App ({"name", "typ", "daten": Base64}), siehe anhaenge.py."""
     abbruch = threading.Event()
+    beginn, erstes_wort = time.monotonic(), []
     splitter = None
     if laut:
         from .sprechen import SatzSplitter
@@ -320,6 +327,8 @@ def fragen(a, text: str, laut: bool, senden: Callable[[str, dict], None], kachel
             abbruch.set()
 
     def bei_text(teil: str):
+        if teil.strip() and not erstes_wort:
+            erstes_wort.append(time.monotonic() - beginn)
         if splitter is not None and not abbruch.is_set():
             splitter.feed(teil)
         schicken("text", {"text": teil})
@@ -358,7 +367,7 @@ def fragen(a, text: str, laut: bool, senden: Callable[[str, dict], None], kachel
         text = text or STANDARD_FRAGE
         log.info("App: %s (Anhänge: %s)", text, ", ".join(anhang.namen) or "keine lesbar")
     else:
-        log.info("App: %s", text)
+        log.info("App%s: %s", (", Schnellbefehl" if kachel else "") + (", Antwort im Wohnzimmer" if laut else ""), text)
     try:
         antwort = app_gehirn(a).fragen(text + (KACHEL_HINWEIS if kachel else ""), bei_text, abbruch,
                                        bei_bildern=bei_bildern, bei_videos=bei_videos, **zusatz).strip()
@@ -377,6 +386,8 @@ def fragen(a, text: str, laut: bool, senden: Callable[[str, dict], None], kachel
     log.info("%s (App): %s", a.cfg["assistent"]["name"],
              antwort or "(" + ", ".join(t for t in (f"{len(gezeigt)} Bilder" if gezeigt else "",
                                                      f"{len(videos)} Videos" if videos else "") if t) + ", ohne Text)")
+    log.info("Zeiten (App): erstes Wort nach %s, fertig nach %.1fs", f"{erstes_wort[0]:.1f}s" if erstes_wort else "–",
+             time.monotonic() - beginn)
     daten = {"antwort": antwort}
     if getattr(app_gehirn(a), "nicht_freigegeben", False):       # die App zeigt beim Antippen einer Kachel einen Hinweis
         daten["nicht_freigegeben"] = True
@@ -656,10 +667,22 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
                 return self._antwort(400, {"fehler": "kein JSON"})
             if not isinstance(daten, dict):
                 return self._antwort(400, {"fehler": "kein JSON-Objekt"})
+            if self.path == "/mikrofon":
+                an = daten.get("an")
+                if not isinstance(an, bool):       # „"false"“ darf nicht versehentlich einschalten
+                    return self._antwort(400, {"fehler": "an muss true oder false sein"})
+                assistent.mikrofon_schalten(an)
+                return self._antwort(200, {"mikrofon_an": an})
+            if self.path == "/nicht_gehoert":
+                messung = getattr(assistent, "mikro_messung", None)
+                if messung is None or not messung.nicht_gehoert(quelle="knopf"):
+                    return self._antwort(400, {"fehler": "Es läuft gerade kein Mikrofon-Mitschnitt."})
+                return self._antwort(200, {"ok": True})
             if self.path == "/sagen":
                 text = str(daten.get("text", "")).strip()[:500]
                 if not text:
                     return self._antwort(400, {"fehler": "text fehlt"})
+                log.info("Ansage: %s", text)
                 assistent.stimme.sagen(text)
                 return self._antwort(200, {"ok": True})
             if self.path == "/fragen":
@@ -710,6 +733,7 @@ def steuerung_starten(assistent, port: int) -> RuhigerServer:
                 gehirn = getattr(assistent, "_app_gehirn", None)   # noch keine App-Frage: nichts zu vergessen
                 if gehirn is not None:
                     gehirn.vergessen()
+                    log.info("App: Gespräch vergessen")
                 return self._antwort(200, {"ok": True})
             if self.path == "/einkauf":
                 try:

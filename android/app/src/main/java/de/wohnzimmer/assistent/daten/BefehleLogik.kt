@@ -89,7 +89,7 @@ object BefehleLogik {
     fun zustandText(z: AssistentZustand?): String = when {
         z == null -> "Assistent läuft nicht"
         z.spricht -> "spricht gerade"
-        z.zustand == "bereit" -> "bereit"
+        z.zustand == "bereit" -> if (z.mikrofonAn == false) "Mikrofon aus" else "bereit"
         z.zustand == "zuhoeren" -> "hört zu"
         z.zustand == "arbeiten" -> "denkt nach"
         else -> z.zustand

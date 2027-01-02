@@ -22,7 +22,8 @@ audio:
   eingang: default
   ausgang: default
   eingangskanaele: 2           # XVF3800-Standardfirmware liefert 2 Kanäle
-  kanal: 0                     # XVF3800: 0 = aufbereitetes Sprachsignal. Tascam: 0 = links, 1 = rechts
+  kanal: 0                     # XVF3800: 0 = stark gefiltert, 1 = für Spracherkennung (hört das Wake Word bei Musik
+                               # besser, am besten mit musik.mono). Tascam: 0 = links, 1 = rechts
   mikro_verstaerkung: 1.0      # Software-Verstärkung des Mikrofons, z. B. 2.0 bei zu leisem Pegel in --test-mikro
   ausgangskanaele: 1
   lautstaerke: 70              # 0–100, per Sprache änderbar ("mach lauter")
@@ -45,11 +46,15 @@ aufnahme:
   verstanden_ton: true         # kurzer leiser Ton, sobald die Frage aufgenommen ist
   start_timeout_s: 5           # nach dem Wake Word so lange auf Sprache warten
   nachfrage_s: 5               # nach der Antwort so lange ohne Wake Word weiterreden (0 = aus)
-  vad_aggressivitaet: 2        # 0–3, höher = filtert Geräusche stärker
+  sprachpruefung: genau        # genau = ein Sprachmodell trennt Sprache von Geräuschen | einfach = Filter mit vad_aggressivitaet
+  sprache_ab: 0.4              # nur genau: 0,2–0,8, höher = strenger, schluckt aber eher leise Sprache
+  vad_aggressivitaet: 2        # nur einfach: 0–3, höher = filtert Geräusche stärker
 
 stt:
   anbieter: groq               # groq (schnell, sehr günstig) | openai | server (eigener Rechner) | vosk (auf dem Pi) | lokal (Whisper auf dem Pi, langsam)
   server_url: ""               # nur server, z. B. http://192.168.1.100:8190/v1  (siehe stt_server/)
+  server_stille_davor_ms: 500  # nur server: so viel Stille vor die Aufnahme, Parakeet versteht dann sicherer
+  server_zweiter_versuch: true # nur server: kam nichts oder Englisch zurück, dieselbe Aufnahme noch einmal erkennen lassen
   modell: ""                   # leer = Standard: whisper-large-v3-turbo (groq) / gpt-4o-mini-transcribe (openai)
   prompt: ""   # Wörter/Namen, die oft vorkommen – verbessert die Erkennung
   lokal_modell: small
@@ -102,7 +107,7 @@ tts:
 
 leds:
   aktiv: false
-  helligkeit: 60
+  helligkeit: 60               # Prozent (0-100)
 
 homeassistant:
   url: "http://192.168.1.51:8123"                      # z. B. http://homeassistant.local:8123  (Token in .env: HA_TOKEN)
@@ -141,17 +146,27 @@ musik:
   # benutzer: ""               # leer = als Gast
   # smb_optionen: vers=1.0     # nur bei alten NAS nötig
   # ordner: /mnt/local_smarthome_musik         # hier wird die Freigabe eingehängt
-  # lautstaerke: 60            # Start-Lautstärke der Musik in % (gleiche Kurve wie audio.lautstaerke)
+  # lautstaerke: 40            # Start-Lautstärke der Musik in % (gleiche Kurve wie audio.lautstaerke)
+  # max_prozent: 40            # lauter geht die Musik nicht (Radio ist bei gleicher Prozentzahl lauter als die Stimme); 100 = keine Grenze
   # schritt: 10                # „lauter“/„leiser“ um so viele Prozentpunkte
   # beim_sprechen: pausieren   # pausieren | leiser | aus – solange der Assistent zuhört oder spricht
   # leiser_prozent: 30         # nur „leiser“: so viel der Lautstärke bleibt
   # einlesen_stunden: 1        # Sammlung so oft neu einlesen (0 = nur per Knopf)
   # max_titel: 500             # höchstens so viele Titel in einer Abspielliste
+  # mono: false                # true = Musik in Mono: hilft der Echounterdrückung der XVF3800 (kennt nur den linken Kanal)
   # mpv_optionen: ["--replaygain=album"]
 
 websuche:
   anbieter: "searxng, duckduckgo"
   searxng_url: http://searxng.local/searxng/
+
+mikro_messung:                 # Mikrofon tagelang aufs NAS mitschneiden, um die besten Einstellungen zu finden
+  aktiv: false                 # docs/MIKROFON_MESSUNG.md; vorher einmal: bash musik_einrichten.sh
+  tage: 0                      # danach hört es von selbst auf; 0 = läuft, bis du es ausschaltest
+  von_uhr: 7                   # nur in dieser Zeit
+  bis_uhr: 19
+  max_gb: 0                    # 0 = keine Grenze; 0,23 GB je Stunde. Auf dem NAS bleiben immer 10 GB frei
+  ordner: ""                   # leer = NAS, neben der Musik; sonst "//server/freigabe/ordner" oder ein Pfad am Pi
 
 timer:
   klingeldauer_s: 600          # so lange piept ein abgelaufener Timer (Wohnzimmer und Handy), wenn ihn niemand stoppt;

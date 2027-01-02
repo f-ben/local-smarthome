@@ -110,8 +110,10 @@ data class NetzZustand(
     val offline: Boolean get() = netz == Netz.OFFLINE || netz == Netz.VERBINDET
 }
 
-/** Kopfzeile: „Local Smarthome · bereit“; [erreichbar] null = noch unbekannt. */
-data class Kopfzeile(val text: String = "", val erreichbar: Boolean? = null)
+/** Kopfzeile: „Local Smarthome · bereit“; [erreichbar] null = noch unbekannt, [mikrofonAn] null = lässt sich nicht schalten. */
+data class Kopfzeile(
+    val text: String = "", val erreichbar: Boolean? = null, val mitschnitt: Boolean = false, val mikrofonAn: Boolean? = null,
+)
 
 class AppModell(app: Application) : AndroidViewModel(app) {
     private val speicher = Speicher(app)
@@ -546,7 +548,8 @@ class AppModell(app: Application) : AndroidViewModel(app) {
             _kopfzeile.value = try {
                 val s = api.status()
                 Kopfzeile(s.assistent?.let { "Local Smarthome · ${BefehleLogik.zustandText(it)}" } ?: "Assistent läuft nicht",
-                    erreichbar = s.assistent != null)
+                    erreichbar = s.assistent != null, mitschnitt = s.assistent?.mitschnitt == true,
+                    mikrofonAn = s.assistent?.mikrofonAn)
             } catch (e: ApiFehler) {
                 Kopfzeile(if (e is ApiFehler.NichtErreichbar) "Local Smarthome · nicht erreichbar" else text(e), erreichbar = false)
             }
@@ -711,6 +714,45 @@ class AppModell(app: Application) : AndroidViewModel(app) {
             } catch (e: ApiFehler) {
                 fehlerBehandeln(e)
             }
+        }
+    }
+
+    private var mikrofonJob: Job? = null
+
+    /** Mikrofon oben: das Gerät im Raum hört nicht mehr bzw. wieder zu. Mit dem Mikrofon vom Handy hat es nichts zu tun. */
+    fun mikrofonImRaumSchalten() {
+        val an = !(_kopfzeile.value.mikrofonAn ?: return)
+        val api = api() ?: return
+        if (mikrofonJob?.isActive == true) return        // doppelt getippt: nicht gleich wieder zurück
+        mikrofonJob = viewModelScope.launch {
+            hinweisUnterhaltung(
+                try {
+                    val jetztAn = api.mikrofonSchalten(an)
+                    _kopfzeile.update { it.copy(mikrofonAn = jetztAn) }
+                    kopfzeileLaden()                     // „Mikrofon aus“ bzw. „bereit“ in der Unterzeile
+                    if (jetztAn) "Mikrofon im Raum ist an." else "Mikrofon im Raum ist aus. Das Gerät hört auch das Wake Word nicht."
+                } catch (e: ApiFehler) {
+                    "Mikrofon nicht umgeschaltet: ${fehlerBehandeln(e)}"
+                },
+            )
+        }
+    }
+
+    private var meldeJob: Job? = null
+
+    /** Ausrufezeichen oben: Das Gerät im Raum hat nicht reagiert. Kommt nicht in die Unterhaltung und nicht zur KI. */
+    fun imRaumNichtGehoert() {
+        val api = api() ?: return
+        if (meldeJob?.isActive == true) return           // doppelt getippt: nur einmal markieren
+        meldeJob = viewModelScope.launch {
+            hinweisUnterhaltung(
+                try {
+                    api.imRaumNichtGehoert()
+                    "Gemeldet: Im Raum nicht gehört. Die letzten 2 Minuten sind im Mitschnitt markiert."
+                } catch (e: ApiFehler) {
+                    "Nicht gemeldet: ${fehlerBehandeln(e)}"
+                },
+            )
         }
     }
 

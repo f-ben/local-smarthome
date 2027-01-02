@@ -28,9 +28,13 @@ def freigabe_normalisieren(text: str) -> str:
     return t.rstrip("/")
 
 
+def freigabe_gueltig(freigabe: str) -> bool:
+    return bool(_FREIGABE.match(freigabe))
+
+
 def pruefen(freigabe: str, benutzer: str, optionen: str) -> str | None:
     """Fehlertext oder None."""
-    if not _FREIGABE.match(freigabe):
+    if not freigabe_gueltig(freigabe):
         return "Freigabe bitte so angeben: \\\\server\\freigabe\\ordner (oder //server/freigabe/ordner)."
     if not _BENUTZER.match(benutzer):
         return "Der Benutzername enthält unerlaubte Zeichen."

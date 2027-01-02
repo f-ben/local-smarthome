@@ -222,7 +222,8 @@ class Musik:
             bibliothek = Bibliothek(self.ordner, daten / "musik.db")
         self.bibliothek = bibliothek
         self._log_pfad = daten / "mpv.log"
-        self.mpv = mpv or Mpv(daten / "mpv.sock", [str(o) for o in self.m.get("mpv_optionen") or []],
+        optionen = ["--audio-channels=mono"] if self.m.get("mono") else []
+        self.mpv = mpv or Mpv(daten / "mpv.sock", optionen + [str(o) for o in self.m.get("mpv_optionen") or []],
                               log_pfad=self._log_pfad)
         self._pruefen_nach = AUSGABE_PRUEFEN_S if beobachten else None
         self._zufall = zufall or random.Random()
@@ -246,9 +247,12 @@ class Musik:
         self._pause_seit: float | None = None
         self._versuche = 0                 # Neuverbindungen seit dem Abbruch
         self._naechster_versuch = 0.0
+        self._start_um = 0.0               # wann die Musik gestartet wurde (time.monotonic), fürs Log
+        self._titel_gemeldet = ""          # welcher Titel zuletzt im Log stand
         gespeichert = self._laden()
         self._letzter_sender = str(gespeichert.get("sender") or "")     # Kennung; für „mach das Radio an“
-        self.lautstaerke = int(gespeichert.get("lautstaerke", self.m.get("lautstaerke", 40)))
+        self.hoechstens = max(1, min(100, int(self.m.get("max_prozent", 100))))       # ohne Eintrag (Windows-App) keine Grenze
+        self.lautstaerke = min(self.hoechstens, int(gespeichert.get("lautstaerke", self.m.get("lautstaerke", 40))))
         if beobachten:
             threading.Thread(target=self._wachhund, name="musik-wachhund", daemon=True).start()
 
@@ -336,7 +340,7 @@ class Musik:
             return {
                 "art": "sammlung", "sammlung": self.hat_sammlung(), "sender": None, "laeuft": "",
                 "zustand": zustand, "name": self.name, "position": pos if pos is not None else self._pos,
-                "anzahl": len(self.liste), "lautstaerke": self.lautstaerke,
+                "anzahl": len(self.liste), "lautstaerke": self.lautstaerke, "lautstaerke_max": self.hoechstens,
                 "titel": e or (self.liste[self._pos] if zustand == "gestoppt" else None),
                 "zeit_s": round(zeit, 1) if zeit is not None else None,
                 "dauer_s": round(float(dauer), 1) if isinstance(dauer, (int, float)) else None,
@@ -351,7 +355,8 @@ class Musik:
             "art": "radio", "sammlung": self.hat_sammlung(),
             "sender": {"id": self._radio["id"], "name": self._radio["name"]}, "laeuft": self._radio_titel(),
             "zustand": "pause" if pause else "spielt" if an else "gestoppt", "name": self._radio["name"],
-            "position": 0, "anzahl": 1, "lautstaerke": self.lautstaerke, "titel": self._radio_eintrag(),
+            "position": 0, "anzahl": 1, "lautstaerke": self.lautstaerke, "lautstaerke_max": self.hoechstens,
+            "titel": self._radio_eintrag(),
             "zeit_s": None, "dauer_s": None, "bibliothek": self.bibliothek.info(),
         }
 
@@ -371,6 +376,31 @@ class Musik:
         except Exception:  # noqa: BLE001
             return ""
 
+    # ------------------------------------------------------------ Log
+
+    def _log_was(self) -> str:
+        """„Radio FFH“ bzw. „Africa von Toto (3 von 12)“."""
+        if self._radio is not None:
+            return f"Radio {self._radio['name']}"
+        pos = self._position()
+        if pos is None or pos >= len(self.liste):
+            return self.name or "Sammlung"
+        return f"{_titel_text(self.liste[pos])} ({pos + 1} von {len(self.liste)})"
+
+    def _log_dauer(self) -> str:
+        minuten = (time.monotonic() - self._start_um) / 60 if self._start_um else 0
+        return f"{minuten:.0f} min" if minuten >= 1 else f"{minuten * 60:.0f} s"
+
+    def titel_melden(self):
+        """Wachhund: neuer Titel aus der Sammlung → eine Zeile im Log."""
+        with self._lock:
+            if self._radio is not None or not self.spielt():
+                return
+            was = self._log_was()
+            if was != self._titel_gemeldet:
+                self._titel_gemeldet = was
+                log.info("Musik: jetzt %s", was)
+
     # ------------------------------------------------------------ Abspielen
 
     def _starten(self, liste: list[dict], start: int = 0):
@@ -389,6 +419,7 @@ class Musik:
             self.mpv.setzen("playlist-pos", int(start))
         self.liste = liste
         self._pos = start
+        self._start_um = time.monotonic()
         self._leer_seit = None
         self._vom_assistenten = self._gespraech
         self._ausgabe_spaeter_pruefen()
@@ -526,13 +557,16 @@ class Musik:
                 log.warning("Radio %s: %s", sender["name"], e)
                 self._radio, self._radio_verbindet, self._vom_assistenten = None, False, False
                 return False, f"Abspielen geht gerade nicht: {e}"
+            log.info("Radio: verbinde mit %s", sender["name"])
+            self._start_um = beginn = time.monotonic()
         erreicht = self._radio_abwarten(nummer)
         with self._lock:
             if nummer != self._radio_start:
+                log.info("Radio: Start von %s abgebrochen, inzwischen gestoppt oder etwas anderes gewählt", sender["name"])
                 return False, "Abgebrochen."        # gestoppt oder etwas anderes gestartet
             self._radio_verbindet = False
             if erreicht:
-                log.info("Radio: %s", sender["name"])
+                log.info("Radio: %s läuft (verbunden nach %.1fs)", sender["name"], time.monotonic() - beginn)
                 self._letzter_sender = sender["id"]
                 self._speichern()
                 self._ausgabe_spaeter_pruefen()
@@ -623,10 +657,12 @@ class Musik:
                 neu = int(wert)
             else:
                 neu = self.lautstaerke + (1 if aktion == "lauter" else -1) * int(wert or schritt)
-            self.lautstaerke = max(0, min(100, neu))
+            self.lautstaerke = max(0, min(self.hoechstens, neu))
             self._speichern()
             if self.mpv.laeuft():
                 self._lautstaerke_anwenden()
+            if neu > self.hoechstens and self.hoechstens < 100:      # beginnt nicht wie ERLEDIGT: wird gesprochen, nicht nur ein Ton
+                return f"{'Das' if was == 'Radio' else 'Die'} {was} steht jetzt auf {self.lautstaerke} Prozent, lauter geht nicht."
             return f"{was} auf {self.lautstaerke} Prozent."
         if aktion == "info":
             e = self.aktueller()
@@ -645,10 +681,12 @@ class Musik:
                 return "Es läuft gerade keine Musik."
             self._pausieren()
             self._vom_assistenten = False
+            log.info("Musik pausiert: %s", self._log_was())
             return f"{was} pausiert."
         if aktion == "stopp":
             if laeuft:
                 self._pos = self._position() or 0
+                log.info("Musik gestoppt: %s, lief seit %s", self._log_was(), self._log_dauer())
             self.mpv.beenden()
             self._vom_assistenten = False
             self._radio_start += 1               # wartet noch jemand auf einen Sender: nicht mehr nötig
@@ -662,6 +700,7 @@ class Musik:
                 self._abspielen_lassen()
                 return f"Weiter mit {_titel_text(self.liste[self._pos])}."
             self._abspielen_lassen()
+            log.info("Musik läuft weiter%s: %s", " (sobald das Gespräch zu Ende ist)" if self._gespraech else "", self._log_was())
             return f"{was} läuft weiter."
         if not laeuft:
             return "Es läuft gerade keine Musik."
@@ -756,9 +795,11 @@ class Musik:
                 if modus == "leiser":
                     self._geduckt = True
                     self._lautstaerke_anwenden()
+                    log.info("Musik leiser für das Gespräch: %s", self._log_was())
                 else:
                     self._pausieren()
                     self._vom_assistenten = True
+                    log.info("Musik pausiert für das Gespräch: %s", self._log_was())
             except Exception as e:  # noqa: BLE001
                 log.warning("Musik pausieren fehlgeschlagen: %s", e)
 
@@ -774,7 +815,7 @@ class Musik:
             except Exception as e:  # noqa: BLE001
                 log.warning("Musik anhalten fehlgeschlagen: %s", e)
             self._vom_assistenten = False
-            log.info("Musik angehalten (Stoppwort)")
+            log.info("Musik angehalten (Stoppwort): %s", self._log_was())
             return True
 
     def assistent_fertig(self):
@@ -787,8 +828,10 @@ class Musik:
                     self._geduckt = False
                     if self.mpv.laeuft():
                         self._lautstaerke_anwenden()
+                        log.info("Musik wieder laut nach dem Gespräch: %s", self._log_was())
                 if self._vom_assistenten and self.mpv.laeuft():
                     self._fortsetzen()
+                    log.info("Musik läuft nach dem Gespräch: %s", self._log_was())
             except Exception as e:  # noqa: BLE001
                 log.warning("Musik fortsetzen fehlgeschlagen: %s", e)
             finally:
@@ -804,6 +847,7 @@ class Musik:
             runde += 1
             try:
                 self.radio_pruefen()
+                self.titel_melden()
                 if runde % 6 == 0:                # alle 30 s
                     self.pruefen()
             except Exception as e:  # noqa: BLE001
@@ -830,4 +874,6 @@ class Musik:
 
     def beenden(self):
         with self._lock:
+            if self.mpv.laeuft():
+                log.info("Musik aus, das Programm wird beendet: %s", self._log_was())
             self.mpv.beenden()

@@ -121,7 +121,7 @@ def _aus_pfad(rel: str) -> dict:
 
 # Ordner, die so anfangen, werden übersprungen: versteckte und die Systemordner von Synology und QNAP. Nicht alles mit „#“:
 # Bens Musikordner heißen „# Breakbeat“, „# Dubstep“ …, damit fehlten 741 von 1106 Titeln (30.12.2026)
-AUSLASSEN = (".", "@", "#recycle", "#snapshot")
+AUSLASSEN = (".", "@", "#recycle", "#snapshot", "local-smarthome-mikrofon")     # zuletzt: Mitschnitt (mikro_messung.py)
 
 
 class Bibliothek:

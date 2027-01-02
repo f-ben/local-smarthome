@@ -260,6 +260,13 @@
   .spzeile > :last-child { text-align: right; white-space: nowrap; }
   .spbalken { display: block; width: 100%; margin: 0; cursor: pointer; }
   .spbalken:disabled { cursor: default; }
+  /* Grenze der Lautstärke: Strich, dahinter blass. 16px = Breite des Schiebeknopfs, dessen Mitte nicht bis an den Rand reicht */
+  #splautfeld { position: relative; min-width: 0; }
+  .spzeile:has(> .grenze) { margin-bottom: 18px; }
+  #splautgrenze { position: absolute; top: -4px; bottom: -4px; right: 0; left: calc(8px + (100% - 16px) * var(--max) / 100); pointer-events: none;
+    border-left: 2px solid var(--warn);
+    background: linear-gradient(to right, transparent 9px, color-mix(in srgb, var(--karte) 65%, transparent) 9px); }
+  #splautgrenze span { position: absolute; top: 100%; left: 0; transform: translateX(-50%); font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--leise); }
   .spknoepfe { display: flex; justify-content: space-evenly; align-items: center; max-width: 420px; margin: 14px auto 0; }
   .spknopf { flex: 0 1 44px; min-width: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--akzent-hell); color: var(--akzent);
              display: grid; place-items: center; cursor: pointer; }
@@ -396,6 +403,12 @@
         <div class="klein" style="margin-top:10px">Wake-Word-Score <span id="scoretext"></span></div>
         <div class="balken"><i id="score"></i><b id="schwelle" hidden></b></div>
         <div class="klein" style="margin-top:4px">Der rote Strich ist die Schwelle. Sprich das Wake Word und schau, wie weit der Balken geht.</div>
+        <div class="klein" id="mitschnitttext" style="margin-top:14px" hidden></div>
+        <div class="reihe" style="margin-top:8px">
+          <button class="knopf zweit klein" id="mikroschalter" type="button" disabled>Mikro ausschalten</button>
+          <button class="knopf zweit klein" id="nichtgehoert" type="button" hidden>Er hat mich nicht gehört</button>
+          <span class="klein" id="mikrook" role="status"></span>
+        </div>
       </div>
       <div class="karte">
         <h2>Sprachausgabe</h2>
@@ -551,7 +564,8 @@
       <div class="spzeile" id="spfortschritt" hidden><span id="spzeit"></span>
         <input type="range" class="spbalken" id="spbalken" min="0" max="1" step="1" value="0" aria-label="Stelle im Titel"><span id="sprest"></span></div>
       <div class="spzeile"><span id="splautsymbol"></span>
-        <input type="range" class="spbalken" id="splaut" min="0" max="100" step="1" value="0" aria-label="Musiklautstärke" disabled><output id="splautwert"></output></div>
+        <div id="splautfeld"><input type="range" class="spbalken" id="splaut" min="0" max="100" step="1" value="0" aria-label="Musiklautstärke" disabled>
+          <div id="splautgrenze" hidden><span></span></div></div><output id="splautwert"></output></div>
       <div class="meldung" id="spmeldung"></div>
       <div id="spsuchbereich" hidden>
         <form class="reihe" id="spform" style="margin-top:14px">
@@ -959,7 +973,7 @@ function dauer(s) { if (s == null) return "–"; const t = Math.floor(s / 86400)
 async function ladeStatus() {
   const j = await api("/api/status");
   const s = j.system || {};
-  $("titel").textContent = j.name || "Assistent";
+  if (j.name) $("titel").textContent = document.title = j.name;
   const an = s.dienst === "active";
   $("dienststart").disabled = an; $("dienststopp").disabled = !an;
   $("dienstpunkt").className = "punkt " + (an ? "an" : "aus");
@@ -978,9 +992,11 @@ async function ladeStatus() {
 }
 async function ladeAssistent() {
   const a = await api("/api/assistent");
+  zeigeMikrofon(a.mikrofon_an);
   if (a.fehler) { $("zustand").textContent = "Nicht erreichbar"; $("pegel").style.width = "0"; $("score").style.width = "0";
                   $("schwelle").hidden = true; $("pegeltext").textContent = $("scoretext").textContent = ""; return; }
-  $("zustand").textContent = ZUSTAND[a.zustand] || a.zustand;
+  $("zustand").textContent = a.mikrofon_an === false && a.zustand === "bereit" ? "Mikrofon ist aus" : ZUSTAND[a.zustand] || a.zustand;
+  zeigeMitschnitt(a.mikro_messung);
   const pegel = Math.max(0, Math.min(1, (a.pegel_db + 70) / 70));
   $("pegel").style.width = (pegel * 100) + "%"; $("pegeltext").textContent = Math.round(a.pegel_db) + " dB";
   $("score").style.width = (a.wake_score * 100) + "%"; $("scoretext").textContent = a.wake_score.toFixed(2);
@@ -991,6 +1007,44 @@ async function ladeAssistent() {
     $("letzteantwort").textContent = a.letzte_antwort ? a.name + ": " + a.letzte_antwort : "";
   }
 }
+/* Mikrofon-Mitschnitt: Stand und Knopf für überhörte Rufe */
+function mitschnittText(m) {
+  const gb = `${String(m.gb.toFixed(1)).replace(".", ",")}${m.max_gb ? " von " + m.max_gb : ""} GB`;
+  const ende = m.ende && new Date(m.ende * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+  return "Mikrofon-Mitschnitt: " + ({ "läuft": `läuft ${ende ? "bis " + ende : "ohne Ende"}, ${gb}`, pause: `Pause bis ${m.von_uhr} Uhr`, wartet: "startet …",
+    voll: `${gb}, voll. Es kommen nur noch Messwerte dazu`, fertig: "fertig, Auswertung am PC", fehler: "Fehler: " + m.fehler }[m.zustand] || m.zustand)
+    + (m.ort && m.zustand !== "fehler" ? ". Speicherort: " + (m.ort.startsWith("//") ? m.ort.replaceAll("/", "\\") : m.ort) : "");
+}
+function zeigeMitschnitt(m) {
+  $("mitschnitttext").hidden = $("nichtgehoert").hidden = !m;
+  if (!m) return;
+  $("mitschnitttext").textContent = mitschnittText(m);
+  $("nichtgehoert").disabled = m.zustand !== "läuft";
+}
+function mikroMeldung(text) {
+  $("mikrook").textContent = text;
+  clearTimeout(mikroMeldung.uhr);
+  mikroMeldung.uhr = setTimeout(() => $("mikrook").textContent = "", 5000);
+}
+$("nichtgehoert").onclick = async () => {
+  const j = await api("/api/nicht_gehoert", {});
+  mikroMeldung(j.fehler || "Die letzten 2 Minuten sind markiert.");
+};
+/* Mikrofon am Gerät aus/an; an = undefined: Assistent nicht erreichbar oder älter als dieses Webinterface */
+let mikrofonAn;
+function zeigeMikrofon(an) {
+  mikrofonAn = an;
+  const k = $("mikroschalter");
+  k.disabled = typeof an !== "boolean";
+  k.textContent = an === false ? "Mikro einschalten" : "Mikro ausschalten";
+  k.classList.toggle("gefahr", an === false); k.classList.toggle("zweit", an !== false);
+}
+$("mikroschalter").onclick = async () => {
+  const j = await api("/api/mikrofon", { an: !mikrofonAn });
+  if (j.fehler) return mikroMeldung(j.fehler);
+  zeigeMikrofon(j.mikrofon_an);
+  mikroMeldung(j.mikrofon_an ? "Das Gerät hört wieder zu." : "Das Gerät hört nichts mehr, auch nicht das Wake Word.");
+};
 $("sagenform").onsubmit = async (e) => { e.preventDefault(); const t = $("sagentext").value.trim(); if (t) await api("/api/sagen", { text: t }); };
 
 /* ---------- Unterhaltung (derselbe Verlauf wie in der Handy-App) ---------- */
@@ -1471,11 +1525,15 @@ function zeigeSpieler() {
   spKnopf("spweiter", "weiter", radio ? "Nächster Sender" : "Nächster Titel", laeuft);
   spKnopf("spmischen", "mischen", "Rest mischen", laeuft && !radio);
   $("splaut").disabled = !da;
+  const max = spLautMax(), grenze = da && max < 100;
+  $("splautgrenze").hidden = !grenze; $("splautfeld").classList.toggle("grenze", grenze);
+  $("splautfeld").style.setProperty("--max", max); $("splautgrenze").firstChild.textContent = `max. ${max} %`;
   if (!spieler.zieht) { $("splaut").value = m.lautstaerke || 0; $("splautwert").textContent = da ? m.lautstaerke + " %" : ""; }
   // Ist der Assistent nur kurz weg, bleibt das Suchfeld samt Eingetipptem stehen
   if (!m.fehler) $("spsuchbereich").hidden = !(da && m.sammlung);
   $("spsuchen").disabled = $("spzufall").disabled = spieler.wartet || !da;
 }
+function spLautMax() { return (spieler.m && spieler.m.lautstaerke_max) || 100; }      // musik.max_prozent
 function spStelle(s) {          // links vergangen, rechts verbleibend
   $("spzeit").textContent = spZeit(s); $("sprest").textContent = "−" + spZeit($("spbalken").max - Math.floor(s || 0));
   $("spbalken").setAttribute("aria-valuetext", spZeit(s));
@@ -1534,7 +1592,7 @@ $("spbalken").onchange = () => {
 };
 // Zurück auf die alte Stelle gezogen: Dann meldet der Browser keine Änderung
 for (const e of ["pointerup", "pointercancel", "blur"]) $("spbalken").addEventListener(e, () => setTimeout(() => { spGezogen = spieler.stelle = null; }, 100));
-$("splaut").oninput = () => { spieler.zieht = true; $("splautwert").textContent = $("splaut").value + " %"; };
+$("splaut").oninput = () => { spieler.zieht = true; if (Number($("splaut").value) > spLautMax()) $("splaut").value = spLautMax(); $("splautwert").textContent = $("splaut").value + " %"; };
 $("splaut").onchange = () => { spieler.zieht = false; spSenden({ aktion: "lautstaerke", wert: Number($("splaut").value) }); };
 $("spzufall").onclick = () => spSenden({ art: "alles" });
 // „Spielen“ oder Eingabetaste: das Passendste, wie per Sprache. Antippen eines Treffers: genau das
@@ -2002,7 +2060,7 @@ let regler = null;
 const zahlText = (v, r) => r.art === "schalter" ? (r.texte || ["aus", "an"])[v ? 1 : 0]
   : r.art === "auswahl" ? ((r.optionen.find((o) => o[0] === v) || [v, v])[1])
   : `${String(v).replace(".", ",")}${r.einheit ? " " + r.einheit : ""}`;
-const TEXTFELD = ["adresse", "sensor"];   // Regler, die ein Textfeld sind
+const TEXTFELD = ["adresse", "sensor", "ordner"];   // Regler, die ein Textfeld sind
 function reglerWert(r) {
   const e = $("r-" + r.schluessel);
   return r.art === "schalter" ? e.checked : r.art === "auswahl" ? e.value : TEXTFELD.includes(r.art) ? e.value.trim() : Number(e.value);

@@ -574,6 +574,9 @@ class GehirnLokal(GehirnBasis):
             # Beim Schalten, bei klaren Aufträgen und bei Anhängen gibt es vorab nichts zu entscheiden – das hielte nur auf
             vorab = self._vorab_kurs(text) or ("" if treffer or anhang or schalten.auftrag_im_satz(text) else self._vorab_suche(text))
             zusatz += vorab
+            if treffer or anhang or schalten.auftrag_im_satz(text):     # sonst steht „Suche nötig?“ im Log
+                log.info("Einordnung: %s – ohne Vorentscheidung zur Suche",
+                         "Auftrag für " + ", ".join(w[0] for w in offen) if offen else "Anhang" if anhang else "Schaltwunsch")
             # Die Vorentscheidung geht der Wortliste vor: „wie viele Tage sind es …“ dachte 20 s und blieb leer (31.12.2026)
             suchfrage = not self._vorab_unnoetig and (suchfrage or bool(vorab) and self._vorab_gesucht)
             self._quittung_beginnen(text, bool(anhang))
@@ -605,6 +608,8 @@ class GehirnLokal(GehirnBasis):
                 verdacht = False
             else:       # Schaltauftrag, den AUFTRAEGE nicht erkennt: Text zurückhalten, falls das Modell nur behauptet zu schalten
                 verdacht = not wenn_dann and self._kennt("smarthome_schalten") and SCHALT_AUFTRAG not in offen and schalten.auftrag_im_satz(text)
+            if direkt:
+                log.info("Schnellbefehl: %s direkt aufgerufen, ohne Runde mit allen Werkzeugen", direkt[0]["function"]["name"])
             for schritt in range(MAX_SCHRITTE):
                 if abbruch.is_set():
                     return "".join(gesamt)
@@ -805,6 +810,7 @@ class GehirnLokal(GehirnBasis):
                 for nr, a in enumerate(aufrufe):
                     if abbruch.is_set():   # "Stopp": nichts mehr ausführen
                         return "".join(gesamt)
+                    werkzeug_t = time.monotonic()
                     argumente = json_dict(a["function"]["arguments"] or "{}")
                     if argumente is None:      # auch gültiges JSON, das kein Objekt ist: null, [] oder doppelt verpackt
                         ausgabe = "Fehler: Die Argumente waren kein gültiges JSON."
@@ -827,7 +833,8 @@ class GehirnLokal(GehirnBasis):
                         ausgefuehrt.add(_signatur(a))
                     if einmal:
                         einmal_saetze.append(satz)
-                    log.info("  %s(%s) -> %s", a["function"]["name"], a["function"]["arguments"], ausgabe[:200])
+                    log.info("  %s(%s) -> %s (%.1fs)", a["function"]["name"], a["function"]["arguments"],
+                             ausgabe[:200] + ("…" if len(ausgabe) > 200 else ""), time.monotonic() - werkzeug_t)
                     runde.append({"role": "tool", "tool_call_id": a["id"], "content": ausgabe})
                     erledigt.append((a["function"]["name"], ausgabe))
                     if a["function"]["name"].startswith("musik") and nr not in spaeter:
@@ -1181,7 +1188,8 @@ class GehirnLokal(GehirnBasis):
                  time.monotonic() - t, f"{erstes:.1f}s" if erstes is not None else "–", grund, len(liste),
                  " (als Text)" if self._modus in ("text", "vorlage") else "")
         if not teile and not zurueck and not liste and not self._verworfen:
-            log.warning("Gehirn %s hat nichts geantwortet (Ende: %s)%s", self.beschreibung, grund,
+            log.warning("Gehirn %s hat nichts geantwortet (Ende: %s)%s", self.beschreibung,
+                        f"length, die Grenze von {anfrage.get(self.TOKEN_FELD)} Tokens war erreicht" if grund == "length" else grund,
                         f" – Rohtext: {''.join(roh)[:300]!r}" if roh else "")
         return "".join(teile), liste, "".join(zurueck)
 

@@ -48,6 +48,10 @@ Kein Test, sondern Messung mit einem echten Sprachmodell: `python tests/messen_s
 `python tests/messen_radio.py` (Radio und Musik) und `python tests/messen_suche.py` (Websuche). Haus, Abspieler und Suchmaschine sind
 nachgebaut, es schaltet und spielt nichts Echtes.
 
+Auf dem Pi: `tests/messen_mikro.py` misst, wie gut beide Kanäle der XVF3800 das Wake Word in Ruhe, bei Stereo- und bei Mono-Musik
+hören (spielt echte Musik, der Assistent muss dafür aus sein). Über Tage im Alltag misst
+`assistent/mikro_messung.py`, ausgewertet wird mit `tests/auswerten_mikro.py` ([MIKROFON_MESSUNG.md](MIKROFON_MESSUNG.md)).
+
 Prinzip: Alles, was Hardware oder Systemprogramme braucht, bekommt eine austauschbare Funktion/Klasse
 (`run`, `oeffnen`, `ausfuehren`, Fake-Klassen in den Tests). **Jeder behobene Fehler bekommt einen Test.**
 

@@ -45,6 +45,8 @@ class FakeTTS:
 
 
 class FakeMikro:
+    stumm = False
+
     def __init__(self, frames):
         self.q = queue.Queue()
         for f in frames:
@@ -116,7 +118,7 @@ def baue(frames, wake_bei, stt_texte, nachfrage_s=0.6):
     a.leds = FakeLeds()
     a.tts = FakeTTS()
     a.lautsprecher = FakeLautsprecher()
-    a.stimme = Stimme(a.tts, a.lautsprecher, beim_sprechen=lambda: a.leds.setzen("sprechen"))
+    a.stimme = Stimme(a.tts, a.lautsprecher, beim_sprechen=a._led_sprechen)
     a.gehirn = FakeGehirn()
     a.stt = FakeSTT(stt_texte)
     a.wakeword = FakeWake(wake_bei)

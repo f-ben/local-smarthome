@@ -28,6 +28,7 @@ python -m assistent --text                # Gehirn + Werkzeuge im Terminal (brau
 python -m assistent.pruefstand            # feste Testfragen ans echte Modell (schaltet wirklich, wenn trockenmodus aus ist!)
 python tests/messen_schalten.py           # Schalten mit echtem Modell gegen ein nachgebautes Haus (schaltet nichts Echtes)
 python tests/messen_radio.py              # Radio und Musik per Sprache mit echtem Modell, Abspieler nachgebaut (spielt nichts Echtes)
+python tests/auswerten_mikro.py <NAS-Ordner> ergebnis   # Mikrofon-Mitschnitt vom Pi auswerten (docs/MIKROFON_MESSUNG.md)
 python tests/messen_suche.py              # sucht das echte Modell dann im Netz, wenn es nötig ist? Suchmaschine nachgebaut
 ```
 
@@ -79,7 +80,7 @@ Windows-App (`windows/`, gehört nicht ins Pi-Paket): `docs/WINDOWS_APP.md`. Sie
 - **Neuer Dienst oder neues Installationsskript**: in `oneclickinstall.sh` (Übersicht und Ablauf), in der Dienste-Tabelle
   von `docs/INSTALLATION.md` und in `tests/test_installer.py` ergänzen.
 - Shell-Skripte (`oneclickinstall.sh`, `install.sh`, `pipewire_einrichten.sh`, `web_einrichten.sh`, `musik_einrichten.sh`,
-  `musik_einhaengen.sh`, `searxng_einrichten.sh`, `stt_server/einrichten_debian.sh`) müssen **mehrfach ausführbar** sein
+  `musik_einhaengen.sh`, `log_einrichten.sh`, `searxng_einrichten.sh`, `stt_server/einrichten_debian.sh`) müssen **mehrfach ausführbar** sein
   und dürfen bestehende Einstellungen nicht überschreiben (vorher sichern). Mit `bash -n` prüfen.
   Kein `bluetoothctl` direkt nach `systemctl restart bluetooth` (Segfault) – `busctl` nehmen.
 - **3D-Modelle** (`hardware/`): nach jeder Änderung `python hardware/pruefen.py` laufen lassen – jede STL muss im Slicer als

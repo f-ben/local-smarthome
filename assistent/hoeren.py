@@ -1,6 +1,7 @@
 """Wake Word, Sprachaufnahme mit Pausenerkennung und Spracherkennung (STT)."""
 from __future__ import annotations
 
+import copy
 import io
 import json
 import logging
@@ -18,9 +19,61 @@ from .audio import FRAME, RATE_IN
 log = logging.getLogger(__name__)
 
 
+# ---------------------------------------------------------------- Pegel (nur fürs Log, der Ton selbst wird nie gespeichert)
+
+def pegel_db(frame: np.ndarray) -> float:
+    """Lautstärke in dB: 0 = Vollausschlag, −90 = nichts."""
+    rms = float(np.sqrt(np.mean(np.asarray(frame, dtype=np.float32) ** 2))) if len(frame) else 0.0
+    return max(-90.0, 20 * float(np.log10(rms / 32768 + 1e-9)))
+
+
+def pegel_bereich(bloecke: list[np.ndarray]) -> tuple[float, float]:
+    """(Grundgeräusch, lauteste Stelle) in dB. Grundgeräusch: das leiseste Zehntel – auch wer durchredet, macht kleine Pausen."""
+    werte = [pegel_db(b) for b in bloecke] or [-90.0]
+    return float(np.percentile(werte, 10)), max(werte)
+
+
+def geraeusch_hinweis(sprache_s: float, text: str, hoechstdauer: bool) -> str:
+    """Passt zu viel „Sprache“ zu wenig Text, hielt ein Geräusch die Aufnahme offen (Log vom 31.12.2026: 10,6 s, verstanden nur
+    „Hey Travis.“). Langsam gesprochen sind es noch gut 1,5 Wörter je Sekunde. "" = unauffällig."""
+    if sprache_s >= 4 and len(text.split()) < 0.7 * sprache_s:
+        return (f"Vermutlich Dauergeräusch: {sprache_s:.1f}s als Sprache erkannt, verstanden "
+                + (f"nur {text.strip()!r}" if text.strip() else "nichts"))
+    return "Aufnahme lief bis zur Höchstdauer – das Ende der Frage kann fehlen" if hoechstdauer else ""
+
+
+class PegelWaechter:
+    """Meldet im Log, wenn es im Raum dauerhaft lauter oder leiser wird – daran sieht man, seit wann ein Geräusch da ist."""
+
+    FENSTER = 60 * RATE_IN // FRAME      # eine Minute
+    SPRUNG_DB = 6.0
+
+    def __init__(self):
+        self._werte: list[float] = []
+        self._gemeldet: float | None = None
+
+    def feed(self, db: float):
+        self._werte.append(db)
+        if len(self._werte) < self.FENSTER:
+            return
+        grund, self._werte = float(np.percentile(self._werte, 10)), []
+        alt = self._gemeldet
+        if alt is not None and abs(grund - alt) < self.SPRUNG_DB:
+            return
+        self._gemeldet = grund
+        if alt is None:
+            log.info("Mikrofon: Grundgeräusch %.0f dB", grund)
+        else:
+            log.info("Mikrofon: Grundgeräusch jetzt %.0f dB (vorher %.0f dB) – es ist %s geworden", grund, alt,
+                     "lauter" if grund > alt else "leiser")
+
+
 # ---------------------------------------------------------------- Wake Word
 
 class WakeWord:
+    _fast = 0.0            # höchster Score seit dem letzten Anstieg, der nicht gereicht hat
+    _fast_sperre = 0.0
+
     def __init__(self, modell: str, schwelle: float = 0.5, vad_schwelle: float = 0.0):
         from openwakeword.model import Model
         from openwakeword.utils import download_models
@@ -48,14 +101,64 @@ class WakeWord:
         if score >= self.schwelle and time.monotonic() >= self._sperre_bis:
             log.info("Wake Word erkannt (Score %.2f)", score)
             self._sperre_bis = time.monotonic() + 1.5
+            self._fast = 0.0
             return True
+        self._fast_melden(score)
         return False
 
+    def _fast_melden(self, score: float):
+        """„Er hört mich nicht“: War das Wort fast erkannt, steht es im Log – höchstens alle 5 s (Fernseher)."""
+        jetzt = time.monotonic()
+        if jetzt < self._sperre_bis:
+            return
+        if score >= 0.6 * self.schwelle:
+            self._fast = max(self._fast, score)
+        elif self._fast and score < 0.3 * self.schwelle:
+            if jetzt >= self._fast_sperre:
+                log.info("Wake Word fast erkannt (Score %.2f, nötig %.2f)", self._fast, self.schwelle)
+                self._fast_sperre = jetzt + 5
+            self._fast = 0.0
+
     def zuruecksetzen(self):
+        self._fast = 0.0
         self.modell.reset()
 
 
 # ---------------------------------------------------------------- Aufnahme
+
+class SprachPruefung:
+    """Sagt je Frame, wie wahrscheinlich darin gesprochen wird (0..1). Rechnet mit Silero, dem Sprachmodell, das openWakeWord für
+    „Nur bei Sprache auslösen“ mitbringt. Anders als webrtcvad hält es Klappern, Tastatur und Lüfter nicht für Sprache; reden andere
+    im Raum, ist das für beide Sprache."""
+
+    TEIL = 640   # 40 ms
+
+    def __init__(self, vad):
+        self.vad = copy.copy(vad)   # Modell mitbenutzen, aber ein eigenes Gedächtnis führen
+        self.zuruecksetzen()
+
+    def zuruecksetzen(self):
+        self.vad.reset_states()
+
+    def __call__(self, frame: np.ndarray) -> float:
+        return float(self.vad.predict(frame, self.TEIL))
+
+
+def sprachpruefung_laden(aufnahme: dict, wakeword=None) -> SprachPruefung | None:
+    """None = der einfache Filter (webrtcvad) entscheidet: so eingestellt, oder das Modell fehlt."""
+    if aufnahme.get("sprachpruefung", "genau") != "genau":
+        return None
+    try:
+        vad = getattr(getattr(wakeword, "modell", None), "vad", None)   # schon geladen, wenn wakeword.vad_schwelle > 0
+        if vad is None:
+            from openwakeword.vad import VAD
+
+            vad = VAD()
+        return SprachPruefung(vad)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Genaue Spracherkennung fürs Satzende geht nicht (%s) – nehme den einfachen Geräuschfilter", e)
+        return None
+
 
 class Aufnahme:
     """Nimmt eine Äußerung auf: startet bei Sprache, endet nach Stille.
@@ -66,10 +169,12 @@ class Aufnahme:
     MIN_SPRACHE_MS = 400
     WAKE_MIT_BEFEHL_MS = 1100  # so viel Sprache im Vorlauf = Wake Word UND Befehl ("Alexa, Licht an")
 
-    def __init__(self, vad_modus: int = 2, stille_ende_ms: int = 800, max_sekunden: float = 15):
+    def __init__(self, vad_modus: int = 2, stille_ende_ms: int = 800, max_sekunden: float = 15,
+                 pruefung: SprachPruefung | None = None, sprache_ab: float = 0.4):
         import webrtcvad
 
         self.vad = webrtcvad.Vad(vad_modus)
+        self.pruefung, self.sprache_ab = pruefung, sprache_ab
         self.stille_ende_ms = stille_ende_ms
         self.max_frames = int(max_sekunden * RATE_IN / FRAME)
         self.starten(5.0)
@@ -80,6 +185,8 @@ class Aufnahme:
         vorlauf: die Frames bis zur Wake-Word-Erkennung. Dann läuft die Aufnahme sofort – wer in einem Atemzug
         weiterredet ("Alexa wann wurde …"), verliert kein Wort, und wer nach dem Wake Word eine Pause macht,
         hat bis start_timeout Zeit."""
+        if self.pruefung is not None:
+            self.pruefung.zuruecksetzen()
         self.start_timeout = start_timeout
         self.mindest_start = max(1, mindest_start)
         self._folge = 0
@@ -92,6 +199,8 @@ class Aufnahme:
         self.ignorieren = ignorieren
         self.mit_wake = bool(vorlauf)
         self.frames_vorab = len(vorlauf or [])
+        self.ende = ""             # warum sie zu Ende ging, für Log und Mitschnitt
+        self.hoechstdauer = False  # endete erst, weil die Höchstdauer erreicht war
         self.nach_sprache_ms = 0   # Sprache nach der Erkennung
         self.vor_sprache_ms = 0    # Sprache im Vorlauf (Wake Word + evtl. schon der Befehl)
         if vorlauf:
@@ -122,6 +231,12 @@ class Aufnahme:
         return wartet and time.monotonic() - self.t0 > self.start_timeout
 
     def _ist_sprache(self, frame: np.ndarray) -> bool:
+        if self.pruefung is not None:
+            try:
+                return self.pruefung(frame) >= self.sprache_ab
+            except Exception as e:  # noqa: BLE001
+                log.warning("Genaue Spracherkennung fürs Satzende ausgefallen (%s) – nehme den einfachen Geräuschfilter", e)
+                self.pruefung = None
         teil = 320  # 20 ms
         treffer = 0
         for i in range(0, FRAME, teil):
@@ -159,6 +274,7 @@ class Aufnahme:
         else:
             self.stille_ms += 80
         if len(self.bloecke) >= self.max_frames:
+            self.hoechstdauer = True
             return self._ende("die Höchstdauer")
         if self.mit_wake and not self._befehl_gehoert():
             # bisher nur das Wake Word: auf den Befehl warten (Pause nach dem Piep ist erlaubt)
@@ -170,12 +286,14 @@ class Aufnahme:
     def _ende(self, grund: str) -> str:
         """Schließt die Aufnahme ab und protokolliert, woraus sie bestand (zur Suche nach Wartezeiten)."""
         status = "fertig" if self.sprache_ms >= self.MIN_SPRACHE_MS else "leer"
+        self.ende = grund
         sekunden = FRAME / RATE_IN
         # Weicht die Uhr deutlich vom Ton ab, kommt der Pi mit dem Verarbeiten nicht hinterher.
         # "Als Sprache erkannt" weit über der Sprechzeit heißt: Geräusche halten die Aufnahme offen.
         log.info("Aufnahme %s nach %.1fs: %.1fs Ton (davon %.1fs vor der Erkennung), %.1fs als Sprache erkannt, "
-                 "Ende durch %s", status, time.monotonic() - self.t0, len(self.bloecke) * sekunden,
-                 self.frames_vorab * sekunden, self.sprache_ms / 1000, grund)
+                 "Ende durch %s · Grundgeräusch %.0f dB, lauteste Stelle %.0f dB", status, time.monotonic() - self.t0,
+                 len(self.bloecke) * sekunden, self.frames_vorab * sekunden, self.sprache_ms / 1000, grund,
+                 *pegel_bereich(self.bloecke))
         return status
 
     @property
@@ -241,6 +359,29 @@ def bereinigen(text: str) -> str:
     return text
 
 
+# Wörter, an denen man merkt, dass der Erkenner die falsche Sprache geraten hat ("Alexa, you can't.")
+_ENGLISCH = frozenset("the you your you're that that's it it's can't what's what which where where's have and this of i'm i yeah don't has there "
+                      "than with she'll".split())
+_DEUTSCH = frozenset("der die das den dem ein eine einen ist sind war wie wo wer wann warum welche welcher welches und oder nicht auf aus "
+                     "im ins zu zur zum mir mich dir ich du er sie es wir mit für von bis bitte mach mache spiel spiele stell "
+                     "stelle licht musik wecker heute morgen jetzt noch mal nach hallo ja nein".split())
+
+
+def falsche_sprache(text: str) -> bool:
+    woerter = re.findall(r"[a-zäöüß]+(?:'[a-z]+)?", text.lower().replace("’", "'"))
+    return (any(w in _ENGLISCH for w in woerter) and not any(w in _DEUTSCH for w in woerter)
+            and not re.search(r"[äöüß]", text.lower()))
+
+
+def zweifelhaft(rest: str, sprache_ms: int, mit_wakeword: bool) -> bool:
+    """Passt das Verstandene (ohne Wake Word) nicht zur Aufnahme? Nichts, obwohl länger gesprochen wurde, oder Englisch.
+    Parakeet rät die Sprache und lässt sich nicht auf Deutsch festlegen: „Alexa, welche Timer hast du gerade?“ wurde je nach
+    ein paar Zehntelsekunden Versatz zu „Alexa.“ oder „Alexa, you can't.“ (31.12.2026)."""
+    if not rest.strip():
+        return sprache_ms >= (Aufnahme.WAKE_MIT_BEFEHL_MS if mit_wakeword else 800)
+    return falsche_sprache(rest)
+
+
 class _Erkenner:
     """Gemeinsames aller Spracherkennungen."""
 
@@ -256,9 +397,10 @@ class CloudSTT(_Erkenner):
     """OpenAI-kompatibler Transkriptions-Endpunkt (Groq, OpenAI, …)."""
 
     vorab_geeignet = True   # rechnet woanders: darf schon in der Sprechpause loslegen (auf dem Pi nicht)
+    ZWEITE_STILLE_MS = 400  # Stille davor beim zweiten Versuch – anders als beim ersten, sonst käme dasselbe heraus
 
     def __init__(self, url: str, modell: str, api_key: str, prompt: str = "", eigener_server: bool = False,
-                 name: str = ""):
+                 name: str = "", stille_davor_ms: int = 0, zweiter_versuch: bool = False):
         import httpx
 
         from .protokoll import ziel
@@ -268,18 +410,24 @@ class CloudSTT(_Erkenner):
         if not api_key and not eigener_server:
             raise RuntimeError("Kein API-Schlüssel für die Spracherkennung in .env gefunden.")
         self.url, self.modell, self.prompt = url, modell, prompt
+        self.stille_davor_ms, self.zweiter_versuch = max(0, int(stille_davor_ms)), zweiter_versuch
         name = name or ("Eigener Server" if eigener_server else "Cloud")
         self.beschreibung = f"{name} → {ziel(url)}, Modell {modell}"
         kopf = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self.client = httpx.Client(timeout=httpx.Timeout(30.0, connect=5.0), headers=kopf)
 
-    def transkribieren(self, pcm: np.ndarray) -> str:
+    def nochmal(self, pcm: np.ndarray) -> str:
+        """Dieselbe Aufnahme leicht verschoben: reicht oft, damit der Erkenner die richtige Sprache trifft."""
+        return self.transkribieren(pcm, self.ZWEITE_STILLE_MS if self.stille_davor_ms != self.ZWEITE_STILLE_MS else 500)
+
+    def transkribieren(self, pcm: np.ndarray, stille_ms: int | None = None) -> str:
+        stille = np.zeros(RATE_IN * (self.stille_davor_ms if stille_ms is None else stille_ms) // 1000, dtype=np.int16)
         daten = {"model": self.modell, "language": "de", "response_format": "json", "temperature": "0"}
         if self.prompt:
             daten["prompt"] = self.prompt
         t = time.monotonic()
         antwort = self.client.post(
-            self.url, data=daten, files={"file": ("sprache.wav", _als_wav(pcm), "audio/wav")}
+            self.url, data=daten, files={"file": ("sprache.wav", _als_wav(np.concatenate([stille, pcm])), "audio/wav")}
         )
         antwort.raise_for_status()
         text = antwort.json().get("text", "")
@@ -344,5 +492,8 @@ def stt_erstellen(cfg: dict):
 
         return VoskSTT(Path(cfg.get("basis_ordner", BASIS)) / VOSK_ORDNER)
     namen = {"groq": "Groq (Cloud)", "openai": "OpenAI (Cloud)", "server": "Eigener Server"}
+    server = stt["anbieter"] == "server"
     return CloudSTT(stt["url"], stt["modell"], stt.get("api_key", ""), stt.get("prompt", ""),
-                    eigener_server=stt["anbieter"] == "server", name=namen.get(stt["anbieter"], stt["anbieter"]))
+                    eigener_server=server, name=namen.get(stt["anbieter"], stt["anbieter"]),
+                    stille_davor_ms=stt.get("server_stille_davor_ms", 500) if server else 0,
+                    zweiter_versuch=server and bool(stt.get("server_zweiter_versuch", True)))

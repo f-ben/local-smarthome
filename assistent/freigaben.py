@@ -67,6 +67,14 @@ class Freigaben:
                 raise Beschaedigt()
             return self._daten
 
+    def stempel(self) -> tuple | None:
+        """Ändert sich mit jeder Änderung der Datei. None: Es gibt keine."""
+        try:
+            st = self.datei.stat()
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size, st.st_ino
+
     def _laden(self) -> dict | None:
         try:
             daten, fehler = pruefen(json.loads(self.datei.read_text(encoding="utf-8")))
