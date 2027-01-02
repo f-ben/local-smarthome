@@ -60,8 +60,8 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
   und verwechselt manchmal Deutsch mit Englisch ([SPRACHERKENNUNG.md](SPRACHERKENNUNG.md)); dagegen gibt es seitdem Stille davor und
   einen zweiten Versuch. Canary 1B v2 (`nemo-canary-1b-v2`) und Canary 180M Flash (`istupakov/canary-180m-flash-onnx`) laufen mit
   derselben Bibliothek `onnx-asr`, dort geht `language="de"`. Canary 1B ist laut deren Messung etwa dreimal langsamer als Parakeet.
-  Noch nichts davon getestet. Zuerst am PC mit den Mitschnitten vergleichen.
-- **41.** Wake Word neben dem Fernseher: **zweite Stufe**, die Bens Stimme kennt. *Ben sammelt erst mehr Rufe (01.01.2027), dann einbauen.*
+  Noch nichts davon getestet. Zuerst am PC vergleichen, aber nicht mit Bens Mitschnitten (siehe Punkt 41).
+- **41.** Wake Word neben dem Fernseher: **zweite Stufe**, die Bens Stimme kennt. *Auswertung der Aufnahmen gestoppt (Ben, 02.01.2027): wird nicht gemacht, also auch nicht einbauen. Nicht von selbst wieder anfangen.*
   Das Wake Word meldet schon ab 0,3, danach prüft eine logistische Regression auf denselben Merkmalen, ob es nach seinen Rufen klingt
   (wie „custom verifier“ von openWakeWord). Gemessen mit 14 Rufen „Hey Jarvis“ und rund 4 Stunden Mitschnitt, jeder Ruf ausgelassen:
   heute (Schwelle 0,65, ohne Sprachfilter) 10 von 14 bei 3 Fehlauslösungen; nur Schwelle 0,3: 14 und 69; mit zweiter Stufe ab 0,3: 13 und 5;
@@ -69,7 +69,7 @@ Die Nummern bleiben fest, auch wenn Punkte erledigt sind.
   Gilt nur für das angelernte Wake Word. Das angelernte Modell enthält Stimmdaten: gehört nach `daten/`, nie ins Repo.
   Der Sprachfilter (`wakeword.vad_schwelle`) kann gute Rufe verwerfen: Im Dauerbetrieb wurde bei 0,3 aus 0,83 einmal 0,26.
 - **42.** Hörrichtung der XVF3800 fest auf den Sitzplatz stellen (`AEC_FIXEDBEAMSONOFF`, `AEC_FIXEDBEAMSAZIMUTH_VALUES`,
-  `AEC_FIXEDBEAMSGATING`), damit sie nicht auf den Fernseher geht. Nach Punkt 41, noch nicht gemessen, geht nur am Pi. Beim Testen kein
+  `AEC_FIXEDBEAMSGATING`), damit sie nicht auf den Fernseher geht. Noch nicht gemessen, geht nur am Pi. Beim Testen kein
   `SAVE_CONFIGURATION`, dann ist nach dem Ausstecken alles wie vorher.
 
 ## Als Nächstes
